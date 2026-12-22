@@ -1,10 +1,10 @@
 // Compartilhamento de análises: gera links, resumos em texto e pré-visualização.
 
 import { loadCreditAnalysis, creditSummary } from './credito.js';
-import { fetchAnalyses } from '../services/analysisService.js';
+import { fetchAnalyses, fixPF } from '../services/analysisService.js';
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
 import { showToast } from './notifications.js';
-import { esc, fmt, safeId, initials as _initials } from '../core/utils.js';
+import { arimaName, esc, fmt, safeId, initials as _initials } from '../core/utils.js';
 import { loadSimpleAnalysis, loadMultipleAnalysis } from '../regressions/linearRegression.js';
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
@@ -40,14 +40,14 @@ function _sanitizeSharedAnalysis(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (!VALID_TIPOS.includes(raw.tipo)) return null;
   if (raw.dados == null || typeof raw.dados !== 'object') return null;
-  return {
+  return fixPF({
     nome:       typeof raw.nome === 'string' ? raw.nome.slice(0, 200) : 'Análise',
     tipo:       raw.tipo,
     dados:      raw.dados,
     label_x:    typeof raw.label_x === 'string' ? raw.label_x.slice(0, 120) : null,
     label_y:    typeof raw.label_y === 'string' ? raw.label_y.slice(0, 120) : null,
     created_at: typeof raw.created_at === 'string' ? raw.created_at : new Date().toISOString(),
-  };
+  });
 }
 
 function _locale() {
@@ -120,14 +120,24 @@ function _renderShareCard(a) {
 
 // ── Ações de compartilhamento ──
 
+// Fora de https/localhost, ou sem permissão, o navegador não oferece a área de transferência
+async function _copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    if (!ok) { showToast(window.t('share-toast-link-err'), 'err'); return; }
+  }
+  showToast(msg, 'ok');
+}
+
 export function copyShareLink(id) {
   const a = _analyses.find(x => x.id === id);
   if (!a) return;
   try {
     const url = _buildShareUrl(a);
-    navigator.clipboard.writeText(url).then(() => {
-      showToast(window.t('share-toast-link'), 'ok');
-    });
+    _copy(url, window.t('share-toast-link'));
   } catch {
     showToast(window.t('share-toast-link-err'), 'err');
   }
@@ -136,9 +146,7 @@ export function copyShareLink(id) {
 export function copyShareText(id) {
   const a = _analyses.find(x => x.id === id);
   if (!a) return;
-  navigator.clipboard.writeText(_buildTextSummary(a)).then(() => {
-    showToast(window.t('share-toast-summary'), 'ok');
-  });
+  _copy(_buildTextSummary(a), window.t('share-toast-summary'));
 }
 
 export function previewShareCard(id) {
@@ -150,16 +158,12 @@ export function previewShareCard(id) {
 
 export function copyOverlayLink() {
   if (!_overlayAnalysis) return;
-  navigator.clipboard.writeText(_buildShareUrl(_overlayAnalysis)).then(() => {
-    showToast(window.t('share-overlay-link'), 'ok');
-  });
+  _copy(_buildShareUrl(_overlayAnalysis), window.t('share-overlay-link'));
 }
 
 export function copyOverlayText() {
   if (!_overlayAnalysis) return;
-  navigator.clipboard.writeText(_buildTextSummary(_overlayAnalysis)).then(() => {
-    showToast(window.t('share-toast-summary'), 'ok');
-  });
+  _copy(_buildTextSummary(_overlayAnalysis), window.t('share-toast-summary'));
 }
 
 export function closeShareOverlay() {
@@ -251,12 +255,12 @@ async function _loadReceivedShares() {
     shares = await fetchShares();
   } catch (e) { shares = []; }
 
+  _receivedCache = shares;
   if (!shares.length) {
     container.innerHTML = `<p style="color:var(--txt3);font-size:13px;text-align:center;padding:8px 0">${window.t('share-received-none')}</p>`;
     return;
   }
 
-  _receivedCache = shares;
   _renderReceivedList(container, shares);
 }
 
@@ -302,7 +306,7 @@ export function shareRerender() {
     const list = document.getElementById('share-list');
     if (list) list.innerHTML = _analyses.map(a => _renderShareCard(a)).join('');
   }
-  if (_receivedCache) {
+  if (_receivedCache?.length) {
     const container = document.getElementById('share-received-list');
     if (container) _renderReceivedList(container, _receivedCache);
   }
@@ -334,6 +338,7 @@ export async function deleteReceivedShare(shareId, btn) {
     return;
   }
   btn.closest('.share-card').remove();
+  _receivedCache = (_receivedCache || []).filter(s => s.id !== shareId);
   showToast(window.t('share-removed-toast'), 'info');
 }
 
@@ -360,7 +365,7 @@ function _buildTextSummary(a) {
   const lines = [`${_tipoIcon(a.tipo)} ${tipoLabel} — "${a.nome}"`, div];
 
   if (a.tipo === 'simples') {
-    lines.push(`${window.t('share-summary-equacao')}: Ŷ = ${fmt(d.b0)} + ${fmt(d.b1)}·${esc(a.label_x || 'X')}`);
+    lines.push(`${window.t('share-summary-equacao')}: Ŷ = ${fmt(d.b0)} + ${fmt(d.b1)}·${a.label_x || 'X'}`);
     lines.push(`R² = ${fmt(d.r2)}  |  R² adj = ${fmt(d.r2adj)}`);
     lines.push(`${window.t('share-summary-pvalor')} = ${d.pF < 0.001 ? '<0.001' : fmt(d.pF)}  |  n = ${d.n}`);
   } else if (a.tipo === 'multipla') {
@@ -373,6 +378,9 @@ function _buildTextSummary(a) {
     lines.push(`n = ${d.n}  |  k = ${d.k} ${window.t('share-summary-preditores')}`);
   } else if (a.tipo === 'polinomial') {
     lines.push(`${window.t('share-metric-grau')} ${d.degree}  |  R² = ${fmt(d.r2)}  |  R² adj = ${fmt(d.r2adj)}`);
+    lines.push(`n = ${d.n}`);
+  } else if (_isTS(d, a)) {
+    lines.push(`${d.modelo === 'arima' ? arimaName(d) : d.modelo === 'garch' ? 'GARCH(1,1)' : `VAR(${d.p ?? '?'})`}  |  AIC = ${fmt(d.aic)}  |  BIC = ${fmt(d.bic)}`);
     lines.push(`n = ${d.n}`);
   } else if (a.tipo === 'serie') {
     lines.push(`${window.t('share-summary-tendencia')} = ${fmt(d.b1)}/${window.t('share-summary-periodo')}  |  CV = ${d.cv?.toFixed(1) ?? '—'}%`);
@@ -408,6 +416,8 @@ function _buildMetricCards(a) {
     ];
   } else if (a.tipo === 'polinomial') {
     items = [{ label: window.t('share-metric-grau'), val: d.degree }, { label: 'R²', val: fmt(d.r2) }, { label: 'n', val: d.n }];
+  } else if (_isTS(d, a)) {
+    items = [{ label: 'AIC', val: fmt(d.aic) }, { label: 'BIC', val: fmt(d.bic) }, { label: 'n', val: d.n }];
   } else if (a.tipo === 'serie') {
     items = [{ label: 'CV', val: (d.cv?.toFixed(1) ?? '—') + '%' }, { label: window.t('share-metric-tendencia'), val: fmt(d.b1) }, { label: 'n', val: d.n }];
   } else if (a.tipo === 'quantilica') {
@@ -465,7 +475,7 @@ export function checkSharedLink() {
   const hash = location.hash;
   if (!hash.startsWith('#share=')) return;
   try {
-    const raw = JSON.parse(decodeURIComponent(escape(atob(hash.slice(7)))));
+    const raw = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(hash.slice(7))))));
     _incomingShared = _sanitizeSharedAnalysis(raw);
     if (!_incomingShared) { console.warn('Link de compartilhamento inválido.'); return; }
     _showReadonlyShared(_incomingShared);
@@ -527,7 +537,7 @@ function _showReadonlyShared(a) {
   const tipoLabel = _tipoLabel(a);
   const date = new Date(a.created_at).toLocaleString(_locale());
   const text = _buildTextSummary(a);
-  const hasRawData = !!(a.dados?.xs?.length || a.dados?.ys?.length
+  const hasRawData = !!(a.dados?.xs?.length || a.dados?.ys?.length || a.dados?.Xs?.length
     || a.dados?.labels?.length || a.dados?.matrix?.length || (a.tipo === 'risco_credito' && a.dados?.coef?.length));
 
   const overlay = document.createElement('div');
@@ -609,10 +619,14 @@ function _badgeClass(a) {
   }[a.tipo] || 'history-badge-simples';
 }
 
+// ARIMA, GARCH e VAR não têm tendência nem CV: usam AIC
+const _isTS = (d, a) => a.tipo === 'serie' && ['arima', 'garch', 'var'].includes(d.modelo);
+
 function _keyMetric(a) {
   const d = a.dados || {};
   if (a.tipo === 'simples')      return { label: 'R²',       val: fmt(d.r2) };
   if (a.tipo === 'logistica')    return { label: 'AUC',       val: fmt(d.auc) };
+  if (_isTS(d, a))               return { label: 'AIC', val: fmt(d.aic) };
   if (a.tipo === 'serie')        return { label: 'CV',        val: (d.cv?.toFixed(1) ?? '—') + '%' };
   if (a.tipo === 'quantilica')   return { label: 'PB(0.5)',   val: fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5]) };
   if (a.tipo === 'risco_credito') return { label: 'AUC', val: fmt((d.test || d.train)?.auc) };

@@ -10,6 +10,7 @@ export async function signUp(email, password, name) {
     options: { data: { full_name: name } },
   });
   if (error) throw error;
+  if (!data.session) throw new Error(window.t('err-signup-confirm')); // projeto exige confirmar o e-mail
   return data.user;
 }
 

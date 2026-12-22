@@ -13,6 +13,7 @@ import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, ev
 import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { showToast } from './ui/notifications.js';
+import { isAuthenticated } from './services/supabaseService.js';
 
 import {
   initRows, addRow, addRowTop, clearRows, setRows, getData, updateCount, loadExample,
@@ -225,7 +226,9 @@ document.addEventListener('keydown', e => {
 });
 
 // ── Storage sync entre abas (mantém histórico atualizado quando outra aba grava) ──
-window.addEventListener('storage', async () => {
+window.addEventListener('storage', async e => {
+  // Tema, idioma, modelos e log da econometria não mudam o histórico
+  if (/^slope/.test(e.key || '') || !(await isAuthenticated())) return;
   try { await loadHistory(); } catch (e) { /* ignore */ }
   try { await updateProfileStats(); } catch (e) { /* ignore */ }
 });

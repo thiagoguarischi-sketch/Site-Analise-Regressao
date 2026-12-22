@@ -70,7 +70,7 @@ async function fetchOfficial(params = {}) {
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await checkUrl(new URL(res.headers.get('location'), url).href); continue; }
     break;
   }
-  if (!res.ok) throw new PanelError(`O site respondeu HTTP ${res.status}.`);
+  if (!res.ok) throw new PanelError(`O site respondeu HTTP ${res.status}.${url.hostname === 'api.bcb.gov.br' ? (res.status === 404 ? ' Sem valores no período ou código inexistente.' : ' Em séries diárias, o Banco Central aceita no máximo 10 anos por consulta.') : ''}`);
   const len = Number(res.headers.get('content-length') || 0);
   if (len > MAX_BYTES) throw new PanelError('Arquivo grande demais (máx. 25 MB).');
   const chunks = []; let total = 0;

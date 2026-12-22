@@ -324,21 +324,25 @@ export async function deleteAccount() {
   await signOut();
   await clearSession();
   currentUser = null;
-  document.getElementById('auth-overlay').classList.remove('hidden');
-  document.getElementById('app-container').classList.remove('visible');
   showToast(window.t('toast-deleted'), 'info');
+  // Recarrega: dados e análises desta conta não podem ficar na memória para a próxima pessoa
+  setTimeout(() => { window.location.href = 'landing.html'; }, 1500);
 }
 
 // ── Profile ──
 
 export async function saveProfile() {
   const name = document.getElementById('edit-name').value.trim();
-  const email = document.getElementById('edit-email').value.trim().toLowerCase();
+  let email = document.getElementById('edit-email').value.trim().toLowerCase();
   if (!name || !email) { showToast(window.t('toast-fill-all'), 'err'); return; }
   if (name.length < 2) { showToast(window.t('toast-name-short'), 'err'); return; }
 
   try {
-    await db.auth.updateUser({ email, data: { full_name: name } });
+    const { data, error } = await db.auth.updateUser({ ...(email !== currentUser.email ? { email } : {}), data: { full_name: name } });
+    if (error) throw error;
+    // A troca de e-mail só vale depois de confirmada pelo link enviado
+    const wanted = email;
+    email = data?.user?.email || currentUser.email;
     currentUser.name = name;
     currentUser.email = email;
     await setSession({ uid: currentUser.uid, name, email });
@@ -349,7 +353,7 @@ export async function saveProfile() {
     document.getElementById('profile-avatar-big').textContent = initials;
     document.getElementById('profile-name-display').textContent = name;
     document.getElementById('profile-email-display').textContent = email;
-    showToast(window.t('toast-profile-ok'), 'ok');
+    showToast(wanted === email ? window.t('toast-profile-ok') : window.t('toast-email-confirm'), wanted === email ? 'ok' : 'info');
   } catch (error) {
     showToast(error.message || 'Erro ao atualizar perfil.', 'err');
   }
@@ -371,7 +375,8 @@ export async function changePw() {
     const { error: reauthErr } = await db.auth.signInWithPassword({ email: user.email, password: oldPw });
     if (reauthErr) { showToast('Senha atual incorreta.', 'err'); return; }
 
-    await db.auth.updateUser({ password: newPw });
+    const { error } = await db.auth.updateUser({ password: newPw });
+    if (error) throw error; // o cliente devolve o erro, não lança
     document.getElementById('old-pw').value = '';
     document.getElementById('new-pw').value = '';
     document.getElementById('new-pw2').value = '';

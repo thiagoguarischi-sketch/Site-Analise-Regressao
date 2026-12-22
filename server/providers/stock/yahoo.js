@@ -64,9 +64,14 @@ async function chart(symbol, period1, period2, interval) {
   const q          = result.indicators?.quote?.[0] || {};
   const adjClose   = result.indicators?.adjclose?.[0]?.adjclose;
 
-  const rows = timestamps
+  // Data no fuso da bolsa: em UTC, Sydney e Londres no horário de verão cairiam no dia anterior
+  const tz = result.meta?.exchangeTimezoneName;
+  let fmt; try { fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }); } catch (_) { fmt = null; }
+  const dateOf = ts => (fmt ? fmt.format(new Date(ts * 1000)) : new Date(ts * 1000).toISOString().slice(0, 10));
+
+  const all = timestamps
     .map((ts, i) => ({
-      date:     new Date(ts * 1000).toISOString().slice(0, 10),
+      date:     dateOf(ts),
       index:    i + 1,
       open:     q.open?.[i]     != null ? +q.open[i].toFixed(4)     : null,
       high:     q.high?.[i]     != null ? +q.high[i].toFixed(4)     : null,
@@ -76,6 +81,10 @@ async function chart(symbol, period1, period2, interval) {
       volume:   q.volume?.[i]   ?? null,
     }))
     .filter(row => row.close != null);
+
+  // O Yahoo acrescenta a cotação corrente como linha extra: some se cair no mesmo dia, semana ou mês da anterior
+  const same = (a, b) => (interval === '1mo' ? a.slice(0, 7) === b.slice(0, 7) : (Date.parse(b) - Date.parse(a)) / 864e5 < (interval === '1wk' ? 7 : 1));
+  const rows = all.filter((row, i) => !(i && same(all[i - 1].date, row.date)));
 
   return {
     symbol:   result.meta?.symbol   || symbol,

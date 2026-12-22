@@ -18,6 +18,7 @@ function _cacheGet(key) {
 }
 
 function _cacheSet(key, data) {
+  if (_cache.size >= 300) _cache.delete(_cache.keys().next().value); // limite de memória
   _cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
@@ -47,15 +48,14 @@ function _parseBcbDate(dateStr) {
 
 // GET /api/bcb/search?q=selic
 router.get('/bcb/search', requireAuth, async (req, res) => {
-  const { q = '' } = req.query;
-  const query = q.trim();
+  const query = String(req.query.q ?? '').trim();
   if (!query) return res.json({ series: [] });
 
   try {
     // Código numérico direto: verifica se a série existe
     if (/^\d+$/.test(query)) {
       const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${query}/dados/ultimos/1?formato=json`;
-      const r = await fetch(url, { headers: BCB_HEADERS });
+      const r = await fetch(url, { headers: BCB_HEADERS, signal: AbortSignal.timeout(25000) });
       if (r.ok) {
         const data = await r.json();
         if (Array.isArray(data) && data.length) {
@@ -67,7 +67,7 @@ router.get('/bcb/search', requireAuth, async (req, res) => {
 
     // Busca textual via portal de dados abertos do BCB (CKAN)
     const url = `https://dadosabertos.bcb.gov.br/api/3/action/package_search?q=${encodeURIComponent(query)}&rows=10`;
-    const r = await fetch(url, { headers: BCB_HEADERS });
+    const r = await fetch(url, { headers: BCB_HEADERS, signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
 
@@ -100,7 +100,7 @@ router.get('/bcb/search', requireAuth, async (req, res) => {
 
 // GET /api/bcb/serie?codigo=432&from=2024-01-01&to=2024-12-31
 router.get('/bcb/serie', requireAuth, async (req, res) => {
-  const { codigo, from, to } = req.query;
+  const [codigo, from, to] = ['codigo', 'from', 'to'].map(k => (req.query[k] == null ? '' : String(req.query[k])));
   if (!codigo || !/^\d+$/.test(codigo)) {
     return res.status(400).json({ error: 'Parâmetro "codigo" inválido.' });
   }
@@ -113,15 +113,32 @@ router.get('/bcb/serie', requireAuth, async (req, res) => {
   if (cached) return res.json(cached);
 
   try {
-    let url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${codigo}/dados?formato=json`;
-    const dtFrom = from ? _fmtDate(from) : '';
-    const dtTo   = to   ? _fmtDate(to)   : '';
-    if (dtFrom) url += `&dataInicial=${dtFrom}`;
-    if (dtTo)   url += `&dataFinal=${dtTo}`;
-
-    const r = await fetch(url, { headers: BCB_HEADERS });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const raw = await r.json();
+    const get = async (d1, d2) => {
+      let url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${codigo}/dados?formato=json`;
+      if (d1) url += `&dataInicial=${_fmtDate(d1)}`;
+      if (d2) url += `&dataFinal=${_fmtDate(d2)}`;
+      const r = await fetch(url, { headers: BCB_HEADERS, signal: AbortSignal.timeout(25000) });
+      if (r.status === 404) return []; // sem valores no período
+      if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.http = r.status; throw e; }
+      return r.json();
+    };
+    // Séries diárias: o BCB aceita no máximo 10 anos por consulta. Período maior é pedido em partes.
+    const last = to || new Date().toISOString().slice(0, 10);
+    const add10 = d => `${Number(d.slice(0, 4)) + 10}${d.slice(4)}`;
+    const next = d => new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+    let raw;
+    try { raw = await get(from, to); }
+    catch (e) {
+      if (!(e.http >= 400 && e.http < 500) || !from || add10(from) > last) throw e;
+      raw = [];
+      for (let a = from; a <= last;) {
+        const lim = new Date(Date.parse(`${add10(a).replace(/-02-29$/, '-02-28')}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+        const end = lim < last ? lim : last;
+        const part = await get(a, end);
+        if (!Array.isArray(part)) throw e;
+        raw.push(...part); a = next(end);
+      }
+    }
 
     if (!Array.isArray(raw)) return res.status(404).json({ error: 'Série não encontrada.' });
 

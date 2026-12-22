@@ -13,7 +13,7 @@ export function initRows(n = 8) {
   updateCount();
 }
 
-export function addRow() {
+export function addRow(count = true) {
   const container = document.getElementById('data-rows');
   const i = container.children.length + 1;
   const row = document.createElement('div');
@@ -24,7 +24,7 @@ export function addRow() {
     <input class="data-input" type="number" placeholder="y" oninput="updateCount()" step="any">
   `;
   container.appendChild(row);
-  updateCount();
+  if (count !== false) updateCount();
 }
 
 export function addRowTop() {
@@ -54,13 +54,13 @@ export function clearRows(hideResultsFn) {
 export function setRows(xs, ys) {
   document.getElementById('data-rows').innerHTML = '';
   xs.forEach((x, i) => {
-    addRow();
+    addRow(false); // recontar a cada linha deixaria a importação lenta
     const rows = document.getElementById('data-rows').children;
     const last = rows[rows.length - 1];
     last.querySelectorAll('input')[0].value = x;
     last.querySelectorAll('input')[1].value = ys[i];
   });
-  for (let i = xs.length; i < 8; i++) addRow();
+  for (let i = xs.length; i < 8; i++) addRow(false);
   updateCount();
 }
 

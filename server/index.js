@@ -113,4 +113,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Erro interno do servidor.' });
 });
 
+// Uma falha não prevista em uma rota não pode derrubar o servidor de todos
+process.on('unhandledRejection', err => console.error('[unhandledRejection]', err));
+
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

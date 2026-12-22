@@ -2,6 +2,7 @@ import { showToast } from './notifications.js';
 import { yfGetLoadedSeries } from './yahooFinance.js';
 import { bcbGetLoadedSeries } from './bcbFinance.js';
 import { esc } from '../core/utils.js';
+import { alignSeries } from './alinhar.js';
 
 // ── Configurações dos modelos de regressão ────────────────────────────────────
 const _REG_CFG = {
@@ -24,7 +25,7 @@ const _YF_COLS = {
 };
 
 // ── Estado do VAR cross-source ────────────────────────────────────────────────
-// Cada item guarda só a fonte; id e col são lidos do DOM na hora da importação
+// Cada item guarda fonte, série e coluna: trocar uma linha não apaga a escolha das outras
 let _varRows = [{ src: 'yf' }, { src: 'bcb' }];
 
 // ── Utilitários ───────────────────────────────────────────────────────────────
@@ -43,29 +44,6 @@ function _buildOptions(src, selectedId = '') {
   return series
     .map(s => `<option value="${_a(s.id)}"${s.id === selectedId ? ' selected' : ''}>${esc(s.label)}</option>`)
     .join('');
-}
-
-// Alinha duas séries por data com tolerância de ±2 dias úteis
-function _buildDateMap(rows, col) {
-  const map = new Map();
-  const ts  = [];
-  rows.filter(r => r[col] != null && !isNaN(r[col])).forEach(r => {
-    map.set(r.date, r[col]);
-    ts.push(new Date(r.date).getTime());
-  });
-  return { map, ts };
-}
-
-function _closestVal(map, ts, refTs, toleranceMs = 2 * 86400 * 1000) {
-  const dateStr = new Date(refTs).toISOString().slice(0, 10);
-  if (map.has(dateStr)) return map.get(dateStr);
-  let best = null, bestDiff = Infinity;
-  for (const t of ts) {
-    const diff = Math.abs(t - refTs);
-    if (diff < bestDiff) { bestDiff = diff; best = t; }
-  }
-  if (bestDiff > toleranceMs) return null;
-  return map.get(new Date(best).toISOString().slice(0, 10)) ?? null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -106,15 +84,7 @@ export function crossImportPair(switchTabFn) {
   if (!sX?.rows?.length) { showToast(`Dados não carregados para ${xId}.`, 'err'); return; }
   if (!sY?.rows?.length) { showToast(`Dados não carregados para ${yId}.`, 'err'); return; }
 
-  const { map: mapY, ts: tsY } = _buildDateMap(sY.rows, effYCol);
-
-  const pairs = sX.rows
-    .filter(r => r[effXCol] != null && !isNaN(r[effXCol]))
-    .map(r => {
-      const yVal = _closestVal(mapY, tsY, new Date(r.date).getTime());
-      return yVal != null ? { x: r[effXCol], y: yVal } : null;
-    })
-    .filter(Boolean);
+  const pairs = alignSeries([{ rows: sX.rows, col: effXCol }, { rows: sY.rows, col: effYCol }]).map(r => ({ x: r.values[0], y: r.values[1] }));
 
   if (pairs.length < 3) {
     showToast(window.t('toast-dates-no-align-cross'), 'err');
@@ -177,12 +147,14 @@ export function crossSTSrcChange() {
 
 // Atualiza a fonte de uma linha do VAR e re-renderiza
 export function crossVarSrcChange(idx, src) {
-  if (_varRows[idx]) _varRows[idx].src = src;
+  _readVarRows();
+  if (_varRows[idx]) _varRows[idx] = { src };
   _renderVarList();
 }
 
 export function crossAddVarSeries() {
   if (_varRows.length >= 8) { showToast(window.t('toast-var-max-var'), 'info'); return; }
+  _readVarRows();
   const yf = yfGetLoadedSeries();
   _varRows.push({ src: yf.length > 0 ? 'yf' : 'bcb' });
   _renderVarList();
@@ -190,8 +162,13 @@ export function crossAddVarSeries() {
 
 export function crossRemoveVarSeries(idx) {
   if (_varRows.length <= 2) return;
+  _readVarRows();
   _varRows.splice(idx, 1);
   _renderVarList();
+}
+
+function _readVarRows() {
+  _varRows.forEach((r, i) => { r.id = document.getElementById(`cross-var-id-${i}`)?.value; r.col = document.getElementById(`cross-var-col-${i}`)?.value; });
 }
 
 function _renderVarList() {
@@ -201,6 +178,13 @@ function _renderVarList() {
   const yf  = yfGetLoadedSeries();
   const bcb = bcbGetLoadedSeries();
 
+  // Sem escolha válida, sugere uma série ainda não usada: séries repetidas tornam o VAR singular
+  const taken = new Set();
+  _varRows.forEach(row => {
+    const pool = row.src === 'yf' ? yf : bcb;
+    if (!pool.some(s => s.id === row.id)) row.id = (pool.find(s => !taken.has(`${row.src}|${s.id}`)) || pool[0])?.id;
+    taken.add(`${row.src}|${row.id}`);
+  });
   container.innerHTML = _varRows.map((row, i) => {
     const srcOpts = [
       `<option value="yf"${row.src === 'yf'  ? ' selected' : ''}>📈 Yahoo Finance</option>`,
@@ -209,7 +193,7 @@ function _renderVarList() {
 
     const series   = row.src === 'yf' ? yf : bcb;
     const serOpts  = series.length
-      ? series.map(s => `<option value="${_a(s.id)}">${esc(s.label)}</option>`).join('')
+      ? series.map(s => `<option value="${_a(s.id)}"${s.id === row.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('')
       : `<option value="">— sem dados —</option>`;
     const showCol  = row.src === 'yf';
     const rmBtn    = _varRows.length > 2
@@ -223,12 +207,7 @@ function _renderVarList() {
       <select class="yf-select" style="flex:1" id="cross-var-id-${i}">${serOpts}</select>
       ${showCol
         ? `<select class="yf-select" style="width:110px" id="cross-var-col-${i}">
-            <option value="close">Fechamento</option>
-            <option value="adjclose">Adj. Close</option>
-            <option value="open">Abertura</option>
-            <option value="high">Máxima</option>
-            <option value="low">Mínima</option>
-            <option value="volume">Volume</option>
+            ${Object.entries(_YF_COLS).map(([k, l]) => `<option value="${k}"${k === row.col ? ' selected' : ''}>${l}</option>`).join('')}
            </select>`
         : `<div style="width:110px"></div>`}
       ${rmBtn}
@@ -296,19 +275,18 @@ function _crossImportVAR(switchTabFn) {
     .filter(r => r.id);
 
   if (rows.length < 2) { showToast(window.t('toast-var-min2-series'), 'err'); return; }
+  if (new Set(rows.map(r => `${r.src}|${r.id}|${r.effCol}`)).size < rows.length) { showToast(window.t('toast-xy-same-series'), 'err'); return; }
 
   const maps = rows.map(r => {
     const s = (r.src === 'yf' ? yfGetLoadedSeries() : bcbGetLoadedSeries()).find(x => x.id === r.id);
     if (!s?.rows?.length) return null;
-    const { map, ts } = _buildDateMap(s.rows, r.effCol);
-    ts.sort((a, b) => a - b);
-    return { id: r.id, label: s.label, map, ts };
+    return { id: r.id, label: s.label, rows: s.rows, col: r.effCol };
   });
 
   if (maps.some(m => !m)) { showToast(window.t('toast-data-not-loaded'), 'err'); return; }
 
-  const refTs = maps[0].ts;
-  if (refTs.length < 3) { showToast(window.t('toast-data-insuf-first'), 'err'); return; }
+  const data = alignSeries(maps);
+  if (data.length < 3) { showToast(window.t('toast-dates-no-align-cross'), 'err'); return; }
 
   if (typeof switchTabFn === 'function')
     switchTabFn('serie', document.querySelector('[onclick*="serie"]'));
@@ -320,22 +298,18 @@ function _crossImportVAR(switchTabFn) {
   if (!rowsEl) { showToast(window.t('toast-var-unavail'), 'err'); return; }
 
   rowsEl.innerHTML = '';
-  refTs.forEach(() => window.varAddRow?.());
+  data.forEach(() => window.varAddRow?.());
 
   Array.from(rowsEl.children).forEach((row, i) => {
     const inp  = row.querySelectorAll('input');
-    const date = new Date(refTs[i]).toISOString().slice(0, 10);
-    inp[0].value = date;
-    maps.forEach((m, j) => {
-      const val = _closestVal(m.map, m.ts, refTs[i]);
-      if (inp[j + 1]) inp[j + 1].value = val ?? '';
-    });
+    inp[0].value = data[i].date;
+    data[i].values.forEach((v, j) => { if (inp[j + 1]) inp[j + 1].value = v; });
   });
 
   maps.forEach((m, j) => window.varUpdateName?.(j, m.label));
   window.varUpdateVarCountDisplay?.();
 
-  showToast(`${refTs.length} obs. — ${maps.length} séries importadas para o VAR.`, 'ok');
+  showToast(`${data.length} obs. — ${maps.length} séries importadas para o VAR.`, 'ok');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

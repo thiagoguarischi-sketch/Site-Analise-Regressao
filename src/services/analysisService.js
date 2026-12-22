@@ -9,7 +9,7 @@ export async function saveAnalysisRequest(payload) {
 
 // Análises salvas até a versão 9 guardaram o p-valor do teste F invertido (1 − p).
 // O valor correto é refeito a partir de F e dos graus de liberdade.
-function fixPF(a) {
+export function fixPF(a) {
   const d = a.dados;
   const k = { simples: 1, multipla: d?.k, polinomial: d?.degree }[a.tipo];
   if (d && k > 0 && Number.isFinite(d.Fstat) && d.n > k + 1) d.pF = fSF(d.Fstat, k, d.n - k - 1);

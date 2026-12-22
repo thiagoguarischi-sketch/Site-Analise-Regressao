@@ -20,6 +20,7 @@ let _chatFriendId   = null;
 let _chatFriendName = null;
 let _chatUid        = null;
 let _chatPoll       = null;        // timer do polling de novas mensagens
+let _sending        = 0;           // envios em andamento
 let _seenMsgIds     = new Set();   // ids já renderizados (evita duplicar no poll)
 let _profileCache   = {}; // friendId → { id, full_name, email }
 
@@ -344,10 +345,10 @@ function _startChatPolling() {
     } catch (e) { return; }
     if (friendId !== _chatFriendId) return; // chat trocado durante a requisição
     data.forEach(m => {
-      if (_seenMsgIds.has(m.id)) return;
+      // Envio em andamento: a mensagem própria é desenhada quando o envio terminar
+      if (_seenMsgIds.has(m.id) || (m.mine && _sending)) return;
       _seenMsgIds.add(m.id);
-      // Mensagens próprias já foram renderizadas no envio; só anexa as recebidas.
-      if (!m.mine) _appendBubble(m, false);
+      _appendBubble(m, m.mine); // inclui as próprias, enviadas de outra aba ou aparelho
     });
   }, CHAT_POLL_MS);
 }
@@ -371,13 +372,16 @@ export async function sendMessage() {
   input.style.height = 'auto';
 
   let msg;
+  const to = _chatFriendId;
+  _sending++;
   try {
-    msg = await postMessage(_chatFriendId, content);
+    msg = await postMessage(to, content);
   } catch (e) {
     showToast(window.t('frnd-msg-err'), 'err');
     input.value = content;
     return;
-  }
+  } finally { _sending--; }
+  if (to !== _chatFriendId) return; // a conversa foi trocada durante o envio
   if (msg && msg.id != null) _seenMsgIds.add(msg.id); // evita duplicar no poll
   _appendBubble(msg, true);
 }
@@ -388,13 +392,16 @@ async function _loadChatHistory() {
   _seenMsgIds = new Set(); // reinicia o controle de deduplicação a cada chat
 
   let data;
+  const friendId = _chatFriendId;
   try {
-    data = await fetchChat(_chatFriendId);
+    data = await fetchChat(friendId);
   } catch (e) {
+    if (friendId !== _chatFriendId) return;
     container.innerHTML = `<p style="text-align:center;color:var(--acc);font-size:13px;padding:20px">${window.t('frnd-chat-err')}</p>`;
     return;
   }
 
+  if (friendId !== _chatFriendId) return; // outra conversa foi aberta enquanto carregava
   if (!data.length) {
     container.innerHTML = `<p style="text-align:center;color:var(--txt3);font-size:13px;padding:40px 20px">${window.t('frnd-chat-empty')}</p>`;
     return;
@@ -432,7 +439,7 @@ function _appendBubble(m, isMine) {
   if (empty) empty.remove();
 
   const today = new Date().toLocaleDateString(_locale(), { day: '2-digit', month: 'short' });
-  const lastSep = container.querySelector('.chat-day-sep:last-of-type');
+  const lastSep = [...container.querySelectorAll('.chat-day-sep')].pop();
   if (!lastSep || lastSep.textContent !== today) {
     container.insertAdjacentHTML('beforeend', `<div class="chat-day-sep">${today}</div>`);
   }

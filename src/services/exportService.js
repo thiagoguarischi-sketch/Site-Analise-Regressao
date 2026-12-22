@@ -294,9 +294,15 @@ export function buildInsightsSheet(insights, modelLabel) {
 
 // CSV simples reutilizado por todas as exportações .csv
 export function downloadCSV(filename, header, rows) {
-  const q = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  // Em português o Excel separa colunas por ; e usa vírgula decimal. O próprio site lê os dois formatos.
+  const pt = localStorage.getItem('slope-lang') !== 'en', sep = pt ? ';' : ',';
+  const q = v => {
+    let s = String(v ?? '');
+    if (pt && /^-?\d+\.\d+(e[+-]?\d+)?$/i.test(s)) s = s.replace('.', ',');
+    return /[";,\n\r]/.test(s) && !(pt && /^-?\d+,\d+(e[+-]?\d+)?$/i.test(s)) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
   // BOM: o Excel reconhece os acentos
-  const csv = '\ufeff' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const csv = '\ufeff' + [header, ...rows].map(r => r.map(q).join(sep)).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = filename;

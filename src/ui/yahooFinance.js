@@ -2,6 +2,7 @@ import { showToast } from './notifications.js';
 import { API_BASE }  from '../config/constants.js';
 import { authHeaders } from '../services/supabaseService.js';
 import { esc } from '../core/utils.js';
+import { alignSeries, dayOf } from './alinhar.js';
 
 // ── Estado ────────────────────────────────────────────────────────────────────
 let _tickers      = [];   // [{symbol, name, exch, type}]
@@ -76,6 +77,7 @@ async function _doSearch() {
   list.innerHTML = `<div class="yf-loading">${window.t?.('mf-buscando') ?? 'Buscando…'}</div>`;
   try {
     const r = await fetch(`${API_BASE}/yahoo/search?q=${encodeURIComponent(q)}`, { headers: await authHeaders() });
+    if ((document.getElementById('yf-search')?.value ?? '').trim() !== q) return; // o texto já mudou
     const { quotes = [], error } = await r.json();
     if (error)          { list.innerHTML = `<div class="yf-no-results">${esc(error)}</div>`; return; }
     if (!quotes.length) { list.innerHTML = `<div class="yf-no-results">Nenhum resultado para "${esc(q)}".</div>`; return; }
@@ -129,6 +131,7 @@ export function yfRemoveTicker(symbol) {
   }
   // destroy chart if symbol was on it
   if (_compareChart && _view === 'compare') _renderCompare();
+  window.crossRefresh?.();
 }
 
 function _renderChips() {
@@ -139,8 +142,8 @@ function _renderChips() {
   wrap.innerHTML = _tickers.map(t => {
     const short = (t.name || '').length > 22 ? t.name.slice(0, 20) + '…' : (t.name || '');
     return `<div class="yf-chip">
-      <span class="yf-chip-sym">${t.symbol}</span>
-      ${short ? `<span class="yf-chip-nm">${short}</span>` : ''}
+      <span class="yf-chip-sym">${esc(t.symbol)}</span>
+      ${short ? `<span class="yf-chip-nm">${esc(short)}</span>` : ''}
       <button class="yf-chip-rm" onclick="yfRemoveTicker('${_attr(t.symbol)}')" title="Remover">×</button>
     </div>`;
   }).join('');
@@ -169,13 +172,14 @@ export async function yfLoadAll() {
         .catch(() => ({ error: 'Falha na requisição' }))
     ));
 
+    _datasets = {}; // nada do período anterior fica misturado
     results.forEach((data, i) => {
       if (!data.error) _datasets[_tickers[i].symbol] = data;
       else showToast(`${_tickers[i].symbol}: ${data.error}`, 'err');
     });
 
     const n = Object.keys(_datasets).length;
-    if (!n) return;
+    if (!n) { _setDisplay('yf-results-area', 'none'); window.crossRefresh?.(); return; }
     showToast(`${n} ativo${n !== 1 ? 's' : ''} carregado${n !== 1 ? 's' : ''}!`, 'ok');
     _renderResults();
     window.crossRefresh?.();
@@ -243,7 +247,7 @@ function _renderNormal() {
       <div class="yf-card-head">
         <div>
           <div class="yf-card-sym" style="color:${color}">${t.symbol}</div>
-          <div class="yf-card-nm">${name.length > 32 ? name.slice(0,30)+'…' : name}</div>
+          <div class="yf-card-nm">${esc(name.length > 32 ? name.slice(0,30)+'…' : name)}</div>
         </div>
         <div style="text-align:right">
           <div class="yf-card-price">${last.toFixed(2)}${cur}</div>
@@ -311,8 +315,8 @@ function _renderCompare() {
     const base = rows[0]?.[colY] || 1;
     return {
       label: t.symbol,
-      data: rows.map((r, j) => ({
-        x: j,
+      data: rows.map(r => ({
+        x: dayOf(r.date),
         y: _normalized ? +((r[colY] - base) / base * 100).toFixed(4) : r[colY],
       })),
       borderColor: PALETTE[i % PALETTE.length],
@@ -322,11 +326,8 @@ function _renderCompare() {
     };
   });
 
-  // Rótulos do eixo X vindos do dataset mais longo
-  const longest = loaded.reduce((a, b) =>
-    (_datasets[a.symbol]?.rows.length || 0) >= (_datasets[b.symbol]?.rows.length || 0) ? a : b
-  );
-  const allLabels = (_datasets[longest.symbol]?.rows || []).map(r => r.date);
+  // Eixo X no tempo: séries com calendários ou frequências diferentes ficam na data certa
+  const iso = t => new Date(t).toISOString().slice(0, 10);
 
   const isLight = document.documentElement.classList.contains('light');
   const tickCol = isLight ? '#565478' : '#8987A8';
@@ -341,12 +342,12 @@ function _renderCompare() {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
       plugins: {
         legend: { labels: { color: tickCol, font: { size: 11 }, boxWidth: 12 } },
         tooltip: {
           callbacks: {
-            title: items => allLabels[items[0].parsed.x] ?? String(items[0].parsed.x),
+            title: items => (items.length ? iso(items[0].parsed.x) : ''),
             label:  ctx  => ` ${ctx.dataset.label}: ${
               _normalized ? ctx.parsed.y.toFixed(2) + '%' : ctx.parsed.y.toFixed(2)
             }`,
@@ -355,10 +356,10 @@ function _renderCompare() {
       },
       scales: {
         x: {
-          type: 'linear',
+          type: 'linear', bounds: 'data',
           ticks: {
             color: tickCol, font: { size: 10 }, maxTicksLimit: 10,
-            callback: v => allLabels[Math.round(v)] || v,
+            callback: v => iso(v),
           },
           grid: { color: gridCol },
         },
@@ -519,38 +520,9 @@ function _importMultipleToVar(assets, colY, switchTabFn) {
   const k = Math.min(assets.length, 8);
   const selected = assets.slice(0, k);
 
-  // Mapa data→valor e lista de timestamps por ativo
-  const maps = selected.map(t => {
-    const byDate = new Map();
-    const ts = [];
-    (_datasets[t.symbol]?.rows || [])
-      .filter(r => r[colY] != null && !isNaN(r[colY]))
-      .forEach(r => { byDate.set(r.date, r[colY]); ts.push(new Date(r.date).getTime()); });
-    ts.sort((a, b) => a - b);
-    return { symbol: t.symbol, byDate, ts };
-  });
-
-  // Usa as datas do primeiro ativo como referência e alinha os demais
-  // com tolerância de ±2 dias úteis para cobrir feriados entre mercados.
-  const TOLERANCE_MS = 2 * 86400 * 1000;
-
-  function closestVal(m, refTs) {
-    const dateStr = new Date(refTs).toISOString().slice(0, 10);
-    if (m.byDate.has(dateStr)) return m.byDate.get(dateStr);
-    let best = null, bestDiff = Infinity;
-    for (const t of m.ts) {
-      const diff = Math.abs(t - refTs);
-      if (diff < bestDiff) { bestDiff = diff; best = t; }
-    }
-    if (bestDiff > TOLERANCE_MS) return null;
-    return m.byDate.get(new Date(best).toISOString().slice(0, 10)) ?? null;
-  }
-
-  const refTs = maps[0].ts;
-  if (refTs.length < 3) {
-    showToast(`Dados insuficientes para ${selected[0].symbol} (mín. 3 obs.).`, 'err');
-    return;
-  }
+  const maps = selected.map(t => ({ symbol: t.symbol }));
+  const rows = alignSeries(selected.map(t => ({ rows: _datasets[t.symbol]?.rows || [], col: colY })));
+  if (rows.length < 3) { showToast(window.t('toast-dates-no-align'), 'err'); return; }
 
   // Ativa aba e modelo ANTES de rebuildar (garante clientWidth correto)
   if (typeof switchTabFn === 'function')
@@ -564,16 +536,12 @@ function _importMultipleToVar(assets, colY, switchTabFn) {
   if (!rowsEl) { showToast(window.t('toast-var-unavail'), 'err'); return; }
 
   rowsEl.innerHTML = '';
-  refTs.forEach(() => window.varAddRow?.());
+  rows.forEach(() => window.varAddRow?.());
 
   Array.from(rowsEl.children).forEach((row, i) => {
     const inp  = row.querySelectorAll('input');
-    const date = new Date(refTs[i]).toISOString().slice(0, 10);
-    inp[0].value = date;
-    maps.forEach((m, j) => {
-      const val = closestVal(m, refTs[i]);
-      if (inp[j + 1]) inp[j + 1].value = val ?? '';
-    });
+    inp[0].value = rows[i].date;
+    rows[i].values.forEach((v, j) => { if (inp[j + 1]) inp[j + 1].value = v; });
   });
 
   // Nomeia variáveis com os símbolos
@@ -586,7 +554,7 @@ function _importMultipleToVar(assets, colY, switchTabFn) {
   const extra = assets.length > 8
     ? ` (máx. 8; ${assets.length - 8} ignorado${assets.length - 8 > 1 ? 's' : ''})`
     : '';
-  showToast(`${refTs.length} obs. — ${k} ativos importados para o VAR${extra}`, 'ok');
+  showToast(`${rows.length} obs. — ${k} ativos importados para o VAR${extra}`, 'ok');
 }
 
 // ── Seção de importar par de ativos ──────────────────────────────────────────
@@ -599,7 +567,7 @@ function _renderPairSection() {
   section.style.display = 'block';
 
   const opts = loaded.map(t =>
-    `<option value="${_attr(t.symbol)}">${t.symbol}${t.name ? ' — ' + (t.name.length > 28 ? t.name.slice(0,26)+'…' : t.name) : ''}</option>`
+    `<option value="${_attr(t.symbol)}">${t.symbol}${t.name ? ' — ' + esc(t.name.length > 28 ? t.name.slice(0,26)+'…' : t.name) : ''}</option>`
   ).join('');
 
   const xSel = document.getElementById('yf-pair-x-sym');
@@ -630,34 +598,7 @@ export function yfImportPair(switchTabFn) {
   if (!dX?.rows?.length) { showToast(`Dados não carregados para ${xSym}.`, 'err'); return; }
   if (!dY?.rows?.length) { showToast(`Dados não carregados para ${ySym}.`, 'err'); return; }
 
-  // Alinha por data com tolerância de ±2 dias úteis
-  const TOLERANCE_MS = 2 * 86400 * 1000;
-  const mapY = new Map();
-  const tsY  = [];
-  dY.rows.filter(r => r[yCol] != null && !isNaN(r[yCol])).forEach(r => {
-    mapY.set(r.date, r[yCol]);
-    tsY.push(new Date(r.date).getTime());
-  });
-
-  function closestY(refTs) {
-    const dateStr = new Date(refTs).toISOString().slice(0, 10);
-    if (mapY.has(dateStr)) return mapY.get(dateStr);
-    let best = null, bestDiff = Infinity;
-    for (const t of tsY) {
-      const diff = Math.abs(t - refTs);
-      if (diff < bestDiff) { bestDiff = diff; best = t; }
-    }
-    if (bestDiff > TOLERANCE_MS) return null;
-    return mapY.get(new Date(best).toISOString().slice(0, 10)) ?? null;
-  }
-
-  const pairs = dX.rows
-    .filter(r => r[xCol] != null && !isNaN(r[xCol]))
-    .map(r => {
-      const yVal = closestY(new Date(r.date).getTime());
-      return yVal != null ? { x: r[xCol], y: yVal } : null;
-    })
-    .filter(Boolean);
+  const pairs = alignSeries([{ rows: dX.rows, col: xCol }, { rows: dY.rows, col: yCol }]).map(r => ({ x: r.values[0], y: r.values[1] }));
 
   if (pairs.length < 3) {
     showToast(window.t('toast-dates-no-align'), 'err');

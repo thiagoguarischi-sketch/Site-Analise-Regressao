@@ -19,7 +19,7 @@ function _yesterday() {
 
 // GET /api/yahoo/search?q=AAPL
 router.get('/yahoo/search', requireAuth, async (req, res) => {
-  const { q = '' } = req.query;
+  const q = String(req.query.q ?? ''); // ?q=a&q=b chega como lista
   if (!q.trim()) return res.json({ quotes: [] });
   try {
     res.json(await provider.search(q.trim()));
@@ -35,7 +35,8 @@ router.get('/yahoo/search', requireAuth, async (req, res) => {
 
 // GET /api/yahoo/chart?symbol=AAPL&from=2024-01-01&to=2024-12-31&interval=1d
 router.get('/yahoo/chart', requireAuth, async (req, res) => {
-  const { symbol, from, to, period = '1y' } = req.query;
+  const [symbol, from, to] = ['symbol', 'from', 'to'].map(k => (req.query[k] == null ? '' : String(req.query[k])));
+  const period = String(req.query.period ?? '1y');
   if (!symbol) return res.status(400).json({ error: 'Parâmetro "symbol" obrigatório.' });
 
   // interval validado por allowlist — evita injeção de parâmetros na URL do provedor.
@@ -45,6 +46,7 @@ router.get('/yahoo/chart', requireAuth, async (req, res) => {
   let period1, period2;
 
   if (from && to) {
+    if (![from, to].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(_toUnix(d)))) return res.status(400).json({ error: 'Datas devem estar no formato AAAA-MM-DD.' });
     const clampedTo = to > maxTo ? maxTo : to;
     if (from >= clampedTo) return res.status(400).json({ error: 'Data inicial deve ser anterior à data final.' });
     period1 = _toUnix(from);
