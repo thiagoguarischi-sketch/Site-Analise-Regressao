@@ -200,11 +200,11 @@ export function mountModerno(root, ctx) {
     else if (a === 'run-sc') runSc();
     else if (a === 'ev-csv' && lastDid) {
       const rows = [['periodo_relativo', 'efeito', 'erro_padrao', 'p_valor', 'ic95_inf', 'ic95_sup']]; lastDid.event_study.periods.forEach((p) => rows.push([p.k, p.coef, p.se, p.p, p.ci_low, p.ci_high]));
-      ctx.download('did_moderno_event_study.csv', '\uFEFF' + rows.map((r) => r.map((x) => (x === null || x === undefined ? '' : String(x))).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+      ctx.download('did_moderno_event_study.csv', '\uFEFF' + rows.map((r) => r.map((x) => (x === null || x === undefined || Number.isNaN(x) ? '' : String(x).replace('.', ','))).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
     } else if (a === 'ev-png' && lastDid && ctx.chartPNG) { const l = document.createElement('a'); l.href = ctx.chartPNG(lastDid); l.download = 'did_moderno_event_study.png'; document.body.appendChild(l); l.click(); l.remove(); }
     else if (a === 'sc-csv' && lastSc) {
       const rows = [['tempo', 'tratado', 'sintetico', 'diferenca']]; lastSc.times.forEach((t, i) => rows.push([t, lastSc.treated[i], lastSc.synthetic[i], lastSc.gap[i]]));
-      ctx.download('controle_sintetico.csv', '\uFEFF' + rows.map((r) => r.join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+      ctx.download('controle_sintetico.csv', '\uFEFF' + rows.map((r) => r.map((x) => String(x).replace('.', ',')).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
     }
   });
   root.addEventListener('change', (e) => { if (e.target.id === 'md-est') syncMode(); if (e.target.id === 'sc-unit' || e.target.id === 'sc-time') refreshSc(); });

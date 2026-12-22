@@ -47,6 +47,12 @@ function toNum(v) {
   const n = Number(t);
   return Number.isFinite(n) ? n : NaN;
 }
+// Leitor de uma coluna inteira. "1.100" sozinho é ambíguo; se outro valor da coluna está em formato brasileiro
+// (1.234,5 · 950,50 · 1.234.567), o ponto é separador de milhar. Sem essa pista, vale como decimal.
+function numReader(raw) {
+  const br = raw.some((v) => typeof v === 'string' && /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$|^-?\d{1,3}(\.\d{3}){2,}$/.test(v.trim()) && !/^-?[1-9]\d{0,2},\d{3}$/.test(v.trim()));
+  return br ? (v) => toNum(typeof v === 'string' && /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v) ? v.replace(/\./g, '') : v) : toNum;
+}
 function sanitizeName(raw, i, used) {
   let s = String(raw ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
   if (!s) s = 'col' + (i + 1);
@@ -75,7 +81,7 @@ function toast(msg, kind = 'ok') {
 }
 
 /* ───────────────────────── estado ───────────────────────── */
-const S = { cols: [], data: {}, types: {}, n: 0 };
+const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set() }; // typed: numéricas que viraram categoria por um valor digitado
 const B = { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid' };
 let models = loadModels();
 let lastRegReq = null, lastReg = null, lastDid = null, chartMain = null, subtab = 'dados', syncing = false;
@@ -141,14 +147,26 @@ function setTable(rows) {
   for (let j = 0; j < ncol; j++) {
     const name = sanitizeName(header[j], j, used);
     const raw = body.map((r) => (r[j] === undefined ? null : r[j]));
-    const allNum = raw.every((v) => isMiss(v) || Number.isFinite(toNum(v)));
+    const read = numReader(raw), allNum = raw.every((v) => isMiss(v) || Number.isFinite(read(v)));
     cols.push(name);
-    if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : toNum(v))); types[name] = 'num'; }
+    if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : read(v))); types[name] = 'num'; }
     else { data[name] = raw.map((v) => (isMiss(v) ? null : String(v).trim())); types[name] = 'cat'; }
   }
-  S.cols = cols; S.data = data; S.types = types; S.n = body.length;
+  S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set();
+  clearOutputs();
   resetBuilder();
   renderAll();
+}
+
+// Resultados na tela são dos dados anteriores: saem, para o relatório não os associar aos dados novos (SHA-256)
+function clearOutputs() {
+  lastReg = lastRegReq = lastDid = null; if (chartMain) { chartMain.destroy(); chartMain = null; }
+  ['eco-regout', 'eco-didout', 'at-mk-out', 'dm-out', 'md-did-out', 'md-sc-out', 'ca-out', 'geo-out', 'mk-out'].forEach((id) => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
+}
+// CSV salvo pelo Excel em português costuma vir em Windows-1252, não em UTF-8
+async function readText(file) {
+  const buf = await file.arrayBuffer(), text = new TextDecoder('utf-8').decode(buf);
+  return text.includes('\ufffd') ? new TextDecoder('windows-1252').decode(buf) : text;
 }
 
 async function importFile(file) {
@@ -159,7 +177,7 @@ async function importFile(file) {
       const ws = wb.Sheets[wb.SheetNames[0]];
       setTable(XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true }));
     } else {
-      setTable(parseDelimited(await file.text()));
+      setTable(parseDelimited(await readText(file)));
     }
     toast(`${S.n.toLocaleString('pt-BR')} linhas × ${S.cols.length} colunas carregadas.`);
   } catch (e) { toast(e.message, 'err'); }
@@ -189,7 +207,7 @@ function blankTable() {
   S.cols = rows[0].slice(); S.data = {}; S.types = {};
   S.cols.forEach((c) => { S.data[c] = new Array(20).fill(null); S.types[c] = 'num'; });
   S.types.grupo = 'cat';
-  S.n = 20;
+  S.n = 20; S.typed = new Set(); clearOutputs();
   resetBuilder(); renderAll();
 }
 
@@ -508,9 +526,13 @@ function setCell(r, c, text) {
     else {
       const n = toNum(v);
       if (Number.isFinite(n)) S.data[name][r] = n;
-      else { S.data[name] = S.data[name].map((x) => (x === null ? null : String(x))); S.types[name] = 'cat'; S.data[name][r] = v; renderAll(); }
+      else { S.data[name] = S.data[name].map((x) => (x === null ? null : String(x))); S.types[name] = 'cat'; S.typed.add(name); S.data[name][r] = v; renderAll(); }
     }
-  } else S.data[name][r] = isMiss(v) ? null : v;
+  } else {
+    S.data[name][r] = isMiss(v) ? null : v;
+    // o texto que a tornou categórica foi corrigido: volta a ser numérica
+    if (S.typed.has(name) && S.data[name].every((x) => isMiss(x) || Number.isFinite(toNum(x)))) { S.typed.delete(name); S.types[name] = 'num'; S.data[name] = S.data[name].map((x) => (isMiss(x) ? null : toNum(x))); renderAll(); }
+  }
 }
 
 function onGridPaste(e) {
@@ -604,7 +626,9 @@ async function runReg() {
   const idents = [...new Set(formula.split('|').flatMap((part, k) => (k === 0 ? identsOf(part) : identsOf(part))))].filter((x) => S.cols.includes(x));
   out.innerHTML = '<div class="eco-note">Estimando…</div>';
   try {
-    const isIV = /\([^()]*~[^()]*\)/.test(formula);
+    // (log(p) ~ z) também é IV: procura um "~" dentro de parênteses nos termos
+    const rhs = splitTop(splitTop(formula, '|')[0], '~').slice(1).join('~');
+    const isIV = splitTop(rhs, '+').some((t) => { t = t.trim(); return t.startsWith('(') && t.endsWith(')') && splitTop(t.slice(1, -1), '~').length === 2; });
     const res = await api(isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params: { formula, se: $('#eco-se').value } });
     lastReg = res; lastRegReq = { idents, formula, se: $('#eco-se').value, isIV };
     const endoSet = new Set(res.endogenous || []);
@@ -905,7 +929,9 @@ function toAOA(t) {
   return a;
 }
 function toCSV(t) {
-  return '\uFEFF' + toAOA(t).map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  // ponto e vírgula com vírgula decimal: o Excel em português lê 1.234 como mil duzentos e trinta e quatro
+  const br = (c, r) => (r[0] === 'Observações (N)' ? c : String(c ?? '').replace(/^(\(?-?\d+)\.(\d+)/, '$1,$2'));
+  return '\uFEFF' + toAOA(t).map((r) => r.map((x, i) => (i ? br(x, r) : x)).map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
 }
 function toHTMLFile(t) {
   const css = 'body{font-family:Georgia,serif;background:#fff;color:#111;padding:24px}table{border-collapse:collapse;margin:auto;min-width:420px}th,td{padding:5px 14px;text-align:center}td:first-child,th:first-child{text-align:left}thead tr:first-child th{border-top:2px solid #111;border-bottom:1px solid #111}tr.rule td{border-top:1px solid #111}tr.se td{color:#555;padding-top:0}tfoot td{border-top:2px solid #111;font-size:12px;color:#444;text-align:left}';
@@ -1051,7 +1077,7 @@ function onClick(e) {
     case 'ev-csv': {
       const rows = [['periodo_relativo', 'coef', 'erro_padrao', 'p_valor', 'ic95_inf', 'ic95_sup', 'referencia']];
       lastDid.event_study.periods.forEach((p) => rows.push([p.k, p.coef, p.se, p.p, p.ci_low, p.ci_high, p.ref ? 1 : 0]));
-      download('event_study.csv', '\uFEFF' + rows.map((r) => r.map((x) => (x === null || x === undefined ? '' : String(x))).join(';')).join('\r\n'), 'text/csv;charset=utf-8'); break;
+      download('event_study.csv', '\uFEFF' + rows.map((r) => r.map((x) => (x === null || x === undefined ? '' : String(x).replace('.', ','))).join(';')).join('\r\n'), 'text/csv;charset=utf-8'); break;
     }
     case 'rm-model': models.splice(+btn.dataset.i, 1); saveModels(); renderCompare(); break;
     case 'clear-models': models = []; saveModels(); renderCompare(); break;
@@ -1082,7 +1108,8 @@ function onChange(e) {
     const nn = sanitizeName(t.value, j, used);
     if (nn !== old) {
       S.cols[j] = nn; S.data[nn] = S.data[old]; S.types[nn] = S.types[old]; delete S.data[old]; delete S.types[old];
-      B.dep = B.dep === old ? nn : B.dep; ['terms', 'fe', 'cluster'].forEach((k) => { B[k] = B[k].map((x) => (x === old ? nn : x)); });
+      const re = new RegExp(`(?<![\\w])${old}(?![\\w(])`, 'g'); // também dentro de log(x), i.x e x1*x2
+      B.dep = B.dep.replace(re, nn); ['terms', 'fe', 'cluster'].forEach((k) => { B[k] = B[k].map((x) => x.replace(re, nn)); });
       renderAll();
     } else t.value = old;
     return;
@@ -1137,4 +1164,4 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 window.slopeEco = { S, B, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
-export { parseDelimited, isMiss, toNum, download };
+export { parseDelimited, isMiss, toNum, download, readText, numReader };

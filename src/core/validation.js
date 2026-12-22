@@ -1,6 +1,6 @@
 // Parsing/validação de entrada de dados (CSV bruto e arquivos via FileReader).
 
-import { parseDelimited, toNum } from '../ui/econometria.js';
+import { parseDelimited, readText, toNum, numReader } from '../ui/econometria.js';
 
 // Detecta o separador (; , ou tab), respeita aspas e ignora linhas em branco.
 export function parseCSVText(text) {
@@ -8,9 +8,15 @@ export function parseCSVText(text) {
 }
 
 // Número no formato brasileiro (1.234,56) ou internacional (1,234.56); NaN se não for número.
-export function parseNumber(v) {
+const bare = v => String(v).replace(/^\s*(R\$|US\$|\$|€)\s*/, '').replace(/\s*%\s*$/, '');
+export function parseNumber(v, read = toNum) {
   if (v == null || String(v).trim() === '') return NaN;
-  return toNum(String(v).replace(/^\s*(R\$|US\$|\$|€)\s*/, '').replace(/\s*%\s*$/, ''));
+  return read(bare(v));
+}
+// Leitor para uma coluna: usa os demais valores para saber se o ponto é milhar (1.100 junto de 950,50).
+export function columnNumber(values) {
+  const read = numReader(values.map(v => (v == null ? '' : bare(v))));
+  return v => parseNumber(v, read);
 }
 
 export function readFileAsArray(file) {
@@ -19,12 +25,8 @@ export function readFileAsArray(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     const reader = new FileReader();
     if (ext === 'csv') {
-      reader.onload = e => {
-        try { resolve(parseCSVText(e.target.result)); }
-        catch (err) { reject(err); }
-      };
-      reader.onerror = () => reject(reader.error);
-      reader.readAsText(file);
+      // readText aceita UTF-8 e Windows-1252 (CSV salvo pelo Excel em português)
+      readText(file).then(t => resolve(parseCSVText(t))).catch(reject);
     } else {
       reader.onload = e => {
         try {

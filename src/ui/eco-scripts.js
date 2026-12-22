@@ -36,14 +36,16 @@ export function parseSpec(formula) {
 function stataAtom(a, types, gens) {
   a = a.trim();
   let m = a.match(/^I\((.*)\)$/); if (m) a = m[1].trim();
-  if ((m = a.match(/^i\.([A-Za-z_]\w*)$/)) || (m = a.match(/^(?:factor|C)\(\s*([A-Za-z_]\w*)\s*\)$/))) return { s: `i.${m[1]}`, cont: false };
+  // i.x não aceita texto no Stata: cria código numérico na mesma ordem alfabética
+  const cat = (v) => { if (!(types && types[v] === 'cat')) return { s: `i.${v}`, cont: false }; gens.set(`${v}_c`, `=group(${v})`); return { s: `i.${v}_c`, cont: false }; };
+  if ((m = a.match(/^i\.([A-Za-z_]\w*)$/)) || (m = a.match(/^(?:factor|C)\(\s*([A-Za-z_]\w*)\s*\)$/))) return cat(m[1]);
   if ((m = a.match(/^(log|ln|sqrt|sq|exp)\(\s*([A-Za-z_]\w*)\s*\)$/))) {
     const fn = m[1] === 'log' ? 'ln' : m[1], nm = `${fn === 'sq' ? 'sq' : fn}_${m[2]}`;
     const expr = fn === 'sq' ? `${m[2]}^2` : `${fn}(${m[2]})`;
     gens.set(nm, expr); return { s: nm, cont: true };
   }
   if ((m = a.match(/^([A-Za-z_]\w*)\s*\^\s*(\d+)$/))) { const nm = `${m[1]}_p${m[2]}`; gens.set(nm, `${m[1]}^${m[2]}`); return { s: nm, cont: true }; }
-  if (/^[A-Za-z_]\w*$/.test(a)) return types && types[a] === 'cat' ? { s: `i.${a}`, cont: false } : { s: a, cont: true };
+  if (/^[A-Za-z_]\w*$/.test(a)) return types && types[a] === 'cat' ? cat(a) : { s: a, cont: true };
   return { s: a, cont: true };
 }
 function stataTerm(term, types, gens) {
@@ -55,7 +57,7 @@ function stataTerm(term, types, gens) {
 
 export function stataCode(models, types, dataFile = 'dados.csv') {
   const L = []; const stored = [];
-  L.push('* Script gerado pelo Slope — reprodução das estimações', '* Requer: ssc install reghdfe ftools ivreg2 ivreghdfe estout', '', `import delimited "${dataFile}", clear delimiter(",") varnames(1)`, '');
+  L.push('* Script gerado pelo Slope — reprodução das estimações', '* Requer: ssc install reghdfe ftools ivreg2 ivreghdfe estout', '', `import delimited "${dataFile}", clear delimiter(",") varnames(1) case(preserve)`, '');
   models.forEach((md, k) => {
     let spec;
     try { spec = parseSpec(md.formula); } catch (_) { L.push(`* (${k + 1}) ${md.name || ''}: modelo sem fórmula reproduzível (${md.formula}).`, ''); return; }
@@ -64,8 +66,10 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     const endo = spec.iv.endo.map((t) => stataTerm(t, types, gens));
     const inst = spec.iv.inst.map((t) => stataTerm(t, types, gens));
     const dep = stataTerm(spec.dep, types, gens);
+    const code = (v) => { if (!(types && types[v] === 'cat')) return v; gens.set(`${v}_c`, `=group(${v})`); return `${v}_c`; };
+    spec.fe = spec.fe.map(code); spec.cluster = spec.cluster.map(code);
     L.push(`* (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`);
-    for (const [nm, ex] of gens) L.push(`capture drop ${nm}`, `gen ${nm} = ${ex}`);
+    for (const [nm, ex] of gens) L.push(`capture drop ${nm}`, ex[0] === '=' ? `egen ${nm} = ${ex.slice(1)}` : `gen ${nm} = ${ex}`);
     const isIV = endo.length > 0, hasFE = spec.fe.length > 0, cl = spec.cluster;
     const se = cl.length ? `cluster(${cl.join(' ')})` : (md.se_type === 'hc1' ? 'robust' : '');
     const nocons = spec.noint && !hasFE ? ' noconstant' : '';
@@ -76,6 +80,8 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
         : `ivreg2 ${core}, small${se ? ' ' + se : ''}${nocons}`;
     } else if (hasFE) {
       cmd = `reghdfe ${dep} ${exog.join(' ')}, absorb(${spec.fe.join(' ')})${se ? ' vce(' + (cl.length ? 'cluster ' + cl.join(' ') : 'robust') + ')' : ''}`;
+    } else if (cl.length === 2) {
+      cmd = `reghdfe ${dep} ${exog.join(' ')}, noabsorb vce(cluster ${cl.join(' ')})`;
     } else {
       cmd = `regress ${dep} ${exog.join(' ')}${se || nocons ? ',' : ''}${se ? ' vce(' + (cl.length ? 'cluster ' + cl.join(' ') : 'robust') + ')' : ''}${nocons}`;
     }

@@ -1,6 +1,6 @@
 // Entrada, reposicionamento (oferta rival elástica) e poder de compra (monopsônio).
 // Modelos estilizados com fórmulas fechadas ou equilíbrio numérico simples. Cálculo 100% local; premissas explícitas.
-import { hhi, guppi } from './antitruste.js';
+import { hhi, guppi, brNum, brCol } from './antitruste.js';
 
 /* ───────────── entrada: suficiência, escala mínima viável, dano durante a defasagem ───────────── */
 // HHI com entrante de participação s (fração): demais empresas encolhem proporcionalmente. Hpost em pontos (0-10.000).
@@ -78,7 +78,7 @@ export function monopsonyMerger({ shares, eta, merge, gain = 0 }) {
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const num = (root, id) => { const v = String($(id, root).value).replace(',', '.').trim(); return v === '' ? NaN : Number(v); };
+const num = (root, id) => brNum($(id, root).value);
 const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
 const colr = (v) => `<b style="color:${v > 0.05 ? '#ff6b8a' : '#00d4a0'}">${nf(v, 2)}%</b>`;
 
@@ -87,10 +87,9 @@ function parseShares(text, minN = 2) {
   for (const line of String(text).split(/\r?\n/)) {
     const s = line.trim(); if (!s) continue;
     const m = s.match(/^(.*?)[;\t](-?[\d.,]+)\s*%?$/); if (!m) throw new Error(`Linha inválida: "${s}". Use  Nome;participação`);
-    const raw = m[2].includes(',') ? m[2].replace(/\./g, '').replace(',', '.') : m[2]; const v = Number(raw);
-    if (!Number.isFinite(v) || v <= 0) throw new Error(`Valor inválido em: "${s}".`);
-    out.push({ name: m[1].trim() || `Empresa ${out.length + 1}`, v });
+    out.push({ name: m[1].trim() || `Empresa ${out.length + 1}`, raw: m[2] });
   }
+  brCol(out.map((x) => x.raw)).forEach((v, i) => { if (!Number.isFinite(v) || v <= 0) throw new Error(`Valor inválido em: "${out[i].name}".`); out[i].v = v; });
   if (out.length < minN) throw new Error(`Informe ao menos ${minN} empresas.`);
   return out;
 }

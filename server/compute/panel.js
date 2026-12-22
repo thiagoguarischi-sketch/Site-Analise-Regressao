@@ -6,7 +6,7 @@
  * Convenções (iguais a reghdfe / fixest / xtreg):
  *  - iid e HC1: K = k + (efeitos fixos absorvidos); gl resíduo = n - K; p-valor com t(n-K).
  *  - Cluster : c = G/(G-1) * (n-1)/(n-K'), K' exclui efeitos fixos aninhados nos clusters;
- *              p-valor com t(G_min - 1). Duas vias: V = V1 + V2 - V12 (Cameron-Gelbach-Miller),
+ *              somada 1 se houver aninhados (constante); G = G_min em duas vias; p-valor com t(G_min - 1). Duas vias: V = V1 + V2 - V12 (Cameron-Gelbach-Miller),
  *              com correção PSD (autovalores negativos zerados).
  *  - Com efeitos fixos não há intercepto explícito (absorvido).
  */
@@ -235,12 +235,13 @@ function sortedLevels(col) {
   return arr;
 }
 
-function dummyColumns(ds, name) {
+// full: inclui também a 1ª categoria (no fim, para ser ela a descartada se houver colinearidade)
+function dummyColumns(ds, name, full = false) {
   const col = needCol(ds, name);
   const levels = sortedLevels(col);
   if (levels.length > LIMITS.MAX_LEVELS + 1) throw new PanelError(`"${name}" tem ${levels.length} categorias; use-a como efeito fixo (parte | da fórmula) em vez de dummies.`);
   const out = [];
-  for (const lv of levels.slice(1)) {
+  for (const lv of full && levels.length > 1 ? [...levels.slice(1), levels[0]] : levels.slice(1)) {
     const v = new Float64Array(ds.n);
     for (let i = 0; i < ds.n; i++) {
       const k = keyAt(col, i);
@@ -258,13 +259,13 @@ function numericColumn(ds, name) {
   return col.v;
 }
 
-function atomColumns(ds, atomRaw) {
+function atomColumns(ds, atomRaw, full = false) {
   let atom = atomRaw.trim();
   let m = atom.match(/^I\((.*)\)$/);
   if (m) atom = m[1].trim();
 
   if ((m = atom.match(/^i\.([A-Za-z_]\w*)$/)) || (m = atom.match(/^(?:factor|C)\(\s*([A-Za-z_]\w*)\s*\)$/))) {
-    return dummyColumns(ds, m[1]);
+    return dummyColumns(ds, m[1], full);
   }
   if ((m = atom.match(/^(log|ln|sqrt|sq|exp)\(\s*([A-Za-z_]\w*)\s*\)$/))) {
     const src = numericColumn(ds, m[2]);
@@ -294,15 +295,15 @@ function atomColumns(ds, atomRaw) {
   if (IDENT.test(atom)) {
     const col = needCol(ds, atom);
     if (col.num) return [{ name: atom, v: col.v }];
-    return dummyColumns(ds, atom);
+    return dummyColumns(ds, atom, full);
   }
   throw new PanelError(`Termo não reconhecido: "${atomRaw.trim()}".`);
 }
 
-function interactionColumns(ds, atoms) {
-  let cols = atomColumns(ds, atoms[0]);
+function interactionColumns(ds, atoms, full = []) {
+  let cols = atomColumns(ds, atoms[0], full[0]);
   for (let a = 1; a < atoms.length; a++) {
-    const next = atomColumns(ds, atoms[a]);
+    const next = atomColumns(ds, atoms[a], full[a]);
     const prod = [];
     for (const c1 of cols) for (const c2 of next) {
       const v = new Float64Array(ds.n);
@@ -330,6 +331,20 @@ function expandTerm(term) {
     descriptors.push(splitTop(term, ':').map(s => s.trim()));
   }
   return descriptors;
+}
+
+// Termos → colunas sem repetição. Em x:i.g sem x no modelo, cada categoria de g recebe a sua inclinação,
+// inclusive a primeira (regra do R e do Stata); sem isso, a inclinação da 1ª categoria seria forçada a zero.
+function regressorColumns(ds, terms) {
+  const all = terms.flatMap(expandTerm);
+  const key = (atoms) => atoms.map(a => a.replace(/\s/g, '')).sort().join(':');
+  const has = new Set(all.map(key));
+  const out = [], seen = new Set();
+  for (const atoms of all) {
+    const full = atoms.map((_, i) => atoms.length > 1 && !has.has(key(atoms.filter((__, j) => j !== i))));
+    for (const c of interactionColumns(ds, atoms, full)) if (!seen.has(c.name)) { seen.add(c.name); out.push(c); }
+  }
+  return out;
 }
 
 /* ───────────────────────── álgebra linear ───────────────────────── */
@@ -457,7 +472,17 @@ function encode(keys) {
   return { codes, G: map.size };
 }
 
+// Absorve os efeitos fixos. Coluna que só varia entre os níveis (ex.: atributo fixo da unidade) vira zero
+// exato: o resto de arredondamento (~1e-17) não pode virar regressor. qrDecompose descarta colunas nulas.
 function absorbInPlace(vec, fe) {
+  let before = 0, after = 0;
+  for (let i = 0; i < vec.length; i++) before += vec[i] * vec[i];
+  const ok = demeanInPlace(vec, fe);
+  for (let i = 0; i < vec.length; i++) after += vec[i] * vec[i];
+  if (after <= 1e-18 * before) vec.fill(0);
+  return ok;
+}
+function demeanInPlace(vec, fe) {
   const n = vec.length;
   if (fe.length === 1) {
     const { codes, G } = fe[0];
@@ -468,7 +493,8 @@ function absorbInPlace(vec, fe) {
   }
   let scale = 0;
   for (let i = 0; i < n; i++) scale = Math.max(scale, Math.abs(vec[i]));
-  const tol = 1e-12 * Math.max(1, scale);
+  const tol = 1e-12 * scale;
+  if (!(scale > 0)) return true;
   for (let it = 0; it < 20000; it++) {
     let maxChg = 0;
     for (const { codes, G } of fe) {
@@ -620,10 +646,12 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
     if (hasFE) {
       for (const f of fe) if (cl.some(c => isNested(f, c))) { dofCounted -= f.G; nestedFE.push(f.name); }
       if (dofCounted < 0) dofCounted = 0;
+      if (nestedFE.length) dofCounted++; // a constante absorvida continua contando (reghdfe, fixest, xtreg)
     }
     const Kc = p + dofCounted;
     if (n - Kc <= 0) throw new PanelError('Graus de liberdade insuficientes para o ajuste de cluster.');
-    const adj = (G) => (G / (G - 1)) * ((n - 1) / (n - Kc));
+    const Gmin = Math.min(...cl.map(c => c.G)); // duas vias: menor número de grupos nas três parcelas (reghdfe, fixest)
+    const adj = () => (Gmin / (Gmin - 1)) * ((n - 1) / (n - Kc));
     clusterInfo = cl.map(c => ({ name: c.name, groups: c.G }));
     if (cl.length === 1) {
       V = sandwich(scaleM(meatCluster(cl[0].codes, cl[0].G), adj(cl[0].G)));
@@ -753,15 +781,7 @@ function estimate(dados, params = {}) {
   const yFull = dep[0].v;
 
   // regressores
-  const xs = [];
-  const seen = new Set();
-  for (const term of f.terms) {
-    for (const atoms of expandTerm(term)) {
-      for (const c of interactionColumns(ds, atoms)) {
-        if (!seen.has(c.name)) { seen.add(c.name); xs.push(c); }
-      }
-    }
-  }
+  const xs = regressorColumns(ds, f.terms);
   if (xs.length > LIMITS.MAX_X) throw new PanelError(`Máximo de ${LIMITS.MAX_X} regressores (após expandir dummies).`);
 
   const feFull = f.fe.map(nm => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
@@ -827,7 +847,8 @@ function estimateDiD(dados, params = {}) {
   } else {
     for (let i = 0; i < ds.n; i++) {
       const raw = trCol.num ? (Number.isNaN(trCol.v[i]) ? null : trCol.v[i]) : trCol.v[i];
-      g[i] = raw === null ? NaN : toTime(raw);
+      // 0 = nunca tratada (convenção usual, igual ao DiD moderno), salvo se 0 for um período dos dados
+      g[i] = raw === null || (Number(raw) === 0 && !levelPos.has('0')) ? NaN : toTime(raw);
     }
   }
   const everTreated = new Float64Array(ds.n);
@@ -952,5 +973,5 @@ function estimateDiD(dados, params = {}) {
 module.exports = {
   PanelError, estimate, estimateDiD, parseFormula, buildDataset,
   // exportados para testes
-  _internals: { tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop },
+  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop },
 };

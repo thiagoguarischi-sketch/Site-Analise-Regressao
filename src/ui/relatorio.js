@@ -59,7 +59,7 @@ function capture(sel) {
   const el = document.querySelector(sel); if (!el) return null;
   const txt = el.textContent.replace(/\s+/g, ' ').trim();
   if (!txt && !el.querySelector('canvas')) return null;
-  if ((/^(Estimando|Carregue|Nenhum)/.test(txt) || /Nenhum modelo salvo/.test(txt)) && txt.length < 200) return null;
+  if ((/^(Estimando|Analisando|Calculando|Carregue|Nenhum)/.test(txt) || /Nenhum modelo salvo/.test(txt)) && txt.length < 200) return null;
   const clone = el.cloneNode(true);
   const o = [...el.querySelectorAll('canvas')], c = [...clone.querySelectorAll('canvas')];
   o.forEach((cv, i) => { try { const img = document.createElement('img'); img.src = cv.toDataURL('image/png'); img.style.maxWidth = '100%'; c[i].replaceWith(img); } catch (_) { c[i].remove(); } });

@@ -62,16 +62,30 @@ function marketShares(S, R, J) {
   for (let j = 0; j < J; j++) s[j] /= R;
   return s;
 }
+// Contração de Berry acelerada (SQUAREM, Varadhan e Roland 2008). Mesmo ponto fixo da iteração simples, em bem menos passos.
 function contraction(mk, sigma, nodes, delta0) {
-  const R = nodes.length, J = mk.J;
-  let delta = Float64Array.from(delta0);
+  const R = nodes.length, J = mk.J, K = sigma.length;
+  const E = new Float64Array(R * J), ln = mk.s.map(Math.log); // exp(μ_rj) não muda durante a contração
+  for (let r = 0; r < R; r++) for (let j = 0; j < J; j++) { let mu = 0; for (let k = 0; k < K; k++) mu += sigma[k] * mk.x2[j][k] * nodes[r][k]; E[r * J + j] = Math.exp(mu); }
+  const V = new Float64Array(J), sp = new Float64Array(J);
+  const step = (d) => { // devolve T(d) − d = ln s − ln s(d)
+    for (let j = 0; j < J; j++) { V[j] = Math.exp(d[j]); sp[j] = 0; }
+    for (let r = 0, o = 0; r < R; r++, o += J) { let den = 1; for (let j = 0; j < J; j++) den += V[j] * E[o + j]; for (let j = 0; j < J; j++) sp[j] += E[o + j] / den; }
+    return Float64Array.from(ln, (x, j) => x - Math.log(V[j] * sp[j] / R));
+  };
+  const size = (g) => { let m = 0; for (let j = 0; j < J; j++) { const a = Math.abs(g[j]); if (!(a <= m)) m = a; } return m; };
+  let d = Float64Array.from(delta0), g = step(d), e = size(g);
   for (let it = 0; it < 3000; it++) {
-    const S = choiceProbs(mk, delta, sigma, nodes);
-    const sp = marketShares(S, R, J);
-    let chg = 0;
-    for (let j = 0; j < J; j++) { const d = Math.log(mk.s[j]) - Math.log(sp[j]); delta[j] += d; chg = Math.max(chg, Math.abs(d)); }
-    if (!Number.isFinite(chg)) return null;
-    if (chg < 1e-13) return delta;
+    if (!Number.isFinite(e)) return null;
+    if (e < 1e-13) return d.map((x, j) => x + g[j]);
+    const d1 = d.map((x, j) => x + g[j]), g1 = step(d1); // passo simples: sempre aproxima
+    let rr = 0, vv = 0; for (let j = 0; j < J; j++) { const v = g1[j] - g[j]; rr += g[j] * g[j]; vv += v * v; }
+    const h = vv > 0 ? Math.sqrt(rr / vv) : 1, e1 = size(g1);
+    if (h > 1 && e1 > 1e-13) { // salto; se piorar, fica o passo simples
+      const d2 = d.map((x, j) => x + 2 * h * g[j] + h * h * (g1[j] - g[j])), g2 = step(d2), e2 = size(g2);
+      if (e2 < e1) { d = d2; g = g2; e = e2; continue; }
+    }
+    d = d1; g = g1; e = e1;
   }
   return null;
 }
@@ -295,9 +309,9 @@ function estimateBLP(dados, params = {}) {
     V = mm(DWDi, mm(mid, DWDi)).map((r) => r.map((x) => x / N));
   }
   const se = V ? V.map((r, i) => Math.sqrt(Math.max(r[i], 0))) : new Array(kP).fill(NaN);
-  const dfJ = kZ - kP; const Sinv = gaussInverse(S.map((r) => r.slice()), kZ);
-  let jstat = null;
-  if (Sinv && dfJ > 0) { const g = fr.g; let q = 0; for (let a = 0; a < kZ; a++) for (let b = 0; b < kZ; b++) q += g[a] * Sinv[a][b] * g[b]; jstat = { stat: N * q, df: dfJ, p: chi2Pvalue(N * q, dfJ) }; }
+  // J de Hansen: só vale no mínimo do GMM eficiente (2ª etapa), com os mesmos pesos usados na estimação
+  const dfJ = kZ - kP;
+  const jstat = step2 && dfJ > 0 ? { stat: N * fr.Q, df: dfJ, p: chi2Pvalue(N * fr.Q, dfJ) } : null;
   const dfInf = markets.length - 1;
   const coefs = xNames.map((nm, i) => { const t = th[i] / se[i]; return { name: nm, coef: th[i], se: se[i], t, p: tPvalue(t, Math.max(dfInf, 1)), endogenous: nm === params.price }; });
   const sigmas = rcNames.map((nm, k) => ({ name: nm, value: sig[k], se: se[kX + k] }));

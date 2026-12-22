@@ -1,3 +1,4 @@
+import { brNum } from './antitruste.js';
 // Mercado relevante: correlação de preços, raiz unitária (ADF), cointegração (Engle-Granger),
 // razão de preços e Elzinga-Hogarty. Séries: uma coluna numérica por produto/região, em ordem cronológica.
 
@@ -47,7 +48,7 @@ export function mountMercado(root, ctx) {
   <div id="eh-out"></div>
   <p class="eco-note">LIFO = 1 − importações/consumo; LOFI = 1 − exportações/produção. Ambos ≥ 90%: área forte; ≥ 75%: fraca; abaixo: não é mercado geográfico relevante.</p>
 </div>`;
-  const num = (id) => Number(String($(id, root).value).replace(',', '.'));
+  const num = (id) => brNum($(id, root).value);
   const eh = () => {
     const o = $('#eh-out', root); const v = { production: num('#eh-p'), consumption: num('#eh-c'), imports: num('#eh-m'), exports: num('#eh-x') };
     if (!(v.production > 0 && v.consumption > 0 && v.imports >= 0 && v.exports >= 0)) { o.innerHTML = ''; return; }
@@ -56,7 +57,7 @@ export function mountMercado(root, ctx) {
   };
   const refresh = () => {
     const S = ctx.getS(); const nums = S.cols.filter((c) => S.types[c] === 'num');
-    const el = $('#mk-series', root); const sel = new Set([...el.selectedOptions].map((o) => o.value));
+    const el = $('#mk-series', root); const sel = new Set([...el.selectedOptions].map((o) => o.value).filter((v) => nums.includes(v)));
     el.innerHTML = nums.map((c) => `<option ${sel.has(c) || /^preco|price/i.test(c) && !sel.size ? 'selected' : ''}>${esc(c)}</option>`).join('');
   };
   const matrix = (names, m, title) => `<h4 class="eco-h">${title}</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th></th>${names.map((n) => `<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${names.map((n, i) => `<tr><td>${esc(n)}</td>${m[i].map((c, j) => `<td style="${heat(c.r)}">${i === j ? '—' : nf(c.r, 3)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -71,6 +72,7 @@ export function mountMercado(root, ctx) {
     const out = $('#mk-out', root); const S = ctx.getS();
     const series = [...$('#mk-series', root).selectedOptions].map((o) => o.value);
     if (!S.cols.length) { out.innerHTML = '<div class="eco-err">Carregue dados (aba 1) ou use o exemplo.</div>'; return; }
+    if (series.length < 2) { out.innerHTML = '<div class="eco-err">Escolha ao menos 2 séries de preço.</div>'; return; }
     out.innerHTML = '<div class="eco-note">Analisando…</div>';
     try {
       const r = await ctx.api('/market', { dados: { columns: ctx.columnsPayload(series) }, params: { series, log: $('#mk-log', root).checked } });

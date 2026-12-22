@@ -1,7 +1,7 @@
 // Formulário da regressão linear simples (linhas X/Y) + importação de arquivo/URL.
 
 import { showToast } from './notifications.js';
-import { parseCSVText, parseNumber, readFileAsArray } from '../core/validation.js';
+import { parseCSVText, columnNumber, readFileAsArray } from '../core/validation.js';
 import { esc } from '../core/utils.js';
 
 let importPreviewData = null;
@@ -187,8 +187,9 @@ export function confirmImport(switchTabFn) {
   if (cx === -1 || cy === -1) { showToast(window.t('toast-cols-invalid'), 'err'); return; }
 
   const xs = [], ys = [];
+  const [nx, ny] = [cx, cy].map(c => columnNumber(importPreviewData.slice(1).map(r => r[c])));
   importPreviewData.slice(1).forEach(r => {
-    const x = parseNumber(r[cx]), y = parseNumber(r[cy]);
+    const x = nx(r[cx]), y = ny(r[cy]);
     if (!isNaN(x) && !isNaN(y)) { xs.push(x); ys.push(y); }
   });
   if (xs.length < 3) { showToast(window.t('toast-min3-import'), 'err'); return; }
@@ -219,8 +220,9 @@ export function updateImportStats() {
   if (cx === -1 || cy === -1) return;
 
   const xs = [], ys = [], nullCount = { x: 0, y: 0 };
+  const [nx, ny] = [cx, cy].map(c => columnNumber(importPreviewData.slice(1).map(r => r[c])));
   importPreviewData.slice(1).forEach(r => {
-    const xv = parseNumber(r[cx]), yv = parseNumber(r[cy]);
+    const xv = nx(r[cx]), yv = ny(r[cy]);
     if (isNaN(xv)) nullCount.x++;
     if (isNaN(yv)) nullCount.y++;
     if (!isNaN(xv) && !isNaN(yv)) { xs.push(xv); ys.push(yv); }

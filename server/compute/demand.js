@@ -20,15 +20,7 @@ function rawCol(columns, name, label) {
   if (!Array.isArray(c)) throw new PanelError(`Coluna "${name}" (${label}) não encontrada.`);
   return c;
 }
-const numOf = (v) => {
-  if (v === null || v === undefined || v === '') return NaN;
-  if (typeof v === 'number') return v;
-  const s = String(v).trim();
-  if (!s) return NaN;
-  const t = /,/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s;
-  const x = Number(t);
-  return Number.isFinite(x) ? x : NaN;
-};
+const numOf = (v) => (P._internals.isMissing(v) ? NaN : P._internals.toNum(v)); // mesma leitura de números do restante do motor
 
 /* ───────── funções de participação ───────── */
 // δ: utilidade média; nest: índice do ninho por produto; σ ∈ [0,1)

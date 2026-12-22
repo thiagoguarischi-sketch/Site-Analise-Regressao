@@ -112,14 +112,14 @@ function mapSVG(stores, A, B, center, R, factor) {
   const w = 560, h = 380, pad = 16;
   const lat0 = stores.reduce((s, x) => s + x.lat, 0) / stores.length, k = Math.cos(lat0 * Math.PI / 180) * 111.32, kl = 110.57;
   const X = stores.map((s) => s.lon * k), Y = stores.map((s) => -s.lat * kl);
-  const rr = (R / factor);
-  const minX = Math.min(...X, center ? X[center] - rr : Infinity), maxX = Math.max(...X, center ? X[center] + rr : -Infinity);
-  const minY = Math.min(...Y, center ? Y[center] - rr : Infinity), maxY = Math.max(...Y, center ? Y[center] + rr : -Infinity);
+  const rr = (R / factor), on = center !== null && center !== undefined; // a posição 0 também é válida
+  const minX = Math.min(...X, on ? X[center] - rr : Infinity), maxX = Math.max(...X, on ? X[center] + rr : -Infinity);
+  const minY = Math.min(...Y, on ? Y[center] - rr : Infinity), maxY = Math.max(...Y, on ? Y[center] + rr : -Infinity);
   const sc = Math.min((w - 2 * pad) / (maxX - minX || 1), (h - 2 * pad) / (maxY - minY || 1));
   const px = (x) => pad + (x - minX) * sc, py = (y) => pad + (y - minY) * sc;
   const firms = [...new Set(stores.map((s) => s.firm))]; const col = (f) => (f === A ? PAL[0] : f === B ? PAL[3] : PAL[2 + (firms.indexOf(f) % 6)]);
   let g = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;height:auto;background:rgba(255,255,255,.03);border-radius:8px">`;
-  if (center !== null && center !== undefined) g += `<circle cx="${px(X[center]).toFixed(1)}" cy="${py(Y[center]).toFixed(1)}" r="${(rr * sc).toFixed(1)}" fill="rgba(124,131,253,.10)" stroke="#7c83fd" stroke-dasharray="4 3"/>`;
+  if (on) g += `<circle cx="${px(X[center]).toFixed(1)}" cy="${py(Y[center]).toFixed(1)}" r="${(rr * sc).toFixed(1)}" fill="rgba(124,131,253,.10)" stroke="#7c83fd" stroke-dasharray="4 3"/>`;
   stores.forEach((s, i) => { const big = s.firm === A || s.firm === B; g += `<circle cx="${px(X[i]).toFixed(1)}" cy="${py(Y[i]).toFixed(1)}" r="${big ? 4.5 : 3.2}" fill="${col(s.firm)}" opacity="${big ? 1 : .7}"><title>${esc(s.id)} — ${esc(s.firm)}</title></circle>`; });
   g += '</svg>';
   const leg = firms.map((f) => `<span style="margin-right:12px;white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${col(f)};margin-right:4px"></span>${esc(f)}${f === A ? ' (parte 1)' : f === B ? ' (parte 2)' : ''}</span>`).join('');
@@ -172,7 +172,8 @@ export function mountGeo(root, ctx) {
     if (!id || !fm || !la || !lo) throw new Error('Escolha identificador, empresa, latitude e longitude.');
     const st = []; let bad = 0;
     for (let i = 0; i < S.n; i++) {
-      const lat = +S.data[la][i], lon = +S.data[lo][i], w = wc ? +S.data[wc][i] : 1;
+      const val = (col) => { const v = S.data[col][i]; return v === null || v === undefined || v === '' ? NaN : +v; }; // vazio não é zero
+      const lat = val(la), lon = val(lo), w = wc ? val(wc) : 1;
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !Number.isFinite(w) || w < 0) { bad++; continue; }
       st.push({ id: String(S.data[id][i]), firm: String(S.data[fm][i]), lat, lon, w });
     }
@@ -230,7 +231,7 @@ export function mountGeo(root, ctx) {
       if (!last) { run(); } if (!last) return;
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = ['raio_km;estabelecimento;empresa;lojas_na_area;part_parte1;part_parte2;hhi_antes;hhi_depois;delta_hhi;sobreposicao;preocupacao'];
-      last.res.forEach((r) => r.rows.forEach((x) => rows.push([r.R, x.id, x.firm, x.n, x.sA.toFixed(4), x.sB.toFixed(4), x.H.toFixed(2), x.post.toFixed(2), x.delta.toFixed(2), x.overlap ? 1 : 0, x.flag ? 1 : 0].map(q).join(';'))));
+      last.res.forEach((r) => r.rows.forEach((x) => rows.push([r.R, x.id, x.firm, x.n, ...[x.sA.toFixed(4), x.sB.toFixed(4), x.H.toFixed(2), x.post.toFixed(2), x.delta.toFixed(2)].map((v) => v.replace('.', ',')), x.overlap ? 1 : 0, x.flag ? 1 : 0].map(q).join(';'))));
       ctx.download('mercado_geografico.csv', '\ufeff' + rows.join('\r\n'), 'text/csv;charset=utf-8');
     }
   });

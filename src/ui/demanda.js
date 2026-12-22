@@ -228,10 +228,14 @@ export function mountDemanda(root, ctx) {
     return h + `<div class="eco-note">Em negrito: produtos das empresas que se fundem (${m.firms_merged.map(esc).join(' + ')}). Eficiência: ${nf(m.efficiency_pct, 1)}% de redução do custo marginal. ${esc(m.market_size_note)}. A simulação depende da especificação logit (padrões de substituição restritos por IIA, dentro dos ninhos) e do tamanho de mercado assumido.</div>`;
   }
 
+  let lastSig = '', lastData = null;
   const run = async (extra = {}) => {
     const out = $('#dm-out', root); const p = params(extra);
     const S = ctx.getS();
     if (!S.cols.length) { out.innerHTML = '<div class="eco-err">Carregue dados (aba 1) ou use o exemplo acima.</div>'; return; }
+    // modelo ou dados mudaram: simulações anteriores não valem para a nova estimação
+    const sig = JSON.stringify([isBLP(), params()]);
+    if (sig !== lastSig || S.data !== lastData) { lastRem = lastCoord = lastMerger = lastHmt = lastGrid = lastSens = null; lastSig = sig; lastData = S.data; }
     out.innerHTML = '<div class="eco-note">Estimando…</div>';
     try {
       const res = await ctx.api(isBLP() ? '/blp' : '/demand', { dados: { columns: ctx.columnsPayload([...new Set(needed(p).filter(Boolean))]) }, params: p });

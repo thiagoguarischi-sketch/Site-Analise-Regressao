@@ -7,7 +7,7 @@ import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services
 import { showToast } from './notifications.js';
 import { esc } from '../core/utils.js';
 import { gridColor } from '../charts/baseChart.js';
-import { parseDelimited, isMiss, toNum, download } from './econometria.js';
+import { parseDelimited, readText, numReader, isMiss, toNum, download } from './econometria.js';
 import { scoreSection, scoreSummary, scoreRequest, scoreParams, scoreDefaults, drawScoreCharts, simulateScore, scoreSheets, stripScore } from './scorecard.js';
 import { lossSection, lossDefaults, lossParams, lossRequest, lossColumns, drawLossChart, lossSheets, lossSummary, stripLoss, isExposure } from './perda.js';
 import { capSection, capDefaults, capParams, capRequest, drawCapChart, capSheets, capSummary, stripCap } from './capital.js';
@@ -44,8 +44,8 @@ function buildCols(rows) {
     const base = String(h ?? '').trim().slice(0, 60) || `coluna ${j + 1}`;
     let name = base, k = 2; while (used.has(name)) name = `${base} (${k++})`; used.add(name);
     const raw = body.map((r) => (isMiss(r[j]) ? null : r[j]));
-    const num = raw.some((v) => v !== null) && raw.every((v) => v === null || ok(toNum(v)));
-    return { name, type: num ? 'num' : 'cat', values: raw.map((v) => (v === null ? null : num ? toNum(v) : String(v).trim())) };
+    const num = raw.some((v) => v !== null) && raw.every((v) => v === null || ok(toNum(v))), read = numReader(raw);
+    return { name, type: num ? 'num' : 'cat', values: raw.map((v) => (v === null ? null : num ? read(v) : String(v).trim())) };
   }).filter((c) => c.values.some((v) => v !== null));
   return { cols, n: body.length };
 }
@@ -87,7 +87,7 @@ async function readRows(file) {
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
   }
-  return parseDelimited(await file.text());
+  return parseDelimited(await readText(file));
 }
 // Base fictícia, gerada por um modelo logístico conhecido.
 function exampleRows({ seed = 20261222, seed2 = 987654, n = 2000, prefix = 'C', shift = 0 } = {}) {

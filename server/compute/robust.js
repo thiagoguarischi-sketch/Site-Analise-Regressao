@@ -7,7 +7,7 @@
 const P = require('./panel');
 const I = P._internals;
 const { PanelError, buildDataset, parseFormula } = P;
-const { LIMITS, atomColumns, expandTerm, interactionColumns, needCol, keyAt, buildMask, compress, fit, encode, tPvalue } = I;
+const { LIMITS, atomColumns, regressorColumns, needCol, keyAt, buildMask, compress, fit, encode, tPvalue } = I;
 
 function wildClusterBootstrap(dados, params = {}) {
   const ds = buildDataset(dados && dados.columns);
@@ -16,8 +16,7 @@ function wildClusterBootstrap(dados, params = {}) {
   if (f.cluster.length > 1) throw new PanelError('O bootstrap wild suporta apenas um cluster (uma via).');
   const dep = atomColumns(ds, f.lhs);
   if (dep.length !== 1) throw new PanelError('A variável dependente deve ser uma única coluna numérica.');
-  const xs = []; const seen = new Set();
-  for (const term of f.terms) for (const atoms of expandTerm(term)) for (const c of interactionColumns(ds, atoms)) if (!seen.has(c.name)) { seen.add(c.name); xs.push(c); }
+  const xs = regressorColumns(ds, f.terms);
   if (xs.length > LIMITS.MAX_X) throw new PanelError('Muitos regressores.');
   const target = params.coef || (xs[0] && xs[0].name);
   const j = xs.findIndex((c) => c.name === target);
@@ -43,7 +42,7 @@ function wildClusterBootstrap(dados, params = {}) {
   const e = restr._e; if (!e) throw new PanelError('Resíduos indisponíveis.');
   const exact = G <= 12;
   const reps = exact ? (1 << G) : B;
-  let seed = Number(params.seed) || 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  let seed = Number(params.seed) || 12345; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; // mulberry32
   let ge = 0, ok = 0; const ts = [];
   for (let r = 0; r < reps; r++) {
     const w = new Float64Array(G);

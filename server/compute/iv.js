@@ -15,19 +15,11 @@ const I = P._internals;
 const { PanelError, buildDataset, parseFormula } = P;
 const {
   LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace,
-  isNested, connectedComponents, waldF, compress, buildMask, atomColumns, expandTerm, interactionColumns,
+  isNested, connectedComponents, waldF, compress, buildMask, atomColumns, regressorColumns,
   needCol, keyAt, splitTop, tCrit, tPvalue, chi2Pvalue, fit,
 } = I;
 
-function colsFor(ds, termList) {
-  const out = []; const seen = new Set();
-  for (const term of termList) {
-    for (const atoms of expandTerm(term)) {
-      for (const c of interactionColumns(ds, atoms)) if (!seen.has(c.name)) { seen.add(c.name); out.push(c); }
-    }
-  }
-  return out;
-}
+const colsFor = (ds, terms) => (terms.length ? regressorColumns(ds, terms) : []);
 
 function parseIVTerms(terms) {
   const exog = []; const specs = [];
@@ -198,10 +190,12 @@ function estimateIV(dados, params = {}) {
       if (hasFE) {
         for (const x of fe) if (cl.some(c => isNested(x, c))) { dofCounted -= x.G; nestedFE.push(x.name); }
         if (dofCounted < 0) dofCounted = 0;
+        if (nestedFE.length) dofCounted++; // constante absorvida, como em panel.js
       }
       const Kc = pdim + dofCounted;
       if (n - Kc <= 0) throw new PanelError('Graus de liberdade insuficientes para o ajuste de cluster.');
-      const adj = (G) => (G / (G - 1)) * ((n - 1) / (n - Kc));
+      const Gmin = Math.min(...cl.map(c => c.G));
+      const adj = () => (Gmin / (Gmin - 1)) * ((n - 1) / (n - Kc));
       clusterInfo = cl.map(c => ({ name: c.name, groups: c.G }));
       if (cl.length === 1) V = sw(scaleM(meatClusterCols(cols, e, cl[0].codes, cl[0].G, n), adj(cl[0].G)));
       else {
@@ -309,7 +303,19 @@ function estimateIV(dados, params = {}) {
         }
       } else S = meatHCcols(zc, e, n);
       const Si = gaussInverse(Array.from(S, r => Array.from(r)), q);
-      if (Si) { J = 0; for (let a = 0; a < q; a++) for (let c = 0; c < q; c++) J += g[a] * Si[a][c] * g[c]; }
+      if (Si) {
+        // J exige o GMM eficiente em dois passos (pesos S⁻¹ dos resíduos do 2SLS); com o β do 2SLS a estatística fica inflada
+        const ZX = zc.map(z => Xk.map(x => dot(z, x))), Zy = zc.map(z => dot(z, yw));
+        const SZX = Si.map(row => Xk.map((_, k) => row.reduce((s, v, c) => s + v * ZX[c][k], 0)));
+        const A = Xk.map((_, i) => Xk.map((__, k) => ZX.reduce((s, r, a) => s + r[i] * SZX[a][k], 0)));
+        const Ai = gaussInverse(A, p);
+        if (Ai) {
+          const rhs = Xk.map((_, i) => Zy.reduce((s, v, a) => s + SZX[a][i] * v, 0));
+          const bg = Ai.map(r => r.reduce((s, v, k) => s + v * rhs[k], 0));
+          for (let a = 0; a < q; a++) g[a] = Zy[a] - ZX[a].reduce((s, v, k) => s + v * bg[k], 0);
+          J = 0; for (let a = 0; a < q; a++) for (let c = 0; c < q; c++) J += g[a] * Si[a][c] * g[c];
+        }
+      }
       label = 'Hansen J';
     }
     if (J !== undefined) overid = { stat: J, df: dfJ, p: chi2Pvalue(J, dfJ), test: label };

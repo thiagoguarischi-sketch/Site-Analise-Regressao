@@ -32,7 +32,9 @@ export function classifyUS2023(post, delta, mergedShare) {
 }
 export function guppi({ D, m, pRatio = 1 }) { return D * m * pRatio; }
 export function upp({ D, pB, cB, e = 0, cA }) { return D * (pB - cB) - e * cA; }
-export const cmcr = (g, mA) => g / (1 - mA);
+// CMCR (Werden, 1996): redução de custo dos DOIS produtos que mantém os preços pré-fusão. Leva em conta que
+// baratear um produto também aumenta o ganho de desviar vendas para ele (termo D_AB·D_BA).
+export const cmcr = ({ mA, mB, dAB, dBA, pRatio = 1 }) => (dAB * dBA >= 1 ? NaN : (mA * dAB * dBA + mB * dAB * pRatio) / ((1 - mA) * (1 - dAB * dBA)));
 export const criticalLoss = (t, m) => t / (t + m);
 export const proportionalDiversion = (sB, sA) => sB / (1 - sA); // participações em fração (0-1)
 
@@ -40,7 +42,11 @@ export const proportionalDiversion = (sB, sA) => sB / (1 - sA); // participaçõ
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const num = (id) => { const v = String($(id).value).replace(',', '.').trim(); return v === '' ? NaN : Number(v); };
+// Campos digitados em português: 1.234,5 · 1.100 (mil e cem) · 1.234.567 · 1,5 · 1.5
+export const brNum = (x) => { const t = String(x ?? '').replace(/[\s%]/g, ''); return t === '' ? NaN : Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t); };
+// Coluna colada: se algum valor só faz sentido com ponto decimal (12.5), nenhum ponto é milhar
+export const brCol = (list) => { const en = list.some((x) => /^-?\d+\.(\d{1,2}|\d{4,})$|^-?0\.\d+$/.test(String(x ?? '').replace(/[\s%]/g, ''))); return list.map((x) => (en && !String(x).includes(',') ? (String(x ?? '').trim() === '' ? NaN : Number(String(x).replace(/[\s%]/g, ''))) : brNum(x))); };
+const num = (id) => brNum($(id).value);
 
 // Caso público: Kroton/Estácio (CADE, AC 08700.006185/2016-56), mercado de graduação a distância (EAD).
 // Publicado: Kroton 37% antes; 46% depois (→ Estácio ≈ 9 p.p., por diferença). Participações dos demais NÃO são públicas:
@@ -70,11 +76,9 @@ function parseFirms(text) {
     const s = line.trim(); if (!s) continue;
     const m = s.match(/^(.*?)[;\t](-?[\d.,]+)\s*%?$/);
     if (!m) throw new Error(`Linha inválida: "${s}". Use  Nome;valor`);
-    const raw = m[2].includes(',') ? m[2].replace(/\./g, '').replace(',', '.') : m[2];
-    const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0) throw new Error(`Valor inválido em: "${s}".`);
-    firms.push({ name: m[1].trim() || `Empresa ${firms.length + 1}`, v });
+    firms.push({ name: m[1].trim() || `Empresa ${firms.length + 1}`, raw: m[2] });
   }
+  brCol(firms.map((f) => f.raw)).forEach((v, i) => { if (!Number.isFinite(v) || v < 0) throw new Error(`Valor inválido em: "${firms[i].name}".`); firms[i].v = v; });
   if (firms.length < 2) throw new Error('Informe ao menos 2 empresas.');
   return firms;
 }
@@ -109,7 +113,7 @@ function skeletonHTML() {
 
 <div class="card">
   <div class="card-title"><div class="card-title-icon" style="background:rgba(124,131,253,.15)">⚖️</div><span>Efeitos unilaterais: GUPPI, UPP e CMCR</span></div>
-  <div class="eco-note" style="margin:0 0 8px">GUPPI<sub>A</sub> = D<sub>AB</sub> · m<sub>B</sub> · (p<sub>B</sub>/p<sub>A</sub>). UPP<sub>A</sub> = D<sub>AB</sub>(p<sub>B</sub> − c<sub>B</sub>) − e<sub>A</sub>·c<sub>A</sub>. CMCR<sub>A</sub> = GUPPI<sub>A</sub>/(1 − m<sub>A</sub>).</div>
+  <div class="eco-note" style="margin:0 0 8px">GUPPI<sub>A</sub> = D<sub>AB</sub> · m<sub>B</sub> · (p<sub>B</sub>/p<sub>A</sub>). UPP<sub>A</sub> = D<sub>AB</sub>(p<sub>B</sub> − c<sub>B</sub>) − e<sub>A</sub>·c<sub>A</sub>. CMCR<sub>A</sub> = (m<sub>A</sub>·D<sub>AB</sub>·D<sub>BA</sub> + GUPPI<sub>A</sub>)/((1 − m<sub>A</sub>)(1 − D<sub>AB</sub>·D<sub>BA</sub>)).</div>
   <div class="eco-grid2">
     <label class="f">Produto A — participação (%)<input id="g-sA" type="text" value="37"></label>
     <label class="f">Produto B — participação (%)<input id="g-sB" type="text" value="9"></label>
@@ -244,9 +248,9 @@ export function mountAntitruste(root, getState) {
     const net = (g, e, m) => g - e * (1 - m);
     const row = (nm, d, g, gn, u, uPct, cm) => `<tr><td>${nm}</td><td>${nf(d * 100)}%</td><td>${nf(g * 100, 2)}%</td><td>${nf(gn * 100, 2)}%</td><td>${nf(u, 2)}</td><td>${nf(uPct * 100, 2)}%</td><td>${nf(cm * 100, 2)}%</td></tr>`;
     out.innerHTML = `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Produto</th><th>Diversão</th><th>GUPPI</th><th>GUPPI líquido de eficiência</th><th>UPP (unid. de preço)</th><th>UPP (% do preço)</th><th>CMCR (% do custo)</th></tr></thead><tbody>
-      ${row('A', dAB, gA, net(gA, eA, mA), uA, uA / pA, cmcr(gA, mA))}${row('B', dBA, gB, net(gB, eB, mB), uB, uB / pB, cmcr(gB, mB))}</tbody></table></div>
+      ${row('A', dAB, gA, net(gA, eA, mA), uA, uA / pA, cmcr({ mA, mB, dAB, dBA, pRatio: pB / pA }))}${row('B', dBA, gB, net(gB, eB, mB), uB, uB / pB, cmcr({ mA: mB, mB: mA, dAB: dBA, dBA: dAB, pRatio: pA / pB }))}</tbody></table></div>
       ${prop ? '<div class="eco-note">Diversão proporcional às participações (D<sub>AB</sub> = s<sub>B</sub>/(1 − s<sub>A</sub>)) onde o campo está vazio.</div>' : ''}
-      <div class="eco-note">Leitura: GUPPI líquido &gt; 5% é referência usual de preocupação com aumento unilateral de preço (não é regra legal). UPP &gt; 0 indica incentivo a elevar preço após a fusão. CMCR é a redução de custo necessária para neutralizar o incentivo.</div>
+      <div class="eco-note">Leitura: GUPPI líquido &gt; 5% é referência usual de preocupação com aumento unilateral de preço (não é regra legal). UPP &gt; 0 indica incentivo a elevar preço após a fusão. CMCR (Werden, 1996) é a redução de custo, nos dois produtos, que mantém os preços pré-fusão.</div>
       ${(Math.max(gA, gB) > 0.05) ? '<div class="eco-warn">GUPPI acima de 5% em ao menos um produto, antes de eficiências.</div>' : ''}`;
   };
 
@@ -265,14 +269,14 @@ export function mountAntitruste(root, getState) {
 
   /* ── assistente ── */
   let wiz = [], wizText = '';
-  const pnum = (v) => { if (v === undefined || v === null) return NaN; const t = String(v).trim().replace('%', ''); if (t === '') return NaN; return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
   const wizParse = () => {
     const rows = [];
     for (const line of $('#aw-data', root).value.split(/\r?\n/)) {
       const s2 = line.trim(); if (!s2) continue; const c = s2.split(/[;\t]/);
-      const v = pnum(c[1]); if (c.length < 2 || !Number.isFinite(v) || v < 0) throw new Error(`Linha inválida: "${s2}". Use Empresa;participação;preço;margem.`);
-      rows.push({ name: c[0].trim() || `Empresa ${rows.length + 1}`, v, p: pnum(c[2]), m: pnum(c[3]) / 100 });
+      rows.push({ name: c[0].trim() || `Empresa ${rows.length + 1}`, c, line: s2 });
     }
+    const [v, p, m] = [1, 2, 3].map((k) => brCol(rows.map((r) => r.c[k])));
+    rows.forEach((r, i) => { if (!Number.isFinite(v[i]) || v[i] < 0) throw new Error(`Linha inválida: "${r.line}". Use Empresa;participação;preço;margem.`); Object.assign(r, { v: v[i], p: p[i], m: m[i] / 100 }); });
     if (rows.length < 2) throw new Error('Informe ao menos 2 empresas.');
     return rows;
   };
@@ -302,8 +306,8 @@ export function mountAntitruste(root, getState) {
       const cA = A.p * (1 - A.m), cB = B.p * (1 - B.m); const uA = upp({ D: dAB, pB: B.p, cB, e: eA, cA }), uB = upp({ D: dBA, pB: A.p, cB: cA, e: eA, cA: cB });
       const t = (num('#aw-t') || 5) / 100; const mm = (A.m * sA + B.m * sB) / (sA + sB); const cl = criticalLoss(t, mm);
       h += `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Produto</th><th>Diversão (prop.)</th><th>GUPPI</th><th>GUPPI líq. efic.</th><th>UPP</th><th>CMCR</th></tr></thead><tbody>
-        <tr><td>${esc(A.name)}</td><td>${nf(dAB * 100)}%</td><td>${nf(gA * 100, 2)}%</td><td>${nf(gAn * 100, 2)}%</td><td>${nf(uA, 2)}</td><td>${nf(cmcr(gA, A.m) * 100, 2)}%</td></tr>
-        <tr><td>${esc(B.name)}</td><td>${nf(dBA * 100)}%</td><td>${nf(gB * 100, 2)}%</td><td>${nf(gBn * 100, 2)}%</td><td>${nf(uB, 2)}</td><td>${nf(cmcr(gB, B.m) * 100, 2)}%</td></tr></tbody></table></div>
+        <tr><td>${esc(A.name)}</td><td>${nf(dAB * 100)}%</td><td>${nf(gA * 100, 2)}%</td><td>${nf(gAn * 100, 2)}%</td><td>${nf(uA, 2)}</td><td>${nf(cmcr({ mA: A.m, mB: B.m, dAB, dBA, pRatio: B.p / A.p }) * 100, 2)}%</td></tr>
+        <tr><td>${esc(B.name)}</td><td>${nf(dBA * 100)}%</td><td>${nf(gB * 100, 2)}%</td><td>${nf(gBn * 100, 2)}%</td><td>${nf(uB, 2)}</td><td>${nf(cmcr({ mA: B.m, mB: A.m, dAB: dBA, dBA: dAB, pRatio: A.p / B.p }) * 100, 2)}%</td></tr></tbody></table></div>
         <div class="eco-kpis">${kp(`Perda crítica (SSNIP ${nf(t * 100, 0)}%)`, nf(cl * 100, 2) + '%')}${kp('Margem média das partes', nf(mm * 100, 1) + '%')}</div>`;
       if (Math.max(gA, gB) > 0.05) h += '<div class="eco-warn">GUPPI acima de 5% em ao menos um produto (referência usual de preocupação unilateral), antes de eficiências.</div>';
       txt += ` GUPPI: ${A.name} ${nf(gA * 100, 2)}%, ${B.name} ${nf(gB * 100, 2)}% (diversão proporcional às participações). Perda crítica para SSNIP de ${nf(t * 100, 0)}% e margem média de ${nf(mm * 100, 1)}%: ${nf(cl * 100, 2)}%.`;
@@ -317,11 +321,11 @@ export function mountAntitruste(root, getState) {
     else if (b.dataset.aw === 'apply') {
       try { wiz = wizParse(); } catch (err) { $('#aw-out', root).innerHTML = `<div class="eco-err">${esc(err.message)}</div>`; return; }
       wizSync(); const i = +$('#aw-a', root).value, j = +$('#aw-b', root).value;
-      $('#at-firms', root).value = wiz.map((w) => `${w.name};${w.v}`).join('\n'); renderHHI(); $('#at-a', root).value = i; $('#at-b', root).value = j; renderHHI();
+      $('#at-firms', root).value = wiz.map((w) => `${w.name};${String(w.v).replace('.', ',')}`).join('\n'); renderHHI(); $('#at-a', root).value = i; $('#at-b', root).value = j; renderHHI();
       const A = wiz[i], B = wiz[j]; const sh = toShares(wiz.map((w) => w.v));
-      const set = (id, v) => { $(id, root).value = Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6) : ''; };
+      const set = (id, v) => { $(id, root).value = Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6).replace('.', ',') : ''; };
       set('#g-sA', sh[i]); set('#g-sB', sh[j]); set('#g-pA', A.p); set('#g-pB', B.p); set('#g-mA', A.m * 100); set('#g-mB', B.m * 100); set('#g-eA', num('#aw-e') || 0); set('#g-eB', num('#aw-e') || 0);
-      renderGuppi(); $('#cl-t', root).value = $('#aw-t', root).value; $('#cl-m', root).value = String(Math.round(((A.m * sh[i] + B.m * sh[j]) / (sh[i] + sh[j])) * 1e6) / 1e4); renderCL();
+      renderGuppi(); $('#cl-t', root).value = $('#aw-t', root).value; $('#cl-m', root).value = String(Math.round(((A.m * sh[i] + B.m * sh[j]) / (sh[i] + sh[j])) * 1e6) / 1e4).replace('.', ','); renderCL();
     } else if (b.dataset.aw === 'copy') {
       if (!wizText) wizRun(); if (!wizText) return;
       try { navigator.clipboard.writeText(wizText); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar resumo'; }, 1500); } catch (_) { $('#aw-out', root).insertAdjacentHTML('beforeend', `<pre class="mono" style="white-space:pre-wrap">${esc(wizText)}</pre>`); }
