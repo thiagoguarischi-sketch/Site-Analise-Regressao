@@ -237,7 +237,8 @@ export async function doForgot() {
   errEl.classList.remove('show'); okEl.classList.remove('show');
   if (!email) { errEl.textContent = window.t('err-email-empty'); errEl.classList.add('show'); return; }
   try {
-    await db.auth.resetPasswordForEmail(email);
+    const { error } = await db.auth.resetPasswordForEmail(email);
+    if (error) throw error;
     okEl.textContent = window.t('ok-forgot');
     okEl.classList.add('show');
   } catch (error) {

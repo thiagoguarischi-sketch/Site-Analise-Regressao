@@ -1,8 +1,16 @@
 // Parsing/validação de entrada de dados (CSV bruto e arquivos via FileReader).
 
+import { parseDelimited, toNum } from '../ui/econometria.js';
+
+// Detecta o separador (; , ou tab), respeita aspas e ignora linhas em branco.
 export function parseCSVText(text) {
-  text = text.replace(/^﻿/, '');
-  return text.trim().split(/\r?\n/).map(l => l.split(/[,;|\t]/));
+  return parseDelimited(text).filter(r => r.some(c => String(c).trim() !== ''));
+}
+
+// Número no formato brasileiro (1.234,56) ou internacional (1,234.56); NaN se não for número.
+export function parseNumber(v) {
+  if (v == null || String(v).trim() === '') return NaN;
+  return toNum(String(v).replace(/^\s*(R\$|US\$|\$|€)\s*/, '').replace(/\s*%\s*$/, ''));
 }
 
 export function readFileAsArray(file) {

@@ -2,6 +2,8 @@
 
 const { mean, sum } = require('./utils');
 const { matMul, matT, matInv, matLogDet } = require('./matrix');
+const { chiCDF, fSF } = require('./statistics');
+const { DataError } = require('./linear');
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 
@@ -56,72 +58,45 @@ function undifference(forecastW, lastVals, d) {
   return fc;
 }
 
-function olsVec(X, Y) {
-  if (!X.length || !X[0].length) return [];
-  const Xt = matT(X);
-  const XtX = matMul(Xt, X);
-  const XtY = matMul(Xt, Y.map(v => [v]));
-  const inv = matInv(XtX);
-  if (!inv) return new Array(X[0].length).fill(0);
-  return matMul(inv, XtY).map(r => r[0]);
-}
-
 function polyMul(a, b) {
   const res = new Array(a.length + b.length - 1).fill(0);
   for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) res[i + j] += a[i] * b[j];
   return res;
 }
 
-// Nelder-Mead minimization (used by GARCH)
-function nelderMead(f, x0, maxIter = 2000, tol = 1e-10) {
+// Minimização BFGS com gradiente numérico central.
+function bfgs(f, x0, maxIter = 150) {
   const n = x0.length;
-  const α = 1, γ = 2, ρ = 0.5, σ = 0.5;
-  let pts = [x0.slice()];
-  for (let i = 0; i < n; i++) {
-    const p = x0.slice();
-    p[i] = p[i] !== 0 ? p[i] * 1.05 : 0.00025;
-    pts.push(p);
-  }
-  let vals = pts.map(p => f(p));
-  for (let iter = 0; iter < maxIter; iter++) {
-    const ord = [...Array(n + 1).keys()].sort((a, b) => vals[a] - vals[b]);
-    pts = ord.map(i => pts[i]); vals = ord.map(i => vals[i]);
-    if (Math.abs(vals[n] - vals[0]) < tol) break;
-    const c = Array(n).fill(0);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c[j] += pts[i][j] / n;
-    const xr = c.map((v, j) => v + α * (v - pts[n][j]));
-    const fr = f(xr);
-    if (fr < vals[0]) {
-      const xe = c.map((v, j) => v + γ * (xr[j] - v));
-      const fe = f(xe);
-      pts[n] = fe < fr ? xe : xr; vals[n] = fe < fr ? fe : fr;
-    } else if (fr < vals[n - 1]) {
-      pts[n] = xr; vals[n] = fr;
-    } else {
-      const xc = c.map((v, j) => v + ρ * (pts[n][j] - v));
-      const fc = f(xc);
-      if (fc < vals[n]) { pts[n] = xc; vals[n] = fc; }
-      else {
-        for (let i = 1; i <= n; i++) {
-          pts[i] = pts[0].map((v, j) => v + σ * (pts[i][j] - v));
-          vals[i] = f(pts[i]);
-        }
-      }
+  const grad = x => x.map((v, i) => {
+    const h = 1e-5 * Math.max(1, Math.abs(v)), a = x.slice(), b = x.slice();
+    a[i] = v + h; b[i] = v - h;
+    return (f(a) - f(b)) / (2 * h);
+  });
+  let x = x0.slice(), fx = f(x), g = grad(x);
+  const eye = () => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j)));
+  let H = eye(), fresh = true;
+  for (let it = 0; it < maxIter && n; it++) {
+    if (Math.max(...g.map(Math.abs)) < 1e-6) break;
+    let d = H.map(r => -r.reduce((t, v, j) => t + v * g[j], 0));
+    let gd = d.reduce((t, v, i) => t + v * g[i], 0);
+    if (!(gd < 0)) { H = eye(); d = g.map(v => -v); gd = -g.reduce((t, v) => t + v * v, 0); fresh = true; }
+    let a = fresh ? Math.min(1, 1 / Math.sqrt(-gd)) : 1, xn, fn, ok = false;
+    for (let ls = 0; ls < 50; ls++, a /= 2) {
+      xn = x.map((v, i) => v + a * d[i]); fn = f(xn);
+      if (fn <= fx + 1e-4 * a * gd) { ok = true; break; }
     }
+    if (!ok) { if (fresh) break; H = eye(); fresh = true; continue; }
+    const gn = grad(xn), sk = xn.map((v, i) => v - x[i]), yk = gn.map((v, i) => v - g[i]);
+    const sy = sk.reduce((t, v, i) => t + v * yk[i], 0), done = Math.abs(fx - fn) < 1e-12 * (1 + Math.abs(fx));
+    if (sy > 1e-12) {
+      const Hy = H.map(r => r.reduce((t, v, j) => t + v * yk[j], 0)), yHy = yk.reduce((t, v, i) => t + v * Hy[i], 0);
+      H = H.map((r, i) => r.map((v, j) => v + (1 + yHy / sy) * sk[i] * sk[j] / sy - (Hy[i] * sk[j] + sk[i] * Hy[j]) / sy));
+      fresh = false;
+    }
+    x = xn; fx = fn; g = gn;
+    if (done) break;
   }
-  return pts[0];
-}
-
-// Chi-squared p-value approximation (used by VAR Granger causality)
-function chi2pval(x, df) {
-  if (x <= 0 || df <= 0) return 1;
-  const mu = 1 - 2 / (9 * df);
-  const sigma = Math.sqrt(2 / (9 * df));
-  const z = (Math.cbrt(x / df) - mu) / sigma;
-  const t = 1 / (1 + 0.2316419 * Math.abs(z));
-  const p = 0.3989422820 * Math.exp(-0.5 * z * z) *
-    t * (0.3193815 + t * (-0.3565638 + t * (1.7814779 + t * (-1.8212560 + t * 1.3302744))));
-  return z >= 0 ? p : 1 - p;
+  return { x, fx };
 }
 
 // ─── MODEL: DECOMPOSIÇÃO CLÁSSICA ────────────────────────────────────────────
@@ -186,6 +161,103 @@ function stCompute(values, windowSize, futureN) {
 }
 
 // ─── MODEL: ARIMA(p,d,q) ─────────────────────────────────────────────────────
+// Máxima verossimilhança exata (filtro de Kalman). Com d = 0 estima também a média.
+
+// Autocorrelações parciais em (-1, 1) → coeficientes AR estacionários (Monahan, 1984).
+function pacfToAr(u) {
+  let a = [];
+  u.forEach((v, k) => {
+    const r = v / Math.sqrt(1 + v * v);
+    a = [...a.map((x, i) => x - r * a[k - 1 - i]), r];
+  });
+  return a;
+}
+
+// ARMA em espaço de estados (Harvey). Devolve inovações, variâncias relativas e o estado final.
+// Matrizes r × r em vetores planos: esta função roda milhares de vezes por ajuste.
+function armaFilter(w, phi, theta) {
+  const r = Math.max(phi.length, theta.length + 1), n = w.length, rr = r * r;
+  const ph = new Float64Array(r), R = new Float64Array(r);
+  phi.forEach((v, i) => { ph[i] = v; });
+  R[0] = 1; theta.forEach((v, i) => { R[i + 1] = v; });
+  const mul = (A, B, C, trans) => {
+    for (let i = 0; i < r; i++) for (let j = 0; j < r; j++) {
+      let t = 0;
+      for (let k = 0; k < r; k++) t += A[i * r + k] * (trans ? B[j * r + k] : B[k * r + j]);
+      C[i * r + j] = t;
+    }
+  };
+  // Variância inicial: soma de T^k RR' T'^k, por duplicação
+  let P = new Float64Array(rr), T = new Float64Array(rr), T2 = new Float64Array(rr);
+  const X = new Float64Array(rr), Y = new Float64Array(rr);
+  for (let i = 0; i < r; i++) {
+    for (let j = 0; j < r; j++) P[i * r + j] = R[i] * R[j];
+    T[i * r] = ph[i];
+    if (i + 1 < r) T[i * r + i + 1] += 1;
+  }
+  for (let k = 0; k < 60; k++) {
+    mul(T, P, X); mul(X, T, Y, true);
+    let big = 0;
+    for (let i = 0; i < rr; i++) { P[i] += Y[i]; const b = Math.abs(Y[i]); if (b > big) big = b; }
+    if (!Number.isFinite(big) || P[0] > 1e12) return null;
+    if (big < 1e-14 * P[0]) break;
+    mul(T, T, T2); const sw = T; T = T2; T2 = sw;
+  }
+  let N = new Float64Array(rr);
+  const a = new Float64Array(r), K = new Float64Array(r), Pf = new Float64Array(rr);
+  let steady = false, F = 0, ssq = 0, logF = 0;
+  const v = new Array(n);
+  for (let t = 0; t < n; t++) {
+    if (!steady) {
+      const F0 = F;
+      F = P[0];
+      for (let i = 0; i < r; i++) K[i] = P[i * r] / F;
+      for (let i = 0; i < r; i++) for (let j = 0; j < r; j++) Pf[i * r + j] = P[i * r + j] - K[i] * P[j * r];
+      for (let i = 0; i < r; i++) for (let j = 0; j < r; j++) {
+        let q = ph[i] * ph[j] * Pf[0] + R[i] * R[j];
+        if (j + 1 < r) q += ph[i] * Pf[j + 1];
+        if (i + 1 < r) q += ph[j] * Pf[(i + 1) * r];
+        if (i + 1 < r && j + 1 < r) q += Pf[(i + 1) * r + j + 1];
+        N[i * r + j] = q;
+      }
+      const sw = P; P = N; N = sw;
+      if (t > r && Math.abs(F - F0) < 1e-13 * F && Math.abs(F - 1) < 1e-9) steady = true;
+    }
+    const e = w[t] - a[0];
+    v[t] = e;
+    ssq += e * e / F; logF += Math.log(F);
+    const a0 = a[0] + K[0] * e;
+    for (let i = 0; i < r; i++) a[i] = ph[i] * a0 + (i + 1 < r ? a[i + 1] + K[i + 1] * e : 0);
+  }
+  return { v, ssq, logF, a: Array.from(a), ph: Array.from(ph) };
+}
+
+function fitArma(w, p, q, withMean) {
+  const n = w.length, m0 = withMean ? mean(w) : 0;
+  const sd = Math.sqrt(sum(w.map(x => (x - m0) ** 2)) / n);
+  const read = z => ({ phi: pacfToAr(z.slice(0, p)), theta: pacfToAr(z.slice(p, p + q)).map(x => -x), mu: withMean ? m0 + sd * z[p + q] : 0 });
+  const nll = z => {
+    if (z.some(x => Math.abs(x) > 30)) return 1e10;
+    const { phi, theta, mu } = read(z);
+    const k = armaFilter(w.map(x => x - mu), phi, theta);
+    return k && k.ssq > 0 ? 0.5 * (n * Math.log(k.ssq / n) + k.logF) : 1e10;
+  };
+  const dim = p + q + (withMean ? 1 : 0);
+  const zero = new Array(dim).fill(0);
+  const starts = [zero];
+  if (p + q) {
+    const ac = computePACF(w.map(x => x - m0), Math.max(p, 1));
+    const arU = ac.slice(0, p).map(x => { const c = Math.max(-0.9, Math.min(0.9, x)); return c / Math.sqrt(1 - c * c); });
+    starts.push(zero.map((_, i) => (i < p ? arU[i] : 0)));
+    if (q) [0.5, -0.5].forEach(th => starts.push(zero.map((_, i) => (i < p ? arU[i] : i === p ? th : 0))));
+  }
+  let best = null;
+  starts.forEach(z => { const r = bfgs(nll, z); if (!best || r.fx < best.fx - 1e-9) best = r; });
+  const { phi, theta, mu } = read(best.x);
+  const k = armaFilter(w.map(x => x - mu), phi, theta);
+  const sigma2 = k.ssq / n;
+  return { phi, theta, mu, sigma2, k, ll: -n / 2 * (Math.log(2 * Math.PI) + 1 + Math.log(sigma2)) - k.logF / 2 };
+}
 
 function arimaCompute(values, p, d, q, futureN) {
   const n = values.length;
@@ -195,81 +267,24 @@ function arimaCompute(values, p, d, q, futureN) {
 
   const { w, lastVals } = difference(values, d);
   const nw = w.length;
-
-  // Hannan-Rissanen: high-order auxiliary AR for proxy residuals
-  const P_aux = Math.min(nw - 2, Math.max(p + q + 3, 8));
-  const arResid = new Array(nw).fill(0);
-  if (P_aux > 0 && nw > P_aux + 3) {
-    const Yaux = w.slice(P_aux);
-    const Xaux = Array.from({ length: nw - P_aux }, (_, t) =>
-      Array.from({ length: P_aux }, (_, i) => w[t + P_aux - 1 - i])
-    );
-    const phiAux = olsVec(Xaux, Yaux);
-    for (let t = P_aux; t < nw; t++) {
-      let yhat = 0;
-      for (let i = 0; i < P_aux; i++) yhat += phiAux[i] * w[t - 1 - i];
-      arResid[t] = w[t] - yhat;
-    }
+  const wm = mean(w), wsd = Math.sqrt(sum(w.map(v => (v - wm) ** 2)) / nw);
+  if (!(wsd > 1e-10 * Math.max(1e-300, Math.abs(wm), stdev))) {
+    throw new DataError(d ? `Após ${d} diferença(s), a série fica constante. Use d menor.` : 'A série não varia. Não há modelo a estimar.');
   }
 
-  let phi = new Array(p).fill(0);
-  let theta = new Array(q).fill(0);
-  const minT = Math.max(p, q);
-  if (p + q > 0 && nw > minT + 2) {
-    const Yfull = w.slice(minT);
-    const Xfull = Array.from({ length: nw - minT }, (_, idx) => {
-      const t = idx + minT;
-      const row = [];
-      for (let i = 1; i <= p; i++) row.push(w[t - i]);
-      for (let j = 1; j <= q; j++) row.push(arResid[t - j] || 0);
-      return row;
-    });
-    if (Xfull.length > 0 && Xfull[0].length > 0) {
-      const coeffs = olsVec(Xfull, Yfull);
-      phi = coeffs.slice(0, p);
-      theta = coeffs.slice(p);
-    }
-  }
-
-  const fittedW = new Array(nw).fill(NaN);
-  const eps = new Array(nw).fill(0);
-  for (let t = minT; t < nw; t++) {
-    let yhat = 0;
-    for (let i = 0; i < p; i++) yhat += phi[i] * w[t - 1 - i];
-    for (let j = 0; j < q; j++) yhat += theta[j] * eps[t - 1 - j];
-    fittedW[t] = yhat;
-    eps[t] = w[t] - yhat;
-  }
-
-  const validEps = eps.slice(minT);
-  const nEff = validEps.length;
-  const dof = Math.max(1, nEff - p - q);
-  const sigma2 = sum(validEps.map(r => r ** 2)) / dof;
-  const sigma = Math.sqrt(Math.max(0, sigma2));
-
+  const withMean = d === 0;
+  const { phi, theta, mu, sigma2, k, ll } = fitArma(w, p, q, withMean);
+  const sigma = Math.sqrt(sigma2);
+  const validEps = k.v;
+  const nEff = nw;
+  const fittedW = w.map((v, t) => v - validEps[t]);
   const fittedOrig = new Array(n).fill(NaN);
-  for (let t = minT; t < nw; t++) {
-    if (isNaN(fittedW[t])) continue;
-    if (d === 0) {
-      fittedOrig[t] = fittedW[t];
-    } else if (d === 1) {
-      const oi = t + 1;
-      if (oi < n) fittedOrig[oi] = values[oi - 1] + fittedW[t];
-    } else if (d === 2) {
-      const oi = t + 2;
-      if (oi < n) {
-        const deltaYPrev = oi >= 2 ? values[oi - 1] - values[oi - 2] : 0;
-        fittedOrig[oi] = values[oi - 1] + deltaYPrev + fittedW[t];
-      }
-    }
-  }
+  for (let t = 0; t < nw; t++) fittedOrig[t + d] = values[t + d] - validEps[t];
 
-  const ll = nEff > 0 && sigma2 > 0
-    ? -nEff / 2 * (Math.log(2 * Math.PI) + Math.log(sigma2) + 1)
-    : 0;
-  const kParams = p + q + (d > 0 ? 1 : 0);
+  // Parâmetros: AR, MA, média (se d = 0) e variância
+  const kParams = p + q + (withMean ? 1 : 0) + 1;
   const aic = -2 * ll + 2 * kParams;
-  const bic = -2 * ll + kParams * Math.log(Math.max(nEff, 1));
+  const bic = -2 * ll + kParams * Math.log(nEff);
 
   let phi_poly = [1];
   for (let i = 0; i < d; i++) phi_poly = polyMul(phi_poly, [1, -1]);
@@ -286,16 +301,11 @@ function arimaCompute(values, p, d, q, futureN) {
   let csum = 0;
   for (let h = 0; h < futureN; h++) { csum += psi[h] ** 2; cumPsi2.push(csum); }
 
-  const extW = [...w];
-  const extEps = [...eps];
   const forecastW = [];
+  let st = k.a;
   for (let h = 0; h < futureN; h++) {
-    let fval = 0;
-    for (let i = 0; i < p; i++) fval += phi[i] * extW[extW.length - 1 - i];
-    for (let j = 0; j < q; j++) fval += theta[j] * (extEps[extEps.length - 1 - j] || 0);
-    forecastW.push(fval);
-    extW.push(fval);
-    extEps.push(0);
+    forecastW.push(mu + st[0]);
+    st = st.map((_, i) => k.ph[i] * st[0] + (st[i + 1] || 0));
   }
 
   const forecastY = undifference(forecastW, lastVals, d);
@@ -310,13 +320,15 @@ function arimaCompute(values, p, d, q, futureN) {
   const ljungBoxQ = lbLags > 0
     ? nEff * (nEff + 2) * sum(acfResid.slice(0, lbLags).map((r, k) => r ** 2 / (nEff - k - 1)))
     : 0;
+  const lbDf = lbLags - p - q;
+  const ljungBoxP = lbDf > 0 ? 1 - chiCDF(ljungBoxQ, lbDf) : null;
 
   return {
     model: 'arima', p, d, q,
-    phi, theta, sigma, sigma2, aic, bic, ll,
+    phi, theta, mu: withMean ? mu : null, sigma, sigma2, aic, bic, ll,
     w, nw, fittedW, fittedOrig, resid: validEps,
     forecastW, forecastY, ciLower, ciUpper,
-    acfResid, pacfResid, ljungBoxQ, lbLags,
+    acfResid, pacfResid, ljungBoxQ, ljungBoxP, lbLags,
     futureN, n, ym, stdev, cv,
     maxVal: Math.max(...values), minVal: Math.min(...values),
     maxIdx: values.indexOf(Math.max(...values)),
@@ -326,61 +338,56 @@ function arimaCompute(values, p, d, q, futureN) {
 
 // ─── MODEL: GARCH(1,1) ───────────────────────────────────────────────────────
 
+// Máxima verossimilhança com média, ω, α e β estimados em conjunto (erros normais).
 function garchCompute(values, futureN) {
   const n = values.length;
-  const mu = mean(values);
-  const eps = values.map(v => v - mu);
-  const eps2 = eps.map(e => e ** 2);
-  const varEps = sum(eps2) / n || 1;
+  const m0 = mean(values);
+  const s0 = Math.sqrt(sum(values.map(v => (v - m0) ** 2)) / n);
+  if (!(s0 > 1e-12 * Math.abs(m0))) throw new DataError('A série não varia. Não há volatilidade a estimar.');
+  const y = values.map(v => (v - m0) / s0);
 
-  function hSeries(om, al, be) {
-    const h = new Array(n);
-    h[0] = varEps;
-    for (let t = 1; t < n; t++) {
-      h[t] = om + al * eps2[t - 1] + be * h[t - 1];
-      if (!isFinite(h[t]) || h[t] <= 0) h[t] = varEps;
-    }
-    return h;
-  }
-
-  function negLogLik(params) {
-    const [om, al, be] = params;
-    if (om <= 1e-10 || al < 0 || be < 0 || al + be >= 0.9999) return 1e10;
-    const h = hSeries(om, al, be);
-    let ll = 0;
-    for (let t = 0; t < n; t++) ll += Math.log(h[t]) + eps2[t] / h[t];
-    return isFinite(ll) ? ll / 2 : 1e10;
-  }
-
-  const a0 = 0.1, b0 = 0.85;
-  const w0 = Math.max(1e-8, varEps * (1 - a0 - b0));
-  const raw = nelderMead(negLogLik, [w0, a0, b0]);
-
-  let omega = Math.max(1e-10, raw[0]);
-  let alpha = Math.max(0.001, Math.min(0.498, raw[1]));
-  let beta  = Math.max(0.001, Math.min(0.998 - alpha, raw[2]));
-
-  const h = hSeries(omega, alpha, beta);
-  const sigma = h.map(v => Math.sqrt(Math.max(0, v)));
+  // u = [média, log ω, a, b]; α e β por softmax garantem α, β > 0 e α + β < 1
+  const read = u => {
+    const ea = Math.exp(u[2]), eb = Math.exp(u[3]), t = 1 + ea + eb;
+    return { mu: u[0], om: Math.exp(u[1]), al: ea / t, be: eb / t };
+  };
+  const path = ({ mu, om, al, be }) => {
+    const e2 = y.map(v => (v - mu) ** 2), h = new Array(n);
+    h[0] = sum(e2) / n;
+    for (let t = 1; t < n; t++) h[t] = om + al * e2[t - 1] + be * h[t - 1];
+    return { e2, h };
+  };
+  const nll = u => {
+    if (u.some(v => Math.abs(v) > 40)) return 1e10;
+    const { e2, h } = path(read(u));
+    let t = 0;
+    for (let i = 0; i < n; i++) t += Math.log(h[i]) + e2[i] / h[i];
+    return Number.isFinite(t) ? t / 2 : 1e10;
+  };
+  let bestFit = null;
+  [[0.05, 0.9], [0.1, 0.8], [0.3, 0.4], [0.6, 0.2], [0.02, 0.2]].forEach(([a, b]) => {
+    const r = bfgs(nll, [0, Math.log(1 - a - b), Math.log(a / (1 - a - b)), Math.log(b / (1 - a - b))]);
+    if (!bestFit || r.fx < bestFit.fx) bestFit = r;
+  });
+  const est = read(bestFit.x), fitP = path(est);
+  const alpha = est.al, beta = est.be, omega = est.om * s0 * s0, mu = m0 + s0 * est.mu;
+  const eps = values.map(v => v - mu), eps2 = eps.map(e => e ** 2), varEps = sum(eps2) / n;
+  const h = fitP.h.map(v => v * s0 * s0);
+  const sigma = h.map(Math.sqrt);
 
   const persistence = alpha + beta;
-  const uncondVar = persistence < 1 ? omega / (1 - persistence) : varEps;
-  const halfLife = persistence > 0 && persistence < 1
-    ? Math.abs(Math.log(0.5) / Math.log(persistence))
-    : Infinity;
+  const uncondVar = omega / (1 - persistence);
+  const halfLife = Math.log(0.5) / Math.log(persistence);
 
-  const ll = -negLogLik([omega, alpha, beta]);
-  const aic = -2 * ll + 2 * 3;
-  const bic = -2 * ll + 3 * Math.log(n);
+  const ll = -bestFit.fx - n * Math.log(s0) - n / 2 * Math.log(2 * Math.PI);
+  const aic = -2 * ll + 2 * 4;
+  const bic = -2 * ll + 4 * Math.log(n);
 
   const zStd = eps.map((e, t) => sigma[t] > 1e-10 ? e / sigma[t] : 0);
 
-  const hT = h[n - 1];
-  const hForecast = Array.from({ length: futureN }, (_, k) =>
-    persistence < 1
-      ? uncondVar + persistence ** (k + 1) * (hT - uncondVar)
-      : hT
-  );
+  // Um passo à frente usa o último choque; depois a variância converge para a incondicional
+  const h1 = omega + alpha * eps2[n - 1] + beta * h[n - 1];
+  const hForecast = Array.from({ length: futureN }, (_, k) => uncondVar + persistence ** k * (h1 - uncondVar));
   const sigmaForecast = hForecast.map(v => Math.sqrt(Math.max(0, v)));
   const ciLower = sigmaForecast.map(s => mu - 1.96 * s);
   const ciUpper = sigmaForecast.map(s => mu + 1.96 * s);
@@ -441,7 +448,8 @@ function varCompute(matrix, labelsList, p, futureN, varNamesParam) {
   const ETE = matMul(matT(E), E);
   const Sigma = ETE.map(row => row.map(v => v / dof));
 
-  const logDetSigma = matLogDet(Sigma);
+  // AIC/BIC usam a covariância de máxima verossimilhança (divisor nObs), como em Lütkepohl
+  const logDetSigma = matLogDet(ETE.map(row => row.map(v => v / nObs)));
   const nParams = k * k * p + k;
   const aic = logDetSigma + 2 * nParams / nObs;
   const bic = logDetSigma + Math.log(nObs) * nParams / nObs;
@@ -491,8 +499,7 @@ function varCompute(matrix, labelsList, p, futureN, varNamesParam) {
         const YRhat = matMul(ZR, BR);
         const RSS_R = yi.reduce((s, [v], t) => s + (v - YRhat[t][0]) ** 2, 0);
         fStat = ((RSS_R - RSS_U) / p) / (RSS_U / dof);
-        const W = p * fStat;
-        pval = chi2pval(W, p);
+        pval = fSF(fStat, p, dof);
         sig = pval < 0.01 ? '***' : pval < 0.05 ? '**' : pval < 0.10 ? '*' : '';
       }
       granger.push({ from: j, to: i, fStat, pval, sig });

@@ -31,7 +31,8 @@ app.use(helmet({
       styleSrc:    ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc:     ["'self'", 'https://fonts.gstatic.com', 'data:'],
       imgSrc:      ["'self'", 'data:', 'blob:', 'https:'],
-      connectSrc:  ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'],
+      // docs.google.com e googleusercontent.com: importação de planilhas públicas do Google
+      connectSrc:  ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://docs.google.com', 'https://*.googleusercontent.com'],
       workerSrc:   ["'self'", 'blob:'],
       objectSrc:   ["'none'"],
       upgradeInsecureRequests: null,
@@ -65,7 +66,8 @@ app.use(express.json({ limit: '1mb' }));
 // Rate limit global
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
-  max: 100,
+  // O chat consulta a cada 4 s (225 chamadas em 15 min) e uma polinomial faz 7 chamadas.
+  max: 1500,
   message: { error: 'Muitas requisições. Tente novamente.' },
 });
 // Frontend
@@ -106,6 +108,8 @@ app.use((_, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
 // Error handler
 app.use((err, req, res, next) => {
   console.error('[ERROR]', err.message);
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Dados grandes demais para enviar (limite de 1 MB; 15 MB em Econometria e Crédito).' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Requisição inválida.' });
   res.status(500).json({ error: 'Erro interno do servidor.' });
 });
 

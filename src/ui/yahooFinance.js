@@ -175,6 +175,7 @@ export async function yfLoadAll() {
     });
 
     const n = Object.keys(_datasets).length;
+    if (!n) return;
     showToast(`${n} ativo${n !== 1 ? 's' : ''} carregado${n !== 1 ? 's' : ''}!`, 'ok');
     _renderResults();
     window.crossRefresh?.();
@@ -667,8 +668,8 @@ export function yfImportPair(switchTabFn) {
   const fns = _MODEL_FNS[model];
   if (!cfg) { showToast(window.t('toast-model-unavail'), 'err'); return; }
 
-  const xLabel = `${xSym} — ${_YNAMES[xCol] || xCol}`;
-  const yLabel = `${ySym} — ${_YNAMES[yCol] || yCol}`;
+  const xLabel = `${xSym} — ${_ynames()[xCol] || xCol}`;
+  const yLabel = `${ySym} — ${_ynames()[yCol] || yCol}`;
 
   const container = document.getElementById(cfg.rowsId);
   if (!container) { showToast(window.t('toast-model-unavail'), 'err'); return; }

@@ -9,6 +9,8 @@ import { loadSimpleAnalysis, loadMultipleAnalysis } from '../regressions/linearR
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
 import { loadSerieAnalysis }      from '../regressions/timeSeries.js';
+import { loadQuantileAnalysis } from '../regressions/quantileRegression.js';
+import { loadRegularizedAnalysis } from '../regressions/regularizedRegression.js';
 
 const PENDING_KEY = 'rl_pending_share';
 
@@ -508,6 +510,8 @@ async function _doLoadAnalysis(a) {
   else if (a.tipo === 'logistica')  await loadLogisticAnalysis(a);
   else if (a.tipo === 'polinomial') await loadPolynomialAnalysis(a);
   else if (a.tipo === 'serie')      await loadSerieAnalysis(a);
+  else if (a.tipo === 'quantilica') await loadQuantileAnalysis(a);
+  else if (a.tipo === 'regularizada') await loadRegularizedAnalysis(a);
   else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
   else {
     const tab = a.tipo;

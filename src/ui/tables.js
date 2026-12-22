@@ -13,13 +13,13 @@ export async function loadHistory() {
   try {
     const analyses = await fetchAnalyses();
 
+    const badge = document.getElementById('hbadge');
+    if (badge) { badge.textContent = analyses.length; badge.style.display = analyses.length ? 'inline' : 'none'; }
+
     if (!analyses || analyses.length === 0) {
       historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-empty')}</p>`;
       return;
     }
-
-    const badge = document.getElementById('hbadge');
-    if (badge) { badge.textContent = analyses.length; badge.style.display = 'inline'; }
 
     historyContainer.innerHTML = '';
 

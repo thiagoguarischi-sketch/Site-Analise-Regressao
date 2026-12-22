@@ -11,6 +11,8 @@ import {
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
 import { loadSerieAnalysis }      from '../regressions/timeSeries.js';
+import { loadQuantileAnalysis }   from '../regressions/quantileRegression.js';
+import { loadRegularizedAnalysis } from '../regressions/regularizedRegression.js';
 import { loadCreditAnalysis, creditSummary } from './credito.js';
 
 export async function viewAnalysis(id) {
@@ -47,6 +49,19 @@ export async function viewAnalysis(id) {
       `;
     } else if (a.tipo === 'risco_credito') {
       rows = creditSummary(d).map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
+    } else if (a.tipo === 'quantilica') {
+      const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
+      rows = [
+        ...(d.quantisSalvos || []).map(q => line(`τ = ${q.tau}`, `${fmt(q.b0)} + ${fmt(q.b1)}·X (perda ${fmt(q.pinballLoss)})`)),
+        line('n', d.n ?? '—'), line('X', d.labelX || 'X'), line('Y', d.labelY || 'Y'),
+      ].join('');
+    } else if (a.tipo === 'regularizada') {
+      const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
+      const model = m => (m ? `${fmt(m.b0)} + ${fmt(m.b1)}·X (R² ${fmt(m.r2)})` : '—');
+      rows = [
+        line('λ', d.lambda ?? '—'), line('OLS', model(d.ols)), line('Ridge', model(d.ridge)), line('Lasso', model(d.lasso)),
+        line('n', d.n ?? '—'), line('X', d.labelX || 'X'), line('Y', d.labelY || 'Y'),
+      ].join('');
     } else if (isLogistica) {
       rows = `
         <div class="modal-row"><span class="modal-row-key">R² McFadden</span><span class="modal-row-val" style="color:var(--y)">${fmt(d.mcFaddenR2)}</span></div>
@@ -118,7 +133,7 @@ export async function viewAnalysis(id) {
         <div class="modal-row"><span class="modal-row-key">Erro Padrão</span><span class="modal-row-val">${fmt(d.se)}</span></div>
         <div class="modal-row"><span class="modal-row-key">F-stat</span><span class="modal-row-val">${fmt(d.Fstat)}</span></div>
         <div class="modal-row"><span class="modal-row-key">p-valor F</span><span class="modal-row-val">${fmtP(d.pF)}</span></div>
-        <div class="modal-row"><span class="modal-row-key">n / k</span><span class="modal-row-val">${d.n} obs / ${d.k} preditores</span></div>
+        <div class="modal-row"><span class="modal-row-key">n / k</span><span class="modal-row-val">${d.n} obs / ${isPolinomial ? `grau ${d.degree ?? '?'}` : `${d.k} preditores`}</span></div>
         <div class="modal-row"><span class="modal-row-key">Y</span><span class="modal-row-val">${esc(d.labelY || 'Y')}</span></div>
         ${coefs}
       `;
@@ -133,6 +148,8 @@ export async function viewAnalysis(id) {
                         : d.modelo === 'arima' ? `ARIMA(${d.p ?? '?'},${d.d ?? '?'},${d.q ?? '?'})`
                         : d.modelo === 'garch' ? 'GARCH(1,1)'
                         : 'Série Temporal')
+                    : a.tipo === 'quantilica' ? 'Regressão Quantílica'
+                    : a.tipo === 'regularizada' ? 'Regressão Regularizada'
                     : 'Regressão Múltipla';
 
     document.getElementById('modal-content').innerHTML = `
@@ -175,6 +192,8 @@ export async function editAnalysis(id) {
     else if (a.tipo === 'logistica')  await loadLogisticAnalysis(a);
     else if (a.tipo === 'polinomial') await loadPolynomialAnalysis(a);
     else if (a.tipo === 'serie')      await loadSerieAnalysis(a);
+    else if (a.tipo === 'quantilica') await loadQuantileAnalysis(a);
+    else if (a.tipo === 'regularizada') await loadRegularizedAnalysis(a);
     else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
   } catch (err) {
     console.error('editAnalysis error:', err);

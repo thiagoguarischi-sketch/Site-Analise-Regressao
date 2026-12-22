@@ -13,8 +13,16 @@ function matT(A) {
   return A[0].map((_, j) => A.map(r => r[j]));
 }
 
+// Inversa por Gauss-Jordan. Matrizes do tipo X'X são antes escaladas para diagonal 1:
+// a detecção de singularidade deixa de depender da unidade das variáveis.
 function matInv(M) {
   const n = M.length;
+  if (M.every((r, i) => r[i] > 0) && M.some((r, i) => Math.abs(r[i] - 1) > 1e-9)
+      && M.every((r, i) => r.every((v, j) => Math.abs(v - M[j][i]) <= 1e-9 * Math.sqrt(M[i][i] * M[j][j])))) {
+    const d = M.map((r, i) => Math.sqrt(r[i]));
+    const inv = matInv(M.map((r, i) => r.map((v, j) => (i === j ? 1 : v / (d[i] * d[j])))));
+    return inv && inv.map((r, i) => r.map((v, j) => v / (d[i] * d[j])));
+  }
   const A = M.map(r => [...r]);
   const I = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j)));
   for (let col = 0; col < n; col++) {

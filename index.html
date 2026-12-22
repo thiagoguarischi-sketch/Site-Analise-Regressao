@@ -3343,7 +3343,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
             <input class="data-input" type="number" id="st-arima-q" value="1" min="0" max="5" style="width:100%">
           </div>
           <div style="align-self:end;font-size:11px;color:var(--txt3);padding-bottom:4px">
-            Estimação via Hannan-Rissanen (OLS iterativo). IC 95% via pesos ψ da representação MA(∞).
+            Máxima verossimilhança exata; com d = 0, inclui média. IC 95% via pesos ψ da representação MA(∞).
           </div>
         </div>
 
@@ -3569,20 +3569,6 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
           <span class="quantile-chip active" data-q="0.75" onclick="qrToggleChip(this)">τ = 0.75</span>
           <span class="quantile-chip active" data-q="0.9" onclick="qrToggleChip(this)">τ = 0.90</span>
         </div>
-        <div class="quantile-config">
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-lr">Learning rate</label>
-            <input class="data-input" type="number" id="qr-lr" value="0.001" step="0.0001" min="0.00001" style="width:100%">
-          </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-iters">Iterações máx.</label>
-            <input class="data-input" type="number" id="qr-iters" value="5000" step="100" min="100" style="width:100%">
-          </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-tol">Tolerância</label>
-            <input class="data-input" type="number" id="qr-tol" value="0.0000001" step="0.00000001" min="0.0000000001" style="width:100%">
-          </div>
-        </div>
       </div>
 
       <div class="card">
@@ -3705,18 +3691,6 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
           <div class="field-group">
             <label class="field-label" data-i18n="lbl-lambda">λ (lambda)</label>
             <input class="data-input" type="number" id="rr-lambda" value="0.1" step="0.01" min="0" style="width:100%">
-          </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-lr">Learning rate</label>
-            <input class="data-input" type="number" id="rr-lr" value="0.001" step="0.0001" min="0.000001" style="width:100%">
-          </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-iters">Iterações máx.</label>
-            <input class="data-input" type="number" id="rr-iters" value="5000" step="100" min="100" style="width:100%">
-          </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-tol">Tolerância</label>
-            <input class="data-input" type="number" id="rr-tol" value="0.0000001" step="0.00000001" min="0.000000001" style="width:100%">
           </div>
         </div>
       </div>
@@ -4632,7 +4606,7 @@ CREATE POLICY "Partes podem remover" ON public.friendships FOR DELETE
             <div>
               <div class="guide-section-label" data-i18n="guide-what">O que é</div>
               <div class="guide-desc" data-i18n-html="gcard-desc-logistica">
-                Modela a <strong style="color:var(--txt)">probabilidade</strong> de um evento binário ocorrer. Usa a <strong style="color:var(--txt)">função sigmoide</strong> para restringir a saída entre 0 e 1. Os parâmetros são estimados por <strong style="color:var(--txt)">descida do gradiente</strong> maximizando a verossimilhança.
+                Modela a <strong style="color:var(--txt)">probabilidade</strong> de um evento binário ocorrer. Usa a <strong style="color:var(--txt)">função sigmoide</strong> para restringir a saída entre 0 e 1. Os parâmetros são estimados por <strong style="color:var(--txt)">máxima verossimilhança</strong> (Newton-Raphson).
               </div>
             </div>
             <div>
@@ -4775,7 +4749,7 @@ CREATE POLICY "Partes podem remover" ON public.friendships FOR DELETE
             <div>
               <div class="guide-section-label" data-i18n="guide-what">O que é</div>
               <div class="guide-desc" data-i18n-html="gcard-desc-quantilica">
-                Em vez de estimar apenas a média condicional, modela <strong style="color:var(--txt)">quantis específicos</strong> da distribuição de Y. Usa a <strong style="color:var(--txt)">função de perda pinball</strong> com descida do gradiente adaptativa. Ideal quando outliers distorcem a média ou quando o interesse é nos extremos da distribuição.
+                Em vez de estimar apenas a média condicional, modela <strong style="color:var(--txt)">quantis específicos</strong> da distribuição de Y. Usa a <strong style="color:var(--txt)">função de perda pinball</strong> com solução exata por programação linear. Ideal quando outliers distorcem a média ou quando o interesse é nos extremos da distribuição.
               </div>
             </div>
             <div>
@@ -5536,10 +5510,10 @@ const CURSO_MODELS = {
     sub:'Modela a probabilidade de um evento binário ocorrer. Usa a função sigmoide e estimação por máxima verossimilhança.',
     chips:['Saída 0 ou 1','Probabilidade','Sigmoide','AUC-ROC'],
     sections:[
-      { id:'oque', icon:'🔍', title:'O que é', html:`<p>A Regressão Logística é o modelo padrão para <strong>classificação binária</strong> — quando Y assume apenas 0 (não ocorreu) ou 1 (ocorreu). Em vez de prever Y diretamente, ela modela a <strong>probabilidade P(Y=1|X)</strong> via <strong>função sigmoide</strong>, que mapeia qualquer valor real para (0, 1).</p><p>Os parâmetros são estimados por <strong>Máxima Verossimilhança (MLE)</strong> usando descida do gradiente — não existe solução analítica fechada como no OLS.</p>` },
+      { id:'oque', icon:'🔍', title:'O que é', html:`<p>A Regressão Logística é o modelo padrão para <strong>classificação binária</strong> — quando Y assume apenas 0 (não ocorreu) ou 1 (ocorreu). Em vez de prever Y diretamente, ela modela a <strong>probabilidade P(Y=1|X)</strong> via <strong>função sigmoide</strong>, que mapeia qualquer valor real para (0, 1).</p><p>Os parâmetros são estimados por <strong>Máxima Verossimilhança (MLE)</strong> por Newton-Raphson — não existe solução analítica fechada como no OLS.</p>` },
       { id:'matematica', icon:'📐', title:'Fundamentos matemáticos',
         formula:{ label:'Sigmoide e log-odds', eq:`P(Y=1) = σ(z) = 1 / (1 + e^−z)\nz = β₀ + β₁X₁ + … + βₙXₙ\n\nLog-odds: ln[P/(1−P)] = z = Xβ\nDecisão:  Ŷ = 1 se P ≥ 0.5, senão Ŷ = 0`, note:`Os coeficientes β têm interpretação em <code>log-odds</code>: eᵝ¹ é o odds ratio para um aumento de 1 unidade em X₁.` },
-        html:`<p>Função de custo: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. A descida do gradiente minimiza essa função iterativamente.</p>` },
+        html:`<p>Função de custo: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. O método de Newton-Raphson minimiza essa função em poucas iterações.</p>` },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
           { title:'Inicializar coeficientes', desc:'β começa em zero ou com valores aleatórios pequenos.' },
@@ -5720,7 +5694,7 @@ const CURSO_MODELS = {
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
           { title:'Definir os quantis alvo', desc:'Selecionar τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9} (ou outro conjunto de interesse).' },
-          { title:'Minimizar perda pinball para cada τ', desc:'Usar descida do gradiente para encontrar β(τ) que minimiza Σ L(yᵢ − Xᵢβ, τ).' },
+          { title:'Minimizar perda pinball para cada τ', desc:'Resolver o problema de programação linear para encontrar β(τ) que minimiza Σ L(yᵢ − Xᵢβ, τ).' },
           { title:'Verificar cobertura empírica', desc:'A fração de pontos abaixo de Ŷ(τ) deve corresponder a τ. Ex: ~90% abaixo de Ŷ(0.9).' },
           { title:'Interpretar spread dos quantis', desc:'A diferença entre Ŷ(0.9) e Ŷ(0.1) é o intervalo interquantílico previsto — mede a dispersão condicional.' },
         ]},
@@ -5970,7 +5944,7 @@ const CURSO_MODELS_EN = {
     sub:'Models the probability of a binary event occurring. Uses the sigmoid function and maximum likelihood estimation.',
     chips:['0 or 1 output','Probability','Sigmoid','AUC-ROC'],
     sections:[
-      { id:'oque', icon:'🔍', title:'What it is', html:`<p>Logistic Regression is the standard model for <strong>binary classification</strong> — when Y takes only 0 (did not occur) or 1 (occurred). Rather than predicting Y directly, it models the <strong>probability P(Y=1|X)</strong> via the <strong>sigmoid function</strong>, which maps any real value to (0, 1).</p><p>Parameters are estimated by <strong>Maximum Likelihood Estimation (MLE)</strong> using gradient descent — there is no closed-form analytic solution as in OLS.</p>` },
+      { id:'oque', icon:'🔍', title:'What it is', html:`<p>Logistic Regression is the standard model for <strong>binary classification</strong> — when Y takes only 0 (did not occur) or 1 (occurred). Rather than predicting Y directly, it models the <strong>probability P(Y=1|X)</strong> via the <strong>sigmoid function</strong>, which maps any real value to (0, 1).</p><p>Parameters are estimated by <strong>Maximum Likelihood Estimation (MLE)</strong> via Newton-Raphson — there is no closed-form analytic solution as in OLS.</p>` },
       { id:'matematica', icon:'📐', title:'Mathematical foundations',
         formula:{ label:'Sigmoid and log-odds', eq:`P(Y=1) = σ(z) = 1 / (1 + e^−z)\nz = β₀ + β₁X₁ + … + βₙXₙ\n\nLog-odds: ln[P/(1−P)] = z = Xβ\nDecision: Ŷ = 1 if P ≥ 0.5, else Ŷ = 0`, note:`Coefficients β are interpreted as <code>log-odds</code>: eᵝ¹ is the odds ratio for a 1-unit increase in X₁.` },
         html:`<p>Cost function: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. Gradient descent minimizes this function iteratively.</p>` },
@@ -6154,7 +6128,7 @@ const CURSO_MODELS_EN = {
       { id:'como-funciona', icon:'⚙️', title:'How it works step by step',
         steps:[
           { title:'Define the target quantiles', desc:'Select τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9} (or another set of interest).' },
-          { title:'Minimize pinball loss for each τ', desc:'Use gradient descent to find β(τ) that minimizes Σ L(yᵢ − Xᵢβ, τ).' },
+          { title:'Minimize pinball loss for each τ', desc:'Solve the linear program to find β(τ) that minimizes Σ L(yᵢ − Xᵢβ, τ).' },
           { title:'Verify empirical coverage', desc:'The fraction of points below Ŷ(τ) should correspond to τ. E.g.: ~90% below Ŷ(0.9).' },
           { title:'Interpret the quantile spread', desc:'The difference between Ŷ(0.9) and Ŷ(0.1) is the predicted inter-quantile range — measures conditional dispersion.' },
         ]},
@@ -6766,10 +6740,10 @@ window.openCurso = openCurso;
       /* guide card descriptions */
       'gcard-desc-linear':     'O modelo mais fundamental da estatística. Estima a relação linear entre uma variável independente (X) e uma variável resposta contínua (Y) usando o método dos <strong style="color:var(--txt)">Mínimos Quadrados Ordinários (OLS)</strong>, minimizando a soma dos quadrados dos resíduos.',
       'gcard-desc-multipla':   'Extensão da regressão linear para múltiplos preditores. Usa <strong style="color:var(--txt)">álgebra matricial (OLS)</strong> para estimar o efeito individual de cada variável controlando as demais. Inclui diagnóstico de multicolinearidade via <strong style="color:var(--txt)">VIF</strong>.',
-      'gcard-desc-logistica':  'Modela a <strong style="color:var(--txt)">probabilidade</strong> de um evento binário ocorrer. Usa a <strong style="color:var(--txt)">função sigmoide</strong> para restringir a saída entre 0 e 1. Os parâmetros são estimados por <strong style="color:var(--txt)">descida do gradiente</strong> maximizando a verossimilhança.',
+      'gcard-desc-logistica':  'Modela a <strong style="color:var(--txt)">probabilidade</strong> de um evento binário ocorrer. Usa a <strong style="color:var(--txt)">função sigmoide</strong> para restringir a saída entre 0 e 1. Os parâmetros são estimados por <strong style="color:var(--txt)">máxima verossimilhança</strong> (Newton-Raphson).',
       'gcard-desc-polinomial': 'Generaliza a regressão linear para capturar relações curvilíneas. Transforma X em potências (X², X³…) via <strong style="color:var(--txt)">matriz de Vandermonde</strong> e aplica OLS. O grau ideal é selecionado automaticamente pelo maior <strong style="color:var(--txt)">R² ajustado</strong>.',
       'gcard-desc-serie':      'Decompõe uma série temporal em três componentes aditivos: <strong style="color:var(--txt)">Tendência</strong> (direção de longo prazo), <strong style="color:var(--txt)">Sazonalidade</strong> (padrão periódico) e <strong style="color:var(--txt)">Resíduo</strong> (ruído). Permite projetar valores futuros com média móvel e componentes detectados.',
-      'gcard-desc-quantilica': 'Em vez de estimar apenas a média condicional, modela <strong style="color:var(--txt)">quantis específicos</strong> da distribuição de Y. Usa a <strong style="color:var(--txt)">função de perda pinball</strong> com descida do gradiente adaptativa. Ideal quando outliers distorcem a média ou quando o interesse é nos extremos da distribuição.',
+      'gcard-desc-quantilica': 'Em vez de estimar apenas a média condicional, modela <strong style="color:var(--txt)">quantis específicos</strong> da distribuição de Y. Usa a <strong style="color:var(--txt)">função de perda pinball</strong> com solução exata por programação linear. Ideal quando outliers distorcem a média ou quando o interesse é nos extremos da distribuição.',
       'gcard-desc-regularizada':'Adiciona uma <strong style="color:var(--txt)">penalidade</strong> à função de custo do OLS para controlar overfitting com muitas variáveis. <strong style="color:var(--txt)">Ridge (L2)</strong> encolhe coeficientes uniformemente. <strong style="color:var(--txt)">Lasso (L1)</strong> pode zerar coeficientes irrelevantes, fazendo seleção automática de variáveis.',
       /* guide card formulas */
       'gcard-formula-linear':     'Ŷ = β₀ + β₁·X + ε<br>β₁ = Σ(xᵢ−x̄)(yᵢ−ȳ) / Σ(xᵢ−x̄)²',
@@ -7067,8 +7041,8 @@ window.openCurso = openCurso;
       'corr-variance':      'da variância de',
       'corr-equation-lbl':  'Equação:',
       /* significance */
-      'stat-sig':           'estatisticamente significativo ✓',
-      'stat-not-sig':       'NÃO significativo ✗',
+      'stat-sig':           'com significância estatística ✓',
+      'stat-not-sig':       'SEM significância estatística ✗',
       /* ANOVA */
       'anova-source':       'Fonte',
       'anova-ss':           'SQ',
@@ -7522,10 +7496,10 @@ window.openCurso = openCurso;
       /* guide card descriptions */
       'gcard-desc-linear':     'The most fundamental model in statistics. Estimates the linear relationship between one independent variable (X) and a continuous response variable (Y) using <strong style="color:var(--txt)">Ordinary Least Squares (OLS)</strong>, minimizing the sum of squared residuals.',
       'gcard-desc-multipla':   'Extension of linear regression to multiple predictors. Uses <strong style="color:var(--txt)">matrix algebra (OLS)</strong> to estimate each variable\'s individual effect while controlling for the others. Includes multicollinearity diagnostics via <strong style="color:var(--txt)">VIF</strong>.',
-      'gcard-desc-logistica':  'Models the <strong style="color:var(--txt)">probability</strong> of a binary event occurring. Uses the <strong style="color:var(--txt)">sigmoid function</strong> to constrain output between 0 and 1. Parameters are estimated via <strong style="color:var(--txt)">gradient descent</strong> maximizing the likelihood.',
+      'gcard-desc-logistica':  'Models the <strong style="color:var(--txt)">probability</strong> of a binary event occurring. Uses the <strong style="color:var(--txt)">sigmoid function</strong> to constrain output between 0 and 1. Parameters are estimated by <strong style="color:var(--txt)">maximum likelihood</strong> (Newton-Raphson).',
       'gcard-desc-polinomial': 'Generalizes linear regression to capture curvilinear relationships. Transforms X into powers (X², X³…) via <strong style="color:var(--txt)">Vandermonde matrix</strong> and applies OLS. The ideal degree is automatically selected by the highest <strong style="color:var(--txt)">adjusted R²</strong>.',
       'gcard-desc-serie':      'Decomposes a time series into three additive components: <strong style="color:var(--txt)">Trend</strong> (long-term direction), <strong style="color:var(--txt)">Seasonality</strong> (periodic pattern) and <strong style="color:var(--txt)">Residual</strong> (noise). Enables forecasting future values using moving averages and detected components.',
-      'gcard-desc-quantilica': 'Instead of estimating only the conditional mean, it models <strong style="color:var(--txt)">specific quantiles</strong> of Y\'s distribution. Uses the <strong style="color:var(--txt)">pinball loss function</strong> with adaptive gradient descent. Ideal when outliers distort the mean or when interest lies in the distribution\'s tails.',
+      'gcard-desc-quantilica': 'Instead of estimating only the conditional mean, it models <strong style="color:var(--txt)">specific quantiles</strong> of Y\'s distribution. Uses the <strong style="color:var(--txt)">pinball loss function</strong> with an exact linear programming solution. Ideal when outliers distort the mean or when interest lies in the distribution\'s tails.',
       'gcard-desc-regularizada':'Adds a <strong style="color:var(--txt)">penalty</strong> to the OLS cost function to control overfitting with many variables. <strong style="color:var(--txt)">Ridge (L2)</strong> shrinks coefficients uniformly. <strong style="color:var(--txt)">Lasso (L1)</strong> can zero out irrelevant coefficients, performing automatic variable selection.',
       /* guide card formulas */
       'gcard-formula-linear':     'Ŷ = β₀ + β₁·X + ε<br>β₁ = Σ(xᵢ−x̄)(yᵢ−ȳ) / Σ(xᵢ−x̄)²',

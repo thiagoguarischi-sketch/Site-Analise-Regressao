@@ -351,10 +351,11 @@ export async function loadSimpleAnalysis(a) {
     document.getElementById('label-x').value = a.label_x || d.labelX || 'X';
     document.getElementById('label-y').value = a.label_y || d.labelY || 'Y';
 
-    if (d.xs && d.ys && d.xs.length > 0) setRows(d.xs, d.ys);
+    // Com os dados salvos o modelo é recalculado; sem eles, mostra o que foi salvo
+    if (d.xs && d.ys && d.xs.length > 0) { setRows(d.xs, d.ys); await runRegression(); }
     else initRows();
 
-    if (d.b0 !== undefined) {
+    if (!d.xs?.length && d.b0 !== undefined) {
       lastResult = d;
       lastResult.labelX = a.label_x || d.labelX || 'X';
       lastResult.labelY = a.label_y || d.labelY || 'Y';
@@ -956,6 +957,8 @@ export async function mSaveAnalysis() {
 export async function loadMultipleAnalysis(a) {
   try {
     const d = a.dados || {};
+    mLastResult = null;
+    document.getElementById('m-results').style.display = 'none';
     const tabBtn = document.querySelector('.tab-btn[onclick*="multipla"]');
     switchTab('multipla', tabBtn);
     await new Promise(r => setTimeout(r, 120));
@@ -980,6 +983,7 @@ export async function loadMultipleAnalysis(a) {
         });
         for (let i = d.Y.length; i < 8; i++) mAddRow();
         mUpdateCount();
+        await runMultiple();
       }
     }
     showToast(window.t('toast-loaded-mult'), 'info');

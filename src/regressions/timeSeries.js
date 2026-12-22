@@ -389,9 +389,9 @@ export async function runSerie() {
       const { labels, values } = stGetData();
       if (values.length < 6) { showToast(window.t('toast-min6-periods'), 'err'); return; }
       if (stCurrentModel === 'arima') {
-        const p = Math.max(0, parseInt(document.getElementById('st-arima-p').value) || 1);
-        const d = Math.max(0, Math.min(2, parseInt(document.getElementById('st-arima-d').value) || 1));
-        const q = Math.max(0, parseInt(document.getElementById('st-arima-q').value) || 1);
+        // Zero é ordem válida; só campo vazio volta ao padrão 1
+        const order = (id, max) => { const v = parseInt(document.getElementById(id).value); return Number.isNaN(v) ? 1 : Math.max(0, Math.min(max, v)); };
+        const p = order('st-arima-p', 8), d = order('st-arima-d', 2), q = order('st-arima-q', 8);
         if (values.length < p + d + q + 5) {
           showToast(`${window.t('lbl-enter-at-least')} ${p+d+q+5} ${window.t('periodo-plural')} (ARIMA(${p},${d},${q})).`, 'err'); return;
         }
@@ -481,7 +481,7 @@ function stRenderResults(res) {
 function arimaRenderResults(res) {
   const { p, d, q, phi, theta, sigma, aic, bic, n, ym, stdev, cv,
     labels, forecastY, ciLower, ciUpper, futureN, resid,
-    maxVal, minVal, maxIdx, minIdx, acfResid, pacfResid, ljungBoxQ, lbLags } = res;
+    acfResid, pacfResid, ljungBoxQ, ljungBoxP, lbLags, mu } = res;
 
   document.getElementById('st-main-chart-title').textContent =
     `📈 ARIMA(${p},${d},${q}) — Série, Valores Ajustados e Previsão com IC 95%`;
@@ -490,7 +490,8 @@ function arimaRenderResults(res) {
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
   const phiStr = phi.map((v, i) => `φ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
   const thetaStr = theta.map((v, i) => `θ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
-  const qTest = ljungBoxQ > 0 ? (ljungBoxQ > 18.3 ? window.t('ts-autocorr') : window.t('ts-resid-ok')) : '—';
+  const autocorr = ljungBoxP != null && ljungBoxP < 0.05;
+  const qTest = ljungBoxP == null ? '—' : `${autocorr ? window.t('ts-autocorr') : window.t('ts-resid-ok')} (p = ${ljungBoxP < 0.0001 ? '<0.0001' : ljungBoxP.toFixed(4)})`;
 
   document.getElementById('st-metrics').innerHTML = `
     ${badge(`ARIMA(${p},${d},${q})`, window.t('ts-model-lbl'))}
@@ -498,9 +499,9 @@ function arimaRenderResults(res) {
     ${badge(aic.toFixed(2), 'AIC')}
     ${badge(bic.toFixed(2), 'BIC')}
     ${badge(cv.toFixed(1) + '%', 'CV (série)', cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
-    ${badge(ljungBoxQ.toFixed(2), `Q(${lbLags}) Ljung-Box`, ljungBoxQ > 18.3 ? 'var(--acc)' : 'var(--y)')}
+    ${badge(ljungBoxQ.toFixed(2), `Q(${lbLags}) Ljung-Box`, autocorr ? 'var(--acc)' : 'var(--y)')}
     <div class="metric" style="grid-column:1/-1">
-      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)} &nbsp;|&nbsp; ${qTest}</span>
+      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${mu != null ? ` &nbsp;|&nbsp; μ=${mu.toFixed(3)}` : ''} &nbsp;|&nbsp; ${qTest}</span>
     </div>
   `;
 
@@ -530,6 +531,18 @@ function arimaRenderResults(res) {
 
 // ─── RENDER: GARCH ────────────────────────────────────────────────────────────
 
+// GARCH pressupõe retornos (sem tendência) e muitas observações.
+function garchWarning(values) {
+  const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en', n = values.length;
+  const m = values.reduce((a, b) => a + b, 0) / n;
+  let c0 = 0, c1 = 0;
+  values.forEach((v, i) => { c0 += (v - m) ** 2; if (i) c1 += (v - m) * (values[i - 1] - m); });
+  const msgs = [];
+  if (n < 100) msgs.push(isEn ? `Only ${n} observations: α and β are unreliable. Use 250 or more.` : `Só ${n} observações: α e β pouco confiáveis. Use 250 ou mais.`);
+  if (c1 / c0 > 0.6) msgs.push(isEn ? 'The series looks like a level or price. Use returns.' : 'A série parece nível ou preço. Use retornos.');
+  return msgs.length ? `<div class="alert alert-err" style="grid-column:1/-1">${msgs.join(' ')}</div>` : '';
+}
+
 function garchRenderResults(res) {
   const { omega, alpha, beta, persistence, halfLife, h, sigma,
     labels, values, futureN, ciLower, ciUpper, n, mu,
@@ -552,6 +565,7 @@ function garchRenderResults(res) {
     ${badge(fmt(halfLife, 1) + ' per.', 'Meia-vida do choque')}
     ${badge(fmt(Math.sqrt(uncondVar)), 'σ incondicional')}
     ${badge(aic.toFixed(2), 'AIC')}
+    ${garchWarning(values)}
   `;
 
   const projLabels = Array.from({ length: futureN }, (_, i) => `+${i + 1}`);
@@ -640,7 +654,7 @@ function varRenderResults(res) {
       <thead><tr><th>Causa (j)</th><th>Efeito (i)</th><th>F-stat</th><th>p-valor*</th><th>Sig.</th></tr></thead>
       <tbody>${gRows}</tbody>
     </table>
-    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* aprox. via chi²(p). Sig: *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.10</p>`;
+    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* teste F com (p, ${nObs - k * p - 1}) graus de liberdade. Sig: *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.10</p>`;
 
   // Projection table
   const projHeaders = ['Período', ...vn.map(n => n + ' (prev.)')].map(h => `<th>${esc(h)}</th>`).join('');
@@ -762,6 +776,11 @@ export async function loadSerieAnalysis(a) {
   document.getElementById('st-label-x').value = d.labelX || 'Período';
   if (d.futureN) document.getElementById('st-future').value = d.futureN;
 
+  // Resultado anterior sai da tela; o modelo salvo é recalculado a partir dos dados
+  document.getElementById('st-results').style.display = 'none';
+  document.getElementById('st-btn-save').style.display = 'none';
+  stLastResult = null;
+
   if (d.modelo === 'var') {
     stSetModel('var');
     await new Promise(r => setTimeout(r, 50));
@@ -783,6 +802,7 @@ export async function loadSerieAnalysis(a) {
     }
     varRebuildTable();
     varUpdateVarCountDisplay();
+    varSyncKDisplay();
   } else if (d.modelo === 'arima') {
     stSetModel('arima');
     if (d.p !== undefined) document.getElementById('st-arima-p').value = d.p;
@@ -831,28 +851,7 @@ export async function loadSerieAnalysis(a) {
     }
   }
 
-  // Render saved results if available
-  const hasResults = d.modelo === 'classic' ? d.b0 !== undefined
-    : d.modelo === 'arima' ? d.phi !== undefined
-    : d.modelo === 'garch' ? d.omega !== undefined
-    : d.modelo === 'var' ? d.aic !== undefined
-    : false;
-
-  if (hasResults) {
-    const res = { ...d, model: d.modelo, labelX: d.labelX || 'Período', labelY: d.labelY || 'Valor' };
-    stLastResult = res;
-    document.getElementById('st-classic-section').style.display = d.modelo === 'classic' ? 'block' : 'none';
-    document.getElementById('st-arima-section').style.display  = d.modelo === 'arima'   ? 'block' : 'none';
-    document.getElementById('st-garch-section').style.display  = d.modelo === 'garch'   ? 'block' : 'none';
-    document.getElementById('st-var-section').style.display    = d.modelo === 'var'     ? 'block' : 'none';
-    if (d.modelo === 'classic')    stRenderResults(res);
-    else if (d.modelo === 'arima') arimaRenderResults(res);
-    else if (d.modelo === 'garch') garchRenderResults(res);
-    else if (d.modelo === 'var')   varRenderResults(res);
-    document.getElementById('st-results').style.display = 'block';
-    document.getElementById('st-btn-save').style.display = 'inline-flex';
-  }
-
+  if (d.values?.length || d.matrix?.length) await runSerie();
   showToast(window.t('toast-loaded-ts'), 'info');
 }
 

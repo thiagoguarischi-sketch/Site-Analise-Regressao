@@ -2,6 +2,7 @@
 
 import { fmt, esc } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
+import { switchTab } from '../ui/dashboard.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -129,10 +130,6 @@ export async function runQuantile() {
   const taus = qrGetActiveTaus();
   if (taus.length === 0) { showToast(window.t('toast-select-quantile'), 'err'); return; }
 
-  const lr    = parseFloat(document.getElementById('qr-lr').value) || 0.001;
-  const iters = parseInt(document.getElementById('qr-iters').value) || 5000;
-  const tol   = parseFloat(document.getElementById('qr-tol').value) || 1e-7;
-
   const btn = document.getElementById('qr-run-btn');
   btn.disabled = true;
   btn.innerHTML = '<span class="loading-dots"><span></span><span></span><span></span></span>';
@@ -141,8 +138,8 @@ export async function runQuantile() {
   try {
     const lx = document.getElementById('qr-label-x').value || 'X';
     const ly = document.getElementById('qr-label-y').value || 'Y';
-    const quantileResults = await analyze('quantile', { taus, lr, maxIter: iters, tol }, { xs, ys });
-    qrLastResult = { xs, ys, taus, quantileResults, lx, ly, lr, iters, tol };
+    const quantileResults = await analyze('quantile', { taus }, { xs, ys });
+    qrLastResult = { xs, ys, taus, quantileResults, lx, ly };
     qrRenderResults(qrLastResult);
     document.getElementById('qr-results').style.display = 'block';
     document.getElementById('qr-btn-save').style.display = 'inline-flex';
@@ -297,6 +294,29 @@ export async function qrSaveAnalysis() {
     showToast(window.t('toast-save-err') + (err.message || err), 'err');
   } finally {
     document.getElementById('qr-cloud-saving').style.display = 'none';
+  }
+}
+
+export async function loadQuantileAnalysis(a) {
+  const d = a.dados || {};
+  switchTab('quantilica', document.querySelector('.tab-btn[onclick*="quantilica"]'));
+  await new Promise(r => setTimeout(r, 100));
+  qrClearRows();
+  document.getElementById('qr-analysis-name').value = a.nome || '';
+  document.getElementById('qr-label-x').value = d.labelX || 'X';
+  document.getElementById('qr-label-y').value = d.labelY || 'Y';
+  if (d.taus?.length) document.querySelectorAll('#qr-chips .quantile-chip').forEach(el => el.classList.toggle('active', d.taus.includes(parseFloat(el.dataset.q))));
+  if (d.xs?.length && d.ys?.length) {
+    const box = document.getElementById('qr-data-rows');
+    box.innerHTML = '';
+    d.xs.forEach((x, i) => {
+      qrAddRow();
+      const inp = box.lastElementChild.querySelectorAll('input');
+      inp[0].value = x; inp[1].value = d.ys[i];
+    });
+    for (let i = d.xs.length; i < 10; i++) qrAddRow();
+    qrUpdateCount();
+    await runQuantile();
   }
 }
 

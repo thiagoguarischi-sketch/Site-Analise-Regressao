@@ -138,6 +138,12 @@ async function listRequests(userId) {
 async function sendRequest(userId, addresseeId) {
   if (!isUuid(addresseeId)) throw _err('Destinatário inválido.', 400);
   if (addresseeId === userId) throw _err('Não é possível adicionar a si mesmo.', 400);
+  // Vale nos dois sentidos: evita um segundo pedido quando o outro já convidou
+  const { data: existing, error: ee } = await supabase.from('friendships').select('id')
+    .or(`and(requester_id.eq.${userId},addressee_id.eq.${addresseeId}),and(requester_id.eq.${addresseeId},addressee_id.eq.${userId})`)
+    .limit(1);
+  if (ee) throw ee;
+  if (existing && existing.length) throw _err('Já existe amizade ou pedido entre vocês.', 409);
   const { error } = await supabase.from('friendships').insert({
     requester_id: userId, addressee_id: addresseeId, status: 'pending',
   });
@@ -184,13 +190,13 @@ async function getMessages(userId, friendId) {
     .from('messages')
     .select('id, sender_id, content, created_at')
     .or(`and(sender_id.eq.${userId},receiver_id.eq.${friendId}),and(sender_id.eq.${friendId},receiver_id.eq.${userId})`)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false }) // as 200 mais recentes
     .limit(200);
   if (error) throw error;
   // Marca como lidas as mensagens recebidas deste amigo.
   await supabase.from('messages').update({ read: true })
     .eq('sender_id', friendId).eq('receiver_id', userId).eq('read', false);
-  return (data || []).map(m => ({
+  return (data || []).reverse().map(m => ({
     id: m.id, content: m.content, created_at: m.created_at, mine: m.sender_id === userId,
   }));
 }

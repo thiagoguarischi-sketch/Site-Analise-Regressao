@@ -19,14 +19,15 @@ router.delete('/account', requireAuth, async (req, res) => {
     }
 
     // 2. Apaga compartilhamentos de análises
-    await supabase.from('friend_shares').delete().eq('sender_id', userId);
-    await supabase.from('friend_shares').delete().eq('receiver_id', userId);
+    const must = async q => { const { error } = await q; if (error) throw error; };
+    await must(supabase.from('friend_shares').delete().eq('sender_id', userId));
+    await must(supabase.from('friend_shares').delete().eq('receiver_id', userId));
 
     // 3. Apaga mensagens
-    await supabase.from('messages').delete().or(`sender_id.eq.${userId},receiver_id.eq.${userId}`);
+    await must(supabase.from('messages').delete().or(`sender_id.eq.${userId},receiver_id.eq.${userId}`));
 
     // 4. Apaga amizades
-    await supabase.from('friendships').delete().or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+    await must(supabase.from('friendships').delete().or(`requester_id.eq.${userId},addressee_id.eq.${userId}`));
 
     // 5. Agora apaga a conta de auth (sem FK bloqueando)
     const { error: delUser } = await supabase.auth.admin.deleteUser(userId);

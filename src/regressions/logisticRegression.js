@@ -365,7 +365,9 @@ export async function lgSaveAnalysis() {
 
 export async function loadLogisticAnalysis(a) {
   const d = a.dados || {};
-  switchTab('logistica', document.querySelectorAll('.tab-btn')[2]);
+  lgLastResult = null;
+  document.getElementById('lg-results').style.display = 'none';
+  switchTab('logistica', document.querySelector('.tab-btn[onclick*="logistica"]'));
   await new Promise(r => setTimeout(r, 100));
   document.getElementById('lg-analysis-name').value = a.nome || '';
   document.getElementById('lg-label-y').value = d.labelY || 'Y (0/1)';
@@ -384,6 +386,7 @@ export async function loadLogisticAnalysis(a) {
         inputs[d.Xs.length].value = y;
       });
       lgUpdateCount();
+      await runLogistic();
     }
   }
   showToast(window.t('toast-loaded-log'), 'info');

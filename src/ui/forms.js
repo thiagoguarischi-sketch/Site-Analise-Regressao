@@ -1,7 +1,7 @@
 // Formulário da regressão linear simples (linhas X/Y) + importação de arquivo/URL.
 
 import { showToast } from './notifications.js';
-import { parseCSVText, readFileAsArray } from '../core/validation.js';
+import { parseCSVText, parseNumber, readFileAsArray } from '../core/validation.js';
 import { esc } from '../core/utils.js';
 
 let importPreviewData = null;
@@ -149,7 +149,9 @@ export async function importURL() {
   try {
     showToast(window.t('toast-fetching'), 'info');
     const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
+    if (/^\s*</.test(text)) throw new Error('página HTML, não CSV');
     showPreview(parseCSVText(text));
   } catch (e) {
     showToast(window.t('toast-import-url-err'), 'err');
@@ -186,7 +188,7 @@ export function confirmImport(switchTabFn) {
 
   const xs = [], ys = [];
   importPreviewData.slice(1).forEach(r => {
-    const x = parseFloat(r[cx]), y = parseFloat(r[cy]);
+    const x = parseNumber(r[cx]), y = parseNumber(r[cy]);
     if (!isNaN(x) && !isNaN(y)) { xs.push(x); ys.push(y); }
   });
   if (xs.length < 3) { showToast(window.t('toast-min3-import'), 'err'); return; }
@@ -218,7 +220,7 @@ export function updateImportStats() {
 
   const xs = [], ys = [], nullCount = { x: 0, y: 0 };
   importPreviewData.slice(1).forEach(r => {
-    const xv = parseFloat(r[cx]), yv = parseFloat(r[cy]);
+    const xv = parseNumber(r[cx]), yv = parseNumber(r[cy]);
     if (isNaN(xv)) nullCount.x++;
     if (isNaN(yv)) nullCount.y++;
     if (!isNaN(xv) && !isNaN(yv)) { xs.push(xv); ys.push(yv); }

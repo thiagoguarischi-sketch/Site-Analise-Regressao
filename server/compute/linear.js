@@ -1,11 +1,41 @@
 'use strict';
 
 const { mean, sum, durbinWatson } = require('./utils');
-const { tCDF, tQ, fCDF, shapiroWilk, breuschPagan, chiCDF } = require('./statistics');
-const { matMul, matT, matInv } = require('./matrix');
+const { tQ, tP2, fSF, shapiroWilk, breuschPagan, chiCDF } = require('./statistics');
+const { matInv } = require('./matrix');
+
+// Erro de dados que o usuário pode corrigir: a rota devolve a mensagem (HTTP 422).
+class DataError extends Error {}
+const constant = v => { const lo = Math.min(...v), hi = Math.max(...v); return hi - lo <= 1e-12 * Math.max(Math.abs(lo), Math.abs(hi)); };
+
+// MQO com intercepto, resolvido com as colunas centradas e padronizadas (estável em qualquer unidade).
+// Devolve coeficientes e (X'X)^-1 já na escala original; null se houver colinearidade perfeita.
+function olsFit(Xs, Y) {
+  const n = Y.length, k = Xs.length;
+  const m = Xs.map(mean), ym = mean(Y);
+  const s = Xs.map((x, j) => Math.sqrt(sum(x.map(v => (v - m[j]) ** 2))));
+  if (Xs.some(constant)) return null;
+  const Z = Xs.map((x, j) => x.map(v => (v - m[j]) / s[j]));
+  const C = Z.map(a => Z.map(b => { let t = 0; for (let i = 0; i < n; i++) t += a[i] * b[i]; return t; }));
+  // tolerância: 1 - R² de uma variável contra as demais
+  const Cinv = matInv(C);
+  if (!Cinv || Cinv.some((r, j) => !(r[j] > 0) || r[j] > 1e9)) return null;
+  const zy = Z.map(z => { let t = 0; for (let i = 0; i < n; i++) t += z[i] * (Y[i] - ym); return t; });
+  const g = Cinv.map(r => r.reduce((a, v, j) => a + v * zy[j], 0));
+  const slopes = g.map((v, j) => v / s[j]);
+  const beta = [ym - slopes.reduce((a, b, j) => a + b * m[j], 0), ...slopes];
+  const yhat = Y.map((_, i) => ym + g.reduce((a, v, j) => a + v * Z[j][i], 0));
+  const V = Cinv.map((r, i) => r.map((v, j) => v / (s[i] * s[j])));
+  const Vm = V.map(r => r.reduce((a, v, j) => a + v * m[j], 0));
+  const XtXinv = [[1 / n + Vm.reduce((a, v, j) => a + v * m[j], 0), ...Vm.map(v => -v)], ...V.map((r, i) => [-Vm[i], ...r])];
+  const hi = Y.map((_, i) => { let h = 1 / n; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) h += Z[a][i] * Cinv[a][b] * Z[b][i]; return h; });
+  return { beta, yhat, XtXinv, hi, vif: Cinv.map((r, j) => r[j]) };
+}
 
 function compute(xs, ys) {
   const n = xs.length;
+  if (constant(xs)) throw new DataError('X tem o mesmo valor em todas as linhas. Não há reta a estimar.');
+  if (constant(ys)) throw new DataError('Y tem o mesmo valor em todas as linhas. Não há variação a explicar.');
   const xm = mean(xs), ym = mean(ys);
   const Sxx = sum(xs.map(x => (x - xm) ** 2));
   const Sxy = sum(xs.map((x, i) => (x - xm) * (ys[i] - ym)));
@@ -21,13 +51,13 @@ function compute(xs, ys) {
   const se = Math.sqrt(SSE / (n - 2));
   const MSR = SSR, MSE = SSE / (n - 2);
   const Fstat = MSR / MSE;
-  const pF = 1 - fCDF(Fstat, 1, n - 2);
+  const pF = fSF(Fstat, 1, n - 2);
 
   const se_b1 = se / Math.sqrt(Sxx);
   const se_b0 = se * Math.sqrt(sum(xs.map(x => x ** 2)) / (n * Sxx));
   const t_b1 = b1 / se_b1, t_b0 = b0 / se_b0;
-  const p_b1 = 2 * (1 - tCDF(Math.abs(t_b1), n - 2));
-  const p_b0 = 2 * (1 - tCDF(Math.abs(t_b0), n - 2));
+  const p_b1 = tP2(t_b1, n - 2);
+  const p_b0 = tP2(t_b0, n - 2);
   const t95 = tQ(0.975, n - 2);
 
   const hi = xs.map(x => 1 / n + (x - xm) ** 2 / Sxx);
@@ -48,48 +78,26 @@ function compute(xs, ys) {
 // Breusch-Pagan para k preditores: regride e² em [1, X1...Xk], LM ~ χ²(k)
 function breuschPaganMultiple(Xs, resids) {
   const k = Xs.length;
-  const n = resids.length;
   const e2 = resids.map(r => r ** 2);
   const e2m = mean(e2);
-  const Xmat = Array.from({ length: n }, (_, i) => [1, ...Xs.map(x => x[i])]);
-  const Xt = matT(Xmat);
-  const XtXinv = matInv(matMul(Xt, Xmat));
-  if (!XtXinv) return { stat: 0, p: 1 };
-  const beta = matMul(XtXinv, matMul(Xt, e2.map(v => [v]))).map(r => r[0]);
-  const fitted = Xmat.map(row => row.reduce((s, v, j) => s + v * beta[j], 0));
+  const fit = olsFit(Xs, e2);
+  if (!fit) return { stat: 0, p: 1 };
+  const fitted = fit.yhat;
   const SSR = sum(fitted.map(f => (f - e2m) ** 2));
   const SST = sum(e2.map(v => (v - e2m) ** 2));
   const R2 = SST > 0 ? SSR / SST : 0;
-  const LM = n * R2;
+  const LM = resids.length * R2;
   return { stat: LM, p: 1 - chiCDF(LM, k) };
-}
-
-function computeVIF_R2(xi, others, n) {
-  const Xmat = xi.map((_, i) => [1, ...others.map(o => o[i])]);
-  const Xt = matT(Xmat);
-  const inv = matInv(matMul(Xt, Xmat));
-  if (!inv) return 0;
-  const beta = matMul(inv, matMul(Xt, xi.map(v => [v]))).map(r => r[0]);
-  const yhat = Xmat.map(row => row.reduce((s, v, j) => s + v * beta[j], 0));
-  const ym = mean(xi);
-  const SSR = sum(yhat.map(yh => (yh - ym) ** 2));
-  const SST = sum(xi.map(v => (v - ym) ** 2));
-  return SST > 0 ? SSR / SST : 0;
 }
 
 function computeMultiple(Xs, Y) {
   const n = Y.length;
   const k = Xs.length;
-  const Xmat = Y.map((_, i) => [1, ...Xs.map(x => x[i])]);
-  const Xt = matT(Xmat);
-  const XtX = matMul(Xt, Xmat);
-  const XtXinv = matInv(XtX);
-  if (!XtXinv) return null;
-
-  const XtY = matMul(Xt, Y.map(y => [y]));
-  const beta = matMul(XtXinv, XtY).map(r => r[0]);
-
-  const yhat = Xmat.map(row => row.reduce((s, v, j) => s + v * beta[j], 0));
+  if (constant(Y)) throw new DataError('Y tem o mesmo valor em todas as linhas. Não há variação a explicar.');
+  if (n < k + 2) throw new DataError(`São ${n} linhas para ${k} variáveis. O mínimo é ${k + 2}.`);
+  const fit = olsFit(Xs, Y);
+  if (!fit) return null;
+  const { beta, yhat, XtXinv, vif } = fit;
   const resid = Y.map((y, i) => y - yhat[i]);
   const ym = mean(Y);
 
@@ -101,31 +109,19 @@ function computeMultiple(Xs, Y) {
   const MSE = SSE / (n - k - 1);
   const MSR = SSR / k;
   const Fstat = MSR / MSE;
-  const pF = 1 - fCDF(Fstat, k, n - k - 1);
+  const pF = fSF(Fstat, k, n - k - 1);
   const se = Math.sqrt(MSE);
 
   const se_beta = beta.map((_, j) => se * Math.sqrt(XtXinv[j][j]));
   const t_beta = beta.map((b, j) => b / se_beta[j]);
   const df_resid = n - k - 1;
-  const p_beta = t_beta.map(t => 2 * (1 - tCDF(Math.abs(t), df_resid)));
+  const p_beta = t_beta.map(t => tP2(t, df_resid));
   const t_crit = tQ(0.975, df_resid);
   const ci_lo = beta.map((b, j) => b - t_crit * se_beta[j]);
   const ci_hi = beta.map((b, j) => b + t_crit * se_beta[j]);
 
-  const hi = Xmat.map(row => {
-    const rv = [row];
-    const rvt = matT(rv);
-    const M = matMul(matMul(rv, XtXinv), rvt);
-    return Math.min(M[0][0], 0.9999);
-  });
+  const hi = fit.hi.map(h => Math.min(h, 0.9999));
   const resid_std = resid.map((r, i) => r / (se * Math.sqrt(Math.max(1e-10, 1 - hi[i]))));
-
-  const vif = Xs.map((xi, idx) => {
-    const others = Xs.filter((_, j) => j !== idx);
-    if (others.length === 0) return 1;
-    const r2i = computeVIF_R2(xi, others, n);
-    return r2i >= 0.9999 ? 9999 : 1 / (1 - r2i);
-  });
 
   const cooks_d = resid.map((r, i) => {
     const denom = (k + 1) * MSE * (1 - hi[i]) ** 2;
@@ -144,4 +140,4 @@ function computeMultiple(Xs, Y) {
   };
 }
 
-module.exports = { compute, computeMultiple, computeVIF_R2 };
+module.exports = { compute, computeMultiple, olsFit, constant, DataError };

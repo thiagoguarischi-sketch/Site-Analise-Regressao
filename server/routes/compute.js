@@ -4,10 +4,10 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 
-const { compute, computeMultiple } = require('../compute/linear');
+const { compute, computeMultiple, DataError } = require('../compute/linear');
 const { computeLogistic } = require('../compute/logistic');
 const { computePolynomial } = require('../compute/polynomial');
-const { computeQuantileCoefs, computeAllQuantiles } = require('../compute/quantile');
+const { computeAllQuantiles } = require('../compute/quantile');
 const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep } = require('../compute/regularized');
 const { stCompute, arimaCompute, garchCompute, varCompute } = require('../compute/timeSeries');
 const { tQ } = require('../compute/statistics');
@@ -45,7 +45,8 @@ function _checkLimits(params = {}, dados = {}) {
   if (!inRange(params.degree, 1, 12))       return 'Parâmetro "degree" deve estar entre 1 e 12.';
   if (!inRange(params.maxIter, 1, 100000))  return 'Parâmetro "maxIter" deve estar entre 1 e 100000.';
   if (!inRange(params.iters, 1, 100000))    return 'Parâmetro "iters" deve estar entre 1 e 100000.';
-  if (!inRange(params.p, 1, 20))            return 'Parâmetro "p" deve estar entre 1 e 20.';
+  // p = 0 é válido no ARIMA; no VAR o mínimo é 1
+  if (!inRange(params.p, 0, 20))            return 'Parâmetro "p" deve estar entre 0 e 20.';
   if (!inRange(params.d, 0, 3))             return 'Parâmetro "d" deve estar entre 0 e 3.';
   if (!inRange(params.q, 0, 20))            return 'Parâmetro "q" deve estar entre 0 e 20.';
   if (!inRange(params.futureN, 1, 500))     return 'Parâmetro "futureN" deve estar entre 1 e 500.';
@@ -64,10 +65,10 @@ function _checkLimits(params = {}, dados = {}) {
  *   'multiple'     — dados: { Xs, Y }
  *   'logistic'     — dados: { Xs, Y }
  *   'polynomial'   — dados: { xs, ys }, params: { degree }
- *   'quantile'     — dados: { xs, ys }, params: { taus, lr, maxIter, tol }
+ *   'quantile'     — dados: { xs, ys }, params: { taus }
  *   'ridge'        — dados: { xs, ys }, params: { lambda }
- *   'lasso'        — dados: { xs, ys }, params: { lambda, lr, maxIter, tol }
- *   'regularized'  — dados: { xs, ys }, params: { lambda, lr, iters, tol, type }
+ *   'lasso'        — dados: { xs, ys }, params: { lambda }
+ *   'regularized'  — dados: { xs, ys }, params: { lambda, type }
  *   'serie'        — dados: { values, labels? }, params: { modelo, windowSize, futureN }
  *   'arima'        — dados: { values, labels? }, params: { p, d, q, futureN }
  *   'garch'        — dados: { values, labels? }, params: { futureN }
@@ -118,15 +119,15 @@ router.post('/analyze', requireAuth, (req, res) => {
 
       case 'quantile': {
         const { xs, ys } = dados;
-        const { taus, lr = 0.01, maxIter = 5000, tol = 1e-7 } = params;
+        const { taus } = params;
         if (!xs || !ys) return res.status(400).json({ error: 'Dados inválidos para regressão quantílica.' });
-        result = computeAllQuantiles(xs, ys, taus || [0.1, 0.25, 0.5, 0.75, 0.9], lr, maxIter, tol);
+        result = computeAllQuantiles(xs, ys, taus || [0.1, 0.25, 0.5, 0.75, 0.9]);
         break;
       }
 
       case 'ridge': {
         const { xs, ys } = dados;
-        const lambda = params.lambda || 0.1;
+        const lambda = params.lambda ?? 0.1;
         if (!xs || !ys || xs.length < 3) return res.status(400).json({ error: 'Dados insuficientes.' });
         result = computeRidge(xs, ys, lambda);
         break;
@@ -134,21 +135,22 @@ router.post('/analyze', requireAuth, (req, res) => {
 
       case 'lasso': {
         const { xs, ys } = dados;
-        const { lambda = 0.1, lr = 0.001, maxIter = 5000, tol = 1e-7 } = params;
+        const { lambda = 0.1 } = params;
         if (!xs || !ys || xs.length < 3) return res.status(400).json({ error: 'Dados insuficientes.' });
-        result = computeLasso(xs, ys, lambda, lr, maxIter, tol);
+        result = computeLasso(xs, ys, lambda);
         break;
       }
 
       case 'regularized': {
         const { xs, ys } = dados;
-        const { lambda = 0.1, lr = 0.001, iters = 5000, tol = 1e-7, type = 'ridge' } = params;
+        const { lambda = 0.1, type = 'ridge' } = params;
         if (!xs || !ys || xs.length < 3) return res.status(400).json({ error: 'Dados insuficientes.' });
+        if (new Set(xs).size < 2 || new Set(ys).size < 2) throw new DataError('X e Y precisam variar.');
         const ridge = computeRidge(xs, ys, lambda);
-        const lasso = computeLasso(xs, ys, lambda, lr, iters, tol);
+        const lasso = computeLasso(xs, ys, lambda);
         const ols = computeOLS_rr(xs, ys);
-        const sweep = rrLambdaSweep(xs, ys, type, lr, iters, tol);
-        result = { ridge, lasso, ols, sweep };
+        const sweepRidge = rrLambdaSweep(xs, ys, 'ridge'), sweepLasso = rrLambdaSweep(xs, ys, 'lasso');
+        result = { ridge, lasso, ols, sweep: type === 'lasso' ? sweepLasso : sweepRidge, sweepRidge, sweepLasso };
         break;
       }
 
@@ -164,6 +166,7 @@ router.post('/analyze', requireAuth, (req, res) => {
       case 'arima': {
         const { values, labels } = dados;
         const { p = 1, d = 1, q = 1, futureN = 6 } = params;
+        if (p > 8 || q > 8) return res.status(400).json({ error: 'ARIMA aceita p e q até 8.' });
         if (!values || values.length < p + d + q + 5) return res.status(400).json({ error: 'Dados insuficientes para ARIMA.' });
         result = arimaCompute(values, p, d, q, futureN);
         if (labels) result.labels = labels;
@@ -181,7 +184,8 @@ router.post('/analyze', requireAuth, (req, res) => {
 
       case 'var': {
         const { matrix, labelsList } = dados;
-        const { p = 1, futureN = 6, varNames } = params;
+        const { futureN = 6, varNames } = params;
+        const p = Math.max(1, params.p || 1);
         if (!matrix || !matrix.length) return res.status(400).json({ error: 'Dados inválidos para VAR.' });
         result = varCompute(matrix, labelsList || [], p, futureN, varNames);
         if (!result) return res.status(422).json({ error: 'Matriz singular — reduza p ou adicione mais dados.' });
@@ -226,11 +230,13 @@ router.post('/analyze', requireAuth, (req, res) => {
       }
 
       case 'poly_pred': {
-        const { xNew, beta, se, df_resid, degree, XtXinv } = params;
+        // Com center/scale os coeficientes são os da variável padronizada (previsão sem perda de precisão)
+        const { xNew, beta, se, df_resid, degree, XtXinv, center = 0, scale = 1 } = params;
         if (xNew === undefined || !beta || !XtXinv) return res.status(400).json({ error: 'Parâmetros inválidos.' });
         const tVal = tQ(0.975, df_resid);
-        const yhat = beta.reduce((s, b, j) => s + b * Math.pow(xNew, j), 0);
-        const xRow = Array.from({ length: degree + 1 }, (_, j) => Math.pow(xNew, j));
+        const u = (xNew - center) / scale;
+        const yhat = beta.reduce((s, b, j) => s + b * Math.pow(u, j), 0);
+        const xRow = Array.from({ length: degree + 1 }, (_, j) => Math.pow(u, j));
         let varMean = 0;
         xRow.forEach((xi, i) => xRow.forEach((xj, j) => { varMean += xi * XtXinv[i][j] * xj; }));
         result = {
@@ -248,6 +254,8 @@ router.post('/analyze', requireAuth, (req, res) => {
 
     res.json({ result });
   } catch (err) {
+    // Problema nos dados do usuário: devolve a explicação
+    if (err instanceof DataError) return res.status(422).json({ error: err.message });
     console.error('[compute]', err.message);
     res.status(500).json({ error: 'Erro interno ao executar análise.' });
   }

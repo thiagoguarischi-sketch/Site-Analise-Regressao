@@ -26,38 +26,14 @@ function computeRidge(xs, ys, lambda) {
   return { b0, b1, yhat, resid, r2, sse, lambda, method: 'Ridge' };
 }
 
-function computeLasso(xs, ys, lambda, lr, maxIter, tol) {
+// Minimiza (1/n)·SQR + λ|β| em variáveis padronizadas. Com um preditor a solução é o limiar suave.
+function computeLasso(xs, ys, lambda) {
   const n = xs.length;
   const { norm: xN, mean: xm, std: xs_std } = rrStd(xs);
   const { norm: yN, mean: ym, std: ys_std } = rrStd(ys);
 
-  let b0 = 0, b1 = 0;
-  let prevLoss = Infinity;
-
-  for (let iter = 0; iter < maxIter; iter++) {
-    let g0 = 0, g1 = 0, loss = 0;
-    for (let i = 0; i < n; i++) {
-      const r = yN[i] - (b0 + b1 * xN[i]);
-      g0 -= r;
-      g1 -= r * xN[i];
-      loss += r * r;
-    }
-    g0 = (2 * g0) / n;
-    g1 = (2 * g1) / n + lambda * (b1 > 0 ? 1 : b1 < 0 ? -1 : 0);
-
-    b0 -= lr * g0;
-    b1 -= lr * g1;
-
-    const sxy2 = xN.reduce((s, x, i) => s + x * (yN[i] - b0), 0);
-    const sxx2 = xN.reduce((s, x) => s + x * x, 0);
-    const rawB1 = sxy2 / sxx2;
-    const thresh = lambda / (2 * sxx2 / n);
-    if (Math.abs(rawB1) <= thresh) b1 = 0;
-    else b1 = rawB1 - Math.sign(rawB1) * thresh;
-
-    if (Math.abs(prevLoss - loss) < tol && iter > 100) break;
-    prevLoss = loss;
-  }
+  const raw = xN.reduce((t, x, i) => t + x * yN[i], 0) / (xN.reduce((t, x) => t + x * x, 0) || 1);
+  const b1 = Math.sign(raw) * Math.max(0, Math.abs(raw) - lambda / 2);
 
   const b1_orig = b1 * ys_std / xs_std;
   const b0_orig = ym - b1_orig * xm;
@@ -84,11 +60,11 @@ function computeOLS_rr(xs, ys) {
   return { b0, b1, yhat, r2: 1 - sse / sst, method: 'OLS (baseline)' };
 }
 
-function rrLambdaSweep(xs, ys, type, lr, iters, tol) {
+function rrLambdaSweep(xs, ys, type) {
   const lambdas = [0.001, 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 20, 50, 100];
   return lambdas.map(lam => {
     const res = type === 'lasso'
-      ? computeLasso(xs, ys, lam, lr, iters, tol)
+      ? computeLasso(xs, ys, lam)
       : computeRidge(xs, ys, lam);
     return { lambda: lam, b1: res.b1, r2: res.r2 };
   });

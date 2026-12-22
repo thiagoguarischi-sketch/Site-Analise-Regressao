@@ -5,18 +5,26 @@
 // logística).
 
 export function tCDF(t, df) {
-  const x = df / (df + t * t);
-  return 1 - 0.5 * incompleteBeta(x, df / 2, 0.5);
+  const tail = 0.5 * incompleteBeta(df / (df + t * t), df / 2, 0.5);
+  return t < 0 ? tail : 1 - tail;
 }
 
+// Cauda superior da F: p-valor do teste F
+export function fSF(f, d1, d2) {
+  return f > 0 ? incompleteBeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2) : 1;
+}
+
+// Quantil da t por bisseção: robusto para qualquer grau de liberdade.
 export function tQ(p, df) {
-  let t = 2;
-  for (let i = 0; i < 100; i++) {
-    const f = tCDF(t, df) - p;
-    const fp = Math.exp(-0.5 * (Math.log(df) + Math.log(1 + t * t / df) * (df + 1)) - logBeta(0.5, df / 2)) / Math.sqrt(df);
-    t -= f / fp;
+  if (!(df > 0) || !(p > 0 && p < 1)) return NaN;
+  if (p < 0.5) return -tQ(1 - p, df);
+  let lo = 0, hi = 1;
+  while (tCDF(hi, df) < p && hi < 1e12) hi *= 2;
+  for (let i = 0; i < 100 && hi - lo > 1e-14 * hi; i++) {
+    const m = (lo + hi) / 2;
+    if (tCDF(m, df) < p) lo = m; else hi = m;
   }
-  return t;
+  return (lo + hi) / 2;
 }
 
 export function logBeta(a, b) {
@@ -42,7 +50,7 @@ export function incompleteBeta(x, a, b) {
 }
 
 export function betaCF(x, a, b) {
-  const MAXIT = 200, EPS = 3e-7;
+  const MAXIT = 200, EPS = 1e-15;
   const qab = a + b, qap = a + 1, qam = a - 1;
   let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < 1e-30) d = 1e-30;
   d = 1 / d; let h = d;

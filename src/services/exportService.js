@@ -294,9 +294,11 @@ export function buildInsightsSheet(insights, modelLabel) {
 
 // CSV simples reutilizado por todas as exportações .csv
 export function downloadCSV(filename, header, rows) {
-  const csv = [header, ...rows].map(r => r.join(',')).join('\n');
+  const q = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  // BOM: o Excel reconhece os acentos
+  const csv = '\ufeff' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = filename;
   a.click();
 }

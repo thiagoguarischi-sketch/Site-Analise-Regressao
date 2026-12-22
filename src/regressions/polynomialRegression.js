@@ -211,7 +211,7 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
   const eqParts = res.beta.map((b, j) => {
     if (j === 0) return `${b >= 0 ? '' : '-'}${Math.abs(b).toFixed(4)}`;
     const sign = b >= 0 ? ' + ' : ' - ';
-    return `${sign}${Math.abs(b).toFixed(4)}·X${superscript[j] || '^' + j}`;
+    return `${sign}${Math.abs(b).toFixed(4)}·X${superscript[j] ?? '^' + j}`;
   });
   document.getElementById('po-equation').innerHTML = `<b>Ŷ = ${eqParts.join('')}</b>`;
 
@@ -296,7 +296,7 @@ export async function poRunPrediction() {
   const res = poLastResult;
   let pred;
   try {
-    pred = await analyze('poly_pred', { xNew, beta: res.beta, se: res.se, df_resid: res.df_resid, degree: res.degree, XtXinv: res.XtXinv }, {});
+    pred = await analyze('poly_pred', { xNew, beta: res.betaU, se: res.se, df_resid: res.df_resid, degree: res.degree, XtXinv: res.Uinv, center: res.center, scale: res.scale }, {});
   } catch (e) { showToast(window.t('toast-pred-err') + e.message, 'err'); return; }
 
   const box = document.getElementById('po-pred-result');
@@ -360,7 +360,9 @@ export async function poSaveAnalysis() {
 
 export async function loadPolynomialAnalysis(a) {
   const d = a.dados || {};
-  switchTab('polinomial', document.querySelectorAll('.tab-btn')[3]);
+  poLastResult = null;
+  document.getElementById('po-results').style.display = 'none';
+  switchTab('polinomial', document.querySelector('.tab-btn[onclick*="polinomial"]'));
   await new Promise(r => setTimeout(r, 100));
   document.getElementById('po-analysis-name').value = a.nome || '';
   document.getElementById('po-label-x').value = d.labelX || 'X';
@@ -380,6 +382,7 @@ export async function loadPolynomialAnalysis(a) {
     });
     for (let i = d.xs.length; i < 8; i++) poAddRow();
     poUpdateCount();
+    await runPolynomial();
   }
   showToast(window.t('toast-loaded-poly'), 'info');
 }

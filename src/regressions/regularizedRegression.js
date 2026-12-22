@@ -1,7 +1,9 @@
-// Regressão regularizada — Ridge (closed form), Lasso (subgradient + soft-threshold), OLS baseline
+// Regressão regularizada — Ridge e Lasso em forma fechada (um preditor), OLS baseline
 // e sweep de λ. (Adicionado à estrutura para preservar a feature do monolito.)
 
+import { rmse } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
+import { switchTab } from '../ui/dashboard.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import {
@@ -124,10 +126,8 @@ export async function runRegularized() {
   const { xs, ys } = rrGetData();
   if (xs.length < 3) { showToast(window.t('toast-min3-pairs-rr'), 'err'); return; }
 
-  const lambda = parseFloat(document.getElementById('rr-lambda').value) || 0.1;
-  const lr     = parseFloat(document.getElementById('rr-lr').value) || 0.001;
-  const iters  = parseInt(document.getElementById('rr-iters').value) || 5000;
-  const tol    = parseFloat(document.getElementById('rr-tol').value) || 1e-7;
+  const lam = parseFloat(document.getElementById('rr-lambda').value);
+  const lambda = lam >= 0 ? lam : 0.1;
   const lx = document.getElementById('rr-label-x').value || 'X';
   const ly = document.getElementById('rr-label-y').value || 'Y';
 
@@ -137,9 +137,9 @@ export async function runRegularized() {
   await new Promise(r => setTimeout(r, 30));
 
   try {
-    const { ridge, lasso, ols, sweep } = await analyze('regularized', { lambda, lr, iters, tol, type: rrType }, { xs, ys });
+    const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
 
-    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, lambda, lr, iters, tol, lx, ly, type: rrType };
+    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, lambda, lx, ly, type: rrType };
     rrRenderResults(rrLastResult);
     document.getElementById('rr-results').style.display = 'block';
     document.getElementById('rr-btn-save').style.display = 'inline-flex';
@@ -269,6 +269,30 @@ export async function rrSaveAnalysis() {
   }
 }
 
+export async function loadRegularizedAnalysis(a) {
+  const d = a.dados || {};
+  switchTab('regularizada', document.querySelector('.tab-btn[onclick*="regularizada"]'));
+  await new Promise(r => setTimeout(r, 100));
+  rrClearRows();
+  document.getElementById('rr-analysis-name').value = a.nome || '';
+  document.getElementById('rr-label-x').value = d.labelX || 'X';
+  document.getElementById('rr-label-y').value = d.labelY || 'Y';
+  if (d.lambda != null) document.getElementById('rr-lambda').value = d.lambda;
+  rrSetType(['ridge', 'lasso', 'both'].includes(d.type) ? d.type : 'ridge');
+  if (d.xs?.length && d.ys?.length) {
+    const box = document.getElementById('rr-data-rows');
+    box.innerHTML = '';
+    d.xs.forEach((x, i) => {
+      rrAddRow();
+      const inp = box.lastElementChild.querySelectorAll('input');
+      inp[0].value = x; inp[1].value = d.ys[i];
+    });
+    for (let i = d.xs.length; i < 8; i++) rrAddRow();
+    rrUpdateCount();
+    await runRegularized();
+  }
+}
+
 export function rrExportExcel() {
   if (!rrLastResult) return;
   const res = rrLastResult;
@@ -321,9 +345,8 @@ export function rrExportExcel() {
   XLSX.utils.book_append_sheet(wb, mcWS, 'MODEL_COMPARISON');
 
   const sweepRows = [[cell('🔭 LAMBDA SWEEP — ' + name, S.title)], [cell('⚙️ λ', S.hDark), cell('🟣 Ridge β₁', S.hPurple), cell('🟣 Ridge R²', S.hPurple), cell('🟠 Lasso β₁', S.hOrange), cell('🟠 Lasso R²', S.hOrange)]];
-  [0.001, 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 20, 50, 100].forEach((lam, i) => {
-    const r = computeRidge(res.xs, res.ys, lam);
-    const l = computeLasso(res.xs, res.ys, lam, res.lr, res.iters, res.tol);
+  res.sweepRidge.forEach((r, i) => {
+    const lam = r.lambda, l = res.sweepLasso[i];
     const z = zebra(i);
     const isSelected = lam === res.lambda;
     const base = isSelected ? S.good : (z ? S.even : S.odd);
