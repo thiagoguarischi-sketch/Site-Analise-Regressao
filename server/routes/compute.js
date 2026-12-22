@@ -11,6 +11,7 @@ const { computeAllQuantiles } = require('../compute/quantile');
 const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep } = require('../compute/regularized');
 const { stCompute, garchCompute, varCompute } = require('../compute/timeSeries');
 const { sarimaCompute, autoSarima } = require('../compute/sarima');
+const { backtest } = require('../compute/backtest');
 const { tQ } = require('../compute/statistics');
 
 // ── Limites anti-DoS ───────────────────────────────────────────────────────
@@ -72,6 +73,7 @@ function _checkLimits(params = {}, dados = {}) {
  *   'regularized'  — dados: { xs, ys }, params: { lambda, type }
  *   'serie'        — dados: { values, labels? }, params: { modelo, windowSize, futureN }
  *   'arima'        — dados: { values, labels? }, params: { p, d, q, P, D, Q, s, drift, log, auto, futureN }
+ *   'backtest'     — dados: { values }, params: { model, h, origins, ...parâmetros do modelo }
  *   'garch'        — dados: { values, labels? }, params: { futureN }
  *   'var'          — dados: { matrix, labelsList }, params: { p, futureN, varNames? }
  */
@@ -170,6 +172,12 @@ router.post('/analyze', requireAuth, (req, res) => {
         if (!Array.isArray(values) || !values.every(Number.isFinite)) return res.status(400).json({ error: 'Dados inválidos para ARIMA.' });
         result = auto ? autoSarima(values, { s: orders.s || 1, log: !!orders.log }, futureN) : sarimaCompute(values, orders, futureN);
         if (labels) result.labels = labels;
+        break;
+      }
+
+      case 'backtest': {
+        if (!Array.isArray(dados.values) || !dados.values.every(Number.isFinite)) return res.status(400).json({ error: 'Dados inválidos para o teste.' });
+        result = backtest(dados.values, params);
         break;
       }
 

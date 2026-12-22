@@ -160,6 +160,33 @@ export function createARIMAMainChart(canvasId, res, allLabels) {
   });
 }
 
+// Teste de previsão: ocorrido, previsto em cada origem (com IC) e a melhor previsão simples
+export function createBacktestChart(canvasId, values, labels, bt, names) {
+  const first = bt.points[0].t, from = Math.max(0, first - Math.max(2 * bt.s, 2 * bt.h));
+  const line = (label, data, color, extra = {}) => ({ type: 'line', label, data, borderColor: color, borderWidth: 2, pointRadius: 2, fill: false, ...extra });
+  // null separa um teste do outro
+  const seq = key => bt.points.flatMap((p, i) => (i && p.step === 1 ? [{ x: p.t - 0.5, y: null }] : []).concat({ x: p.t, y: p[key] }));
+  const datasets = [];
+  if (bt.points[0].lo != null) {
+    datasets.push(line('IC 95% Sup', seq('hi'), 'rgba(255,107,107,.25)', { borderWidth: 1, pointRadius: 0 }));
+    datasets.push(line('IC 95%', seq('lo'), 'rgba(255,107,107,.25)', { borderWidth: 1, pointRadius: 0, fill: '-1', backgroundColor: 'rgba(255,107,107,.12)' }));
+  }
+  datasets.push(line(names.actual, values.slice(from).map((v, i) => ({ x: from + i, y: v })), 'rgba(123,111,255,.9)'));
+  datasets.push(line(names.simple, seq(bt.best), 'rgba(255,179,71,.9)', { borderDash: [3, 3], pointRadius: 0 }));
+  datasets.push(line(names.pred, seq('pred'), 'rgba(255,107,107,.95)', { borderDash: [5, 3], pointRadius: 3 }));
+  return new Chart(document.getElementById(canvasId), {
+    data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { ...legendStyle(10), labels: { ...legendStyle(10).labels, filter: i => i.text !== 'IC 95% Sup' } } },
+      scales: {
+        x: { type: 'linear', min: from, max: values.length - 1, ticks: { color: C.txt2, font: { size: 9 }, callback: v => labels[v] ?? '' }, grid: { color: gridColor() } },
+        y: smallTicks(),
+      },
+    },
+  });
+}
+
 // ACF ou PACF — barras coloridas com bandas de confiança (±1.96/√n)
 export function createACFChart(canvasId, acfVals, confBand) {
   const n = acfVals.length;

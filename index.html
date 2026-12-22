@@ -3559,6 +3559,31 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
           <div class="tbl-wrap" id="st-proj-tbl"></div>
         </div>
 
+        <!-- Teste de previsão (clássica e ARIMA/SARIMA) -->
+        <div class="card" id="st-bt-section" style="display:none">
+          <div class="card-title" data-i18n="bt-title">🎯 Teste de previsão</div>
+          <p style="font-size:13px;color:var(--txt2);margin:0 0 12px" data-i18n="bt-intro">O site esconde o fim da série, prevê e compara com o que ocorreu e com previsões simples.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+            <div class="field-group" style="width:150px">
+              <label class="field-label" for="st-bt-h" data-i18n="bt-h">Períodos por teste</label>
+              <input class="data-input" type="number" id="st-bt-h" value="6" min="1" max="60" style="width:100%">
+            </div>
+            <div class="field-group" style="width:150px">
+              <label class="field-label" for="st-bt-k" data-i18n="bt-k">Número de testes</label>
+              <input class="data-input" type="number" id="st-bt-k" value="3" min="1" max="5" style="width:100%">
+            </div>
+            <button class="btn-primary" id="st-bt-btn" onclick="stRunBacktest()" data-i18n="bt-run">Testar previsão</button>
+          </div>
+          <div id="st-bt-out" style="display:none;margin-top:16px">
+            <div id="st-bt-verdict"></div>
+            <div class="chart-wrap" style="position:relative;height:300px;margin:14px 0"><canvas id="st-chart-bt"></canvas></div>
+            <div class="tbl-wrap" id="st-bt-metrics"></div>
+            <details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--txt2)" data-i18n="bt-detail">Ver cada período testado</summary>
+              <div class="tbl-wrap" id="st-bt-points" style="margin-top:8px"></div>
+            </details>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
           <div id="st-ai-box">
@@ -6659,6 +6684,36 @@ window.openCurso = openCurso;
       'lbl-arima-log': 'Usar logaritmo',
       'lbl-arima-drift': 'Incluir tendência',
       'arima-hint': 'Máxima verossimilhança exata; sem diferenças, inclui a média. IC 95% pelos pesos ψ. Com logaritmo, a previsão é a mediana.',
+      'bt-title': '🎯 Teste de previsão',
+      'bt-intro': 'O site esconde o fim da série, prevê e compara com o que ocorreu e com previsões simples.',
+      'bt-h': 'Períodos por teste',
+      'bt-k': 'Número de testes',
+      'bt-run': 'Testar previsão',
+      'bt-detail': 'Ver cada período testado',
+      'bt-naive': 'Repetir o último valor',
+      'bt-snaive': 'Repetir o ciclo anterior',
+      'bt-drift': 'Seguir a tendência média',
+      'bt-method': 'Método',
+      'bt-better': 'O modelo previu melhor que as previsões simples',
+      'bt-tie': 'Empate: o modelo não superou a melhor previsão simples',
+      'bt-worse': 'O modelo previu pior que uma previsão simples',
+      'bt-ratio': 'RMSE do modelo',
+      'bt-lower': 'menor que o de',
+      'bt-higher': 'maior que o de',
+      'bt-cover': 'IC 95%: conteve',
+      'bt-cover-of': 'de',
+      'bt-cover-exp': 'valores reais; o esperado é cerca de 95%.',
+      'bt-narrow': 'Os intervalos saíram estreitos: a incerteza real é maior.',
+      'bt-few': 'Poucos pontos testados: leia como indício, não como prova.',
+      'bt-setup': 'Modelo reestimado em cada teste, só com o passado.',
+      'bt-auto': 'Ordens escolhidas sem ver os períodos de teste:',
+      'bt-actual': 'Ocorrido',
+      'bt-pred': 'Previsto',
+      'bt-err': 'Erro',
+      'bt-test': 'Teste',
+      'bt-mase': 'MASE abaixo de 1: erra menos que repetir o ciclo anterior dentro do treino.',
+      'bt-mase1': 'MASE abaixo de 1: erra menos que repetir o último valor dentro do treino.',
+      'bt-done': 'Teste de previsão concluído!',
       'arima-auto-title': 'Escolha automática',
       'arima-auto-by': 'modelos comparados pelo AICc (menor é melhor)',
       'arima-auto-strength': 'força sazonal',
@@ -7438,6 +7493,36 @@ window.openCurso = openCurso;
       'lbl-arima-log': 'Use logarithm',
       'lbl-arima-drift': 'Include trend',
       'arima-hint': 'Exact maximum likelihood; with no differencing, includes the mean. 95% CI from ψ weights. With the logarithm, the forecast is the median.',
+      'bt-title': '🎯 Forecast test',
+      'bt-intro': 'The site hides the end of the series, forecasts it and compares with what happened and with simple forecasts.',
+      'bt-h': 'Periods per test',
+      'bt-k': 'Number of tests',
+      'bt-run': 'Test forecast',
+      'bt-detail': 'See each tested period',
+      'bt-naive': 'Repeat last value',
+      'bt-snaive': 'Repeat previous cycle',
+      'bt-drift': 'Follow average trend',
+      'bt-method': 'Method',
+      'bt-better': 'The model forecast better than the simple forecasts',
+      'bt-tie': 'Tie: the model did not beat the best simple forecast',
+      'bt-worse': 'The model forecast worse than a simple forecast',
+      'bt-ratio': 'Model RMSE',
+      'bt-lower': 'lower than',
+      'bt-higher': 'higher than',
+      'bt-cover': '95% CI: contained',
+      'bt-cover-of': 'of',
+      'bt-cover-exp': 'actual values; about 95% is expected.',
+      'bt-narrow': 'The intervals were too narrow: real uncertainty is larger.',
+      'bt-few': 'Few points tested: read as a hint, not proof.',
+      'bt-setup': 'Model re-estimated in each test, using only the past.',
+      'bt-auto': 'Orders chosen without seeing the test periods:',
+      'bt-actual': 'Actual',
+      'bt-pred': 'Forecast',
+      'bt-err': 'Error',
+      'bt-test': 'Test',
+      'bt-mase': 'MASE below 1: smaller error than repeating the previous cycle in the training data.',
+      'bt-mase1': 'MASE below 1: smaller error than repeating the last value in the training data.',
+      'bt-done': 'Forecast test complete!',
       'arima-auto-title': 'Automatic selection',
       'arima-auto-by': 'models compared by AICc (lower is better)',
       'arima-auto-strength': 'seasonal strength',

@@ -15,7 +15,7 @@ import {
   createTimeSeriesMain, createTrendChart, createSeasonChart,
   createTSResidChart, createVolatilityChart,
   createACFChart, createARIMAMainChart, createGARCHMainChart, createGARCHVarChart,
-  createVARMainChart, createIRFChart,
+  createVARMainChart, createIRFChart, createBacktestChart,
 } from '../charts/forecastChart.js';
 
 let stLastResult = null;
@@ -432,8 +432,10 @@ export async function runSerie() {
         const params = arimaGetParams();
         const btn = document.getElementById('st-run-btn');
         if (btn) { btn.disabled = true; btn.innerHTML = '<span class="loading-dots"><span></span><span></span><span></span></span>'; }
+        // Guardado para o teste de previsão repetir o mesmo pedido
         try { res = await analyze('arima', { ...params, futureN }, { values, labels }); }
         finally { if (btn) { btn.disabled = false; btn.textContent = window.t('btn-gerar'); } }
+        res.autoOrders = params.auto;
         if (params.auto) { arimaSetFields(res); if (res.s === 1) stArimaSync(); }
       } else if (stCurrentModel === 'garch') {
         if (values.length < 10) { showToast(window.t('toast-min10-garch'), 'err'); return; }
@@ -466,8 +468,72 @@ export async function runSerie() {
 
   document.getElementById('st-results').style.display = 'block';
   document.getElementById('st-btn-save').style.display = 'inline-flex';
+  btReset(res);
   stGenerateAI(res);
   showToast(window.t('toast-done-ts'), 'ok');
+}
+
+// ─── TESTE DE PREVISÃO ───────────────────────────────────────────────────────
+
+function btReset(res) {
+  const ok = res.model === 'classic' || res.model === 'arima', n = res.n;
+  document.getElementById('st-bt-section').style.display = ok ? '' : 'none';
+  document.getElementById('st-bt-out').style.display = 'none';
+  stDestroyChart('bt');
+  if (!ok) return;
+  // Sugestão: deixar ao menos dois ciclos (ou 60% da série) para estimar
+  const s = res.model === 'arima' ? (res.s || 1) : Math.max(2, res.windowSize), free = n - Math.max(10, 2 * s + 5, Math.ceil(0.6 * n));
+  const h = Math.max(1, Math.min(res.futureN, s > 1 ? Math.max(s, 3) : 6, free));
+  document.getElementById('st-bt-h').value = h;
+  document.getElementById('st-bt-k').value = Math.max(1, Math.min(3, Math.floor(free / h)));
+}
+
+export async function stRunBacktest() {
+  const res = stLastResult;
+  if (!res) { showToast(window.t('toast-run-first'), 'err'); return; }
+  const btn = document.getElementById('st-bt-btn');
+  const h = parseInt(document.getElementById('st-bt-h').value) || 0, origins = parseInt(document.getElementById('st-bt-k').value) || 0;
+  const model = res.model === 'classic' ? { model: 'classic', windowSize: res.windowSize }
+    : { model: 'arima', auto: !!res.autoOrders, p: res.p, d: res.d, q: res.q, P: res.P, D: res.D, Q: res.Q, s: res.s, drift: res.drift, log: res.log };
+  btn.disabled = true; btn.innerHTML = '<span class="loading-dots"><span></span><span></span><span></span></span>';
+  try {
+    const bt = await analyze('backtest', { ...model, h, origins }, { values: res.values });
+    if (stLastResult !== res) return;
+    res.backtest = bt;
+    btRender(res);
+    showToast(window.t('bt-done'), 'ok');
+  } catch (e) {
+    showToast(window.t('toast-server-err') + e.message, 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = window.t('bt-run');
+  }
+}
+
+const btModelName = (res, bt) => (bt.model === 'arima' ? arimaName(bt.orders) : `${localStorage.getItem('slope-lang') === 'en' ? 'Classical decomposition' : 'Decomposição clássica'} (${bt.windowSize})`);
+
+function btVerdict(bt) {
+  const t = window.t, pct = bt.ratio == null ? null : Math.abs(1 - bt.ratio) * 100;
+  const compare = pct == null ? '' : ` ${t('bt-ratio')} ${pct.toFixed(0)}% ${bt.ratio <= 1 ? t('bt-lower') : t('bt-higher')} "${t('bt-' + bt.best)}".`;
+  return { title: t('bt-' + bt.verdict), compare };
+}
+
+function btRender(res) {
+  const bt = res.backtest, t = window.t, f = v => (v == null ? '—' : Math.abs(v) >= 1000 ? v.toFixed(1) : v.toFixed(3)), v = btVerdict(bt);
+  document.getElementById('st-bt-out').style.display = 'block';
+  document.getElementById('st-bt-h').value = bt.h; document.getElementById('st-bt-k').value = bt.origins;
+  const cls = { better: 'alert-ok', tie: 'alert-warn', worse: 'alert-err' }[bt.verdict];
+  document.getElementById('st-bt-verdict').innerHTML = `<div class="alert ${cls}"><b>${v.title}.</b>${esc(v.compare)}</div>
+    <p style="font-size:12px;color:var(--txt2);margin:8px 0 0;line-height:1.6">${bt.auto ? `${t('bt-auto')} <b>${esc(btModelName(res, bt))}</b>. ` : `<b>${esc(btModelName(res, bt))}</b>. `}${t('bt-setup')}
+    ${bt.inside == null ? '' : ` ${t('bt-cover')} ${bt.inside} ${t('bt-cover-of')} ${bt.total} ${t('bt-cover-exp')}`}${bt.inside != null && bt.total >= 12 && bt.inside / bt.total < 0.85 ? ` <b>${t('bt-narrow')}</b>` : ''}${bt.total < 12 ? ` ${t('bt-few')}` : ''}</p>`;
+  stDestroyChart('bt');
+  STC.bt = createBacktestChart('st-chart-bt', res.values, res.labels, bt, { actual: t('bt-actual'), pred: t('bt-pred'), simple: t('bt-' + bt.best) });
+  const names = { pred: btModelName(res, bt), naive: t('bt-naive'), snaive: t('bt-snaive'), drift: t('bt-drift') };
+  const min = Math.min(...Object.values(bt.metrics).map(m => m.rmse));
+  document.getElementById('st-bt-metrics').innerHTML = `<table class="data-table"><thead><tr><th>${t('bt-method')}</th><th>RMSE</th><th>MAE</th><th>MAPE</th><th>MASE</th></tr></thead><tbody>
+    ${Object.entries(bt.metrics).map(([k, m]) => `<tr${m.rmse === min ? ' style="font-weight:700"' : ''}><td>${esc(names[k])}${m.rmse === min ? ' ✓' : ''}</td><td>${f(m.rmse)}</td><td>${f(m.mae)}</td><td>${m.mape == null ? '—' : m.mape.toFixed(1) + '%'}</td><td>${f(m.mase)}</td></tr>`).join('')}</tbody></table>
+    <p style="font-size:11px;color:var(--txt3);margin-top:6px">${t(bt.s > 1 ? 'bt-mase' : 'bt-mase1')}</p>`;
+  document.getElementById('st-bt-points').innerHTML = `<table class="data-table"><thead><tr><th>${t('bt-test')}</th><th>${t('ts-period-lbl')}</th><th>${t('bt-actual')}</th><th>${t('bt-pred')}</th><th>${t('bt-err')}</th><th>IC 95%</th></tr></thead><tbody>
+    ${bt.points.map(p => `<tr><td>${p.origin + 1}</td><td>${esc(res.labels[p.t] ?? p.t + 1)}</td><td>${f(p.actual)}</td><td>${f(p.pred)}</td><td>${f(p.actual - p.pred)}</td><td${p.lo != null && (p.actual < p.lo || p.actual > p.hi) ? ' style="color:var(--acc)"' : ''}>${p.lo == null ? '—' : `[${f(p.lo)}, ${f(p.hi)}]`}</td></tr>`).join('')}</tbody></table>`;
 }
 
 // ─── RENDER: DECOMPOSIÇÃO CLÁSSICA ───────────────────────────────────────────
@@ -807,6 +873,7 @@ export async function stSaveAnalysis() {
           ciLower: res.ciLower, ciUpper: res.ciUpper });
       }
     }
+    if (res.backtest) base.backtest = res.backtest;
     await saveAnalysisRequest({
       nome: document.getElementById('st-analysis-name').value || 'Série Temporal',
       tipo: 'serie',
@@ -908,6 +975,8 @@ export async function loadSerieAnalysis(a) {
   }
 
   if (d.values?.length || d.matrix?.length) await runSerie();
+  // Teste de previsão salvo volta como foi feito, sem recalcular
+  if (d.backtest?.points?.length && stLastResult?.values) { stLastResult.backtest = d.backtest; btRender(stLastResult); }
   showToast(window.t('toast-loaded-ts'), 'info');
 }
 
@@ -1028,11 +1097,13 @@ export function stExportExcel() {
       { section: '📊 PARÂMETROS' },
       ...res.phi.map((v, i) => ({ label: `φ${i + 1}`, value: v.toFixed(4) })),
       ...res.theta.map((v, i) => ({ label: `θ${i + 1}`, value: v.toFixed(4) })),
+      ...(res.Phi || []).map((v, i) => ({ label: `Φ${i + 1} (sazonal)`, value: v.toFixed(4) })),
+      ...(res.Theta || []).map((v, i) => ({ label: `Θ${i + 1} (sazonal)`, value: v.toFixed(4) })),
       { section: '📈 QUALIDADE' },
       { label: 'σ', value: res.sigma.toFixed(4) },
       { label: 'AIC', value: res.aic.toFixed(2) },
       { label: 'BIC', value: res.bic.toFixed(2) },
-      { label: `Q(${res.lbLags}) Ljung-Box`, value: res.ljungBoxQ.toFixed(2), note: res.ljungBoxQ > 18.3 ? '⚠️ Autocorrelação' : '✅ OK', good: res.ljungBoxQ <= 18.3 },
+      { label: `Q(${res.lbLags}) Ljung-Box`, value: res.ljungBoxQ.toFixed(2), note: res.ljungBoxP == null ? '' : `${res.ljungBoxP < 0.05 ? '⚠️ Autocorrelação' : '✅ OK'} (p = ${res.ljungBoxP.toFixed(4)})`, good: res.ljungBoxP == null ? undefined : res.ljungBoxP >= 0.05 },
     );
   } else if (res.model === 'garch') {
     const hl = isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '∞';
@@ -1073,6 +1144,22 @@ export function stExportExcel() {
   }
   XLSX.utils.book_append_sheet(wb, buildKPISheet(kpiRows, name), 'MODEL_KPIs');
 
+  if (res.backtest) {
+    const bt = res.backtest, v = btVerdict(bt), num = (x, i) => cell(x ?? '', zebra(i) ? S.num4 : S.num4Odd);
+    const names = { pred: btModelName(res, bt), naive: window.t('bt-naive'), snaive: window.t('bt-snaive'), drift: window.t('bt-drift') };
+    const ws = buildWS([
+      [cell(`🎯 TESTE DE PREVISÃO — ${name}`, S.title)],
+      [cell(`${v.title}.${v.compare}`, S.kpiNote)],
+      ['Método', 'RMSE', 'MAE', 'MAPE (%)', 'MASE', 'Viés'].map(x => cell(x, S.hTeal)),
+      ...Object.entries(bt.metrics).map(([k, m], i) => [cell(names[k], S.kpiLabel), num(m.rmse, i), num(m.mae, i), num(m.mape, i), num(m.mase, i), num(m.bias, i)]),
+      [cell('', S.empty)],
+      ['Teste', 'Período', 'Ocorrido', 'Previsto', 'IC 95% Inf', 'IC 95% Sup', 'Último valor', 'Ciclo anterior', 'Tendência média'].map(x => cell(x, S.hBlue)),
+      ...bt.points.map((p, i) => [cell(p.origin + 1, S.even), cell(res.labels[p.t] ?? p.t + 1, S.evenL), ...[p.actual, p.pred, p.lo, p.hi, p.naive, p.snaive, p.drift].map(x => num(x, i))]),
+    ], [38, 14, 13, 13, 13, 13, 13, 14, 15]);
+    mergeRange(ws, 0, 0, 0, 8); mergeRange(ws, 1, 0, 1, 8);
+    XLSX.utils.book_append_sheet(wb, ws, 'TESTE_PREVISAO');
+  }
+
   XLSX.writeFile(wb, name.replace(/[^a-zA-Z0-9_-]/g, '_') + `_${res.model.toUpperCase()}_BI.xlsx`);
 }
 
@@ -1083,6 +1170,7 @@ window.timeSeriesRerender = () => {
   else if (res.model === 'arima') arimaRenderResults(res);
   else if (res.model === 'garch') garchRenderResults(res);
   else varRenderResults(res);
+  if (res.backtest) btRender(res);
 };
 
 export function stExportCSV() {

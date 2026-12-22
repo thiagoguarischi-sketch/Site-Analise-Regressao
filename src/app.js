@@ -46,7 +46,7 @@ import {
 } from './regressions/polynomialRegression.js';
 
 import {
-  stInitRows, stAddRow, stAddRowTop, stClearRows, stUpdateCount, stLoadExample, stSetModel, stArimaSync,
+  stInitRows, stAddRow, stAddRowTop, stClearRows, stUpdateCount, stLoadExample, stSetModel, stArimaSync, stRunBacktest,
   runSerie, stSaveAnalysis, stExportExcel, stExportCSV,
   varInitRows, varAddRow, varAddRowTop, varClearRows, varAddVariable, varRemoveVariable,
   varUpdateName, varUpdateVarCountDisplay, varLoadExample, varSetK,
@@ -159,7 +159,7 @@ Object.assign(window, {
   runPolynomial, poRunPrediction, poSaveAnalysis, poExportExcel, poExportCSV,
 
   // Séries temporais
-  stInitRows, stAddRow, stAddRowTop, stClearRows, stUpdateCount, stLoadExample, stSetModel, stArimaSync,
+  stInitRows, stAddRow, stAddRowTop, stClearRows, stUpdateCount, stLoadExample, stSetModel, stArimaSync, stRunBacktest,
   runSerie, stSaveAnalysis, stExportExcel, stExportCSV,
   varInitRows, varAddRow, varAddRowTop, varClearRows, varAddVariable, varRemoveVariable,
   varUpdateName, varUpdateVarCountDisplay, varLoadExample, varSetK,
