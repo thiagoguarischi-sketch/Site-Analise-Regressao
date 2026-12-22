@@ -17,7 +17,7 @@ import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
 import { mountValidacao } from './validacao.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 import { identsOf, readIV, splitTop } from '../core/expr.js';
-import { B, BUILDER_CSS, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
+import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -465,6 +465,35 @@ function coefTableHTML(res, label = (n) => n) {
   return h + '</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div>';
 }
 
+const famName = (m) => (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
+// Resultado dos modelos não lineares e da quantílica
+function glmHTML(res) {
+  const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR'), pct = (x) => `${fmt(100 * x, 1)}%`, has = (x) => x !== null && x !== undefined;
+  const se = { iid: 'clássicos', hc1: 'robustos', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type], sm = res.sample || {};
+  const ratio = { logit: 'Razão de chances', poisson: 'Razão de taxas', nbreg: 'Razão de taxas' }[res.family];
+  let h = '<div class="eco-kpis">' + kp('Observações (N)', num(res.n)) + (has(res.pseudo_r2) ? kp('Pseudo R²', fmt(res.pseudo_r2, 4)) : '')
+    + (res.chi2 ? kp('χ² (Wald conjunto)', `${fmt(res.chi2.stat, 2)} <small>p ${fmtP(res.chi2.p)}</small>`) : '') + kp('Erro-padrão', se) + '</div>'
+    + '<details class="eco-extra"><summary>Mais estatísticas</summary><div class="eco-kpis">'
+    + (has(res.ll) ? kp('Log-verossimilhança', fmt(res.ll, 2)) + kp('AIC', fmt(res.aic, 1)) + kp('BIC', fmt(res.bic, 1)) : '')
+    + (has(res.auc) ? kp('AUC', fmt(res.auc, 3)) + kp('Y = 1', `${num(res.ones)} <small>${pct(res.ones / res.n)}</small>`) + kp('Acertos com corte 0,5', pct(res.accuracy)) : '')
+    + (has(res.dispersion) ? kp('Dispersão de Pearson', fmt(res.dispersion, 2)) : '')
+    + (has(res.alpha) ? kp('α (dispersão)', `${fmt(res.alpha, 4)}${has(res.alpha_se) ? ` <small>EP ${fmt(res.alpha_se, 4)}</small>` : ''}`) + (res.alpha_lr ? kp('Teste contra o Poisson', `${fmt(res.alpha_lr.stat, 2)} <small>p ${fmtP(res.alpha_lr.p)}</small>`) : '') : '')
+    + (res.family === 'tobit' ? kp('σ', `${fmt(res.sigma, 4)} <small>EP ${fmt(res.sigma_se, 4)}</small>`) + (has(res.lower) ? kp('No limite mínimo', `${num(res.censored_lo)} <small>Y ≤ ${res.lower}</small>`) : '') + (has(res.upper) ? kp('No limite máximo', `${num(res.censored_hi)} <small>Y ≥ ${res.upper}</small>`) : '') : '')
+    + (res.fe.length ? kp('Efeitos fixos', res.fe.map((f) => `${esc(f.name)} (${f.levels})`).join(' + ')) : '') + (res.cluster.length ? kp('Clusters', res.cluster.map((c) => `${esc(c.name)} (${c.groups})`).join(' × ')) : '') + '</div></details>';
+  const info = [];
+  if (sm.filter) info.push(`<span>Filtro:</span> <span class="mono">${esc(sm.filter)}</span> <span>(${num(sm.kept)} de ${num(sm.total)} linhas)</span>`);
+  if (sm.weight) info.push(`<span>Peso:</span> <span class="mono">${esc(sm.weight)}</span>`);
+  if (res.exposure) info.push(`<span>Exposição:</span> <span class="mono">${esc(res.exposure)}</span>`);
+  if (/\[/.test(res.depvar)) info.push(`<span>Y = 1 quando</span> <span class="mono">${esc(res.depvar.replace('[', ' = ').replace(/\]$/, ''))}</span>`);
+  if (info.length) h += `<div class="eco-note" style="font-size:12px">${info.join(' · ')}</div>`;
+  const w = [...res.warnings];
+  if (res.missing_dropped) w.push(`${res.missing_dropped} linha(s) com valor faltante foram removidas.`);
+  if (res.dropped.length) w.push(`Variáveis descartadas por colinearidade: ${res.dropped.join(', ')}.`);
+  h += w.map((x) => `<div class="eco-warn">${esc(x)}</div>`).join('') + `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Coef.</th>${ratio ? `<th>${ratio}</th>` : ''}<th>Erro-padrão</th><th>${res.dist}</th><th>p-valor</th><th>IC 95%</th></tr></thead><tbody>`;
+  for (const k of res.coefs) h += `<tr><td>${esc(k.name)}</td><td>${fmt(k.coef, 4)}<i class="st">${stars(k.p)}</i></td>${ratio ? `<td>${k.name === '(Intercept)' ? '–' : fmt(Math.exp(k.coef), 4)}</td>` : ''}<td>${fmt(k.se, 4)}</td><td>${fmt(k.t, 2)}</td><td>${fmtP(k.p)}</td><td>[${fmt(k.ci_low, 4)}; ${fmt(k.ci_high, 4)}]</td></tr>`;
+  return `${h}</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div><div class="eco-note" style="font-size:12px">${FAMILIES[res.family][2]}</div>`;
+}
+
 async function runReg() {
   const out = $('#eco-regout');
   const formula = $('#eco-formula').value.trim();
@@ -478,17 +507,17 @@ async function runReg() {
     const rhs = splitTop(splitTop(formula, '|')[0], '~').slice(1).join('~');
     const isIV = splitTop(rhs, '+').some(readIV);
     const idents = specCols(formula), params = { formula, se: B.byCluster ? 'iid' : B.se, ...specParams() };
-    const res = await api(isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
+    const glm = !!params.family, res = await api(glm ? '/glm' : isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
     lastReg = res; lastRegReq = { idents, params, isIV };
     const endoSet = new Set(res.endogenous || []);
-    out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span>${isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
-      ${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${isIV ? ivDiagHTML(res) : ''}
+    out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span${glm ? ` data-fam="${res.family}"` : ''}>${glm ? `<span>${famName(res)}</span>` : isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
+      ${glm ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${isIV ? ivDiagHTML(res) : ''}`}
       <div class="eco-row" style="margin-top:12px">
         <input type="text" id="eco-modelname" value="(${models.length + 1})" style="width:160px" aria-label="Nome do modelo">
         <button class="btn-primary" data-act="addmodel">Adicionar à tabela comparativa</button>
         <button class="btn-ghost" data-act="script-stata-last">Script Stata</button>
         <button class="btn-ghost" data-act="script-r-last">Script R</button></div>
-      ${robustBlockHTML(res, isIV)}</div>`;
+      ${glm ? '' : robustBlockHTML(res, isIV)}</div>`;
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
 
@@ -560,7 +589,7 @@ function modelRecord(res, name, extra = {}) {
     id: Date.now() + Math.random(), name, formula: res.formula || '', depvar: res.depvar, n: res.n,
     coefs: res.coefs.map((c) => ({ name: c.name, coef: c.coef, se: c.se, p: c.p })),
     r2: res.r2, r2_adj: res.r2_adj, r2_within: res.r2_within,
-    fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...extra,
+    fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...(res.family ? { family: res.family, tau: res.tau, lower: res.lower, upper: res.upper, exposure: res.exposure || '', pseudo_r2: res.pseudo_r2, ll: res.ll } : {}), ...extra,
   };
 }
 function addModel(res, name, extra) {
@@ -722,15 +751,17 @@ function buildCompareTable(opts = {}) {
     se: ms.map((m) => { const c = m.coefs.find((x) => x.name === n); return c ? `(${fmt(c.se, d)})` : ''; }),
   }));
   const feNames = [...new Set(ms.flatMap((m) => m.fe))];
-  const seLabel = (m) => ({ iid: 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
+  const seLabel = (m) => ({ iid: m.family ? 'Clássicos' : 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
+  const anyF = ms.some((m) => m.family), anyL = ms.some((m) => !m.family), num = (v, k) => (v === null || v === undefined ? '' : fmt(v, k));
   const footer = [
+    ...(anyF ? [['Modelo', ...ms.map(famName)]] : []),
     ...feNames.map((f) => [`EF: ${f}`, ...ms.map((m) => (m.fe.includes(f) ? 'Sim' : 'Não'))]),
     ['Erros-padrão', ...ms.map(seLabel)],
     ...(ms.some((m) => m.filter) ? [['Amostra', ...ms.map((m) => m.filter || 'completa')]] : []),
     ...(ms.some((m) => m.weight) ? [['Peso', ...ms.map((m) => m.weight || '–')]] : []),
     ['Observações (N)', ...ms.map((m) => m.n.toLocaleString(document.documentElement.lang || 'pt-BR'))],
-    ['R²', ...ms.map((m) => fmt(m.r2, 3))],
-    ['R² ajustado', ...ms.map((m) => fmt(m.r2_adj, 3))],
+    ...(anyL ? [['R²', ...ms.map((m) => num(m.r2, 3))], ['R² ajustado', ...ms.map((m) => num(m.r2_adj, 3))]] : []),
+    ...(anyF ? [['Pseudo R²', ...ms.map((m) => num(m.pseudo_r2, 3))], ['Log-verossimilhança', ...ms.map((m) => num(m.ll, 1))]] : []),
   ];
   if (ms.some((m) => m.r2_within !== null && m.r2_within !== undefined)) footer.push(['R² within', ...ms.map((m) => (m.r2_within === null || m.r2_within === undefined ? '' : fmt(m.r2_within, 3)))]);
   return {
@@ -914,8 +945,8 @@ async function downloadData() {
 }
 function exportScript(lang, list) {
   if (!list.length) { toast('Nenhum modelo.', 'err'); return; }
-  if (lang === 'stata') download('slope_modelos.do', stataCode(list, S.types), 'text/plain;charset=utf-8');
-  else download('slope_modelos.R', rCode(list, S.types), 'text/plain;charset=utf-8');
+  if (lang === 'stata') download('slope_modelos.do', enLines(stataCode(list, S.types)), 'text/plain;charset=utf-8');
+  else download('slope_modelos.R', enLines(rCode(list, S.types)), 'text/plain;charset=utf-8');
   toast('Script gerado. Baixe também "Dados (.csv)" na tabela comparativa e deixe os dois na mesma pasta.');
 }
 

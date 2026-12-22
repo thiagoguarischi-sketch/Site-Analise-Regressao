@@ -85,7 +85,7 @@ function capture(sel) {
   clone.querySelectorAll('button,select,input,label.f,.eco-row,[data-dm],[data-md],[data-mk]').forEach((n) => { if (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'BUTTON') n.remove(); });
   return clone.innerHTML;
 }
-const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).map((x) => ({ ...x, html: x.cmp ? compare() : capture(x.sel) })).filter((x) => x.html).map((x) => ({ ...x, k: x.k === 'reg' && /IV \/ 2SLS/.test(x.html) ? 'iv' : x.k }));
+const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).map((x) => ({ ...x, html: x.cmp ? compare() : capture(x.sel) })).filter((x) => x.html).map((x) => ({ ...x, k: x.k !== 'reg' ? x.k : /IV \/ 2SLS/.test(x.html) ? 'iv' : /data-fam="qreg"/.test(x.html) ? 'qr' : /data-fam="tobit"/.test(x.html) ? 'tob' : /data-fam=/.test(x.html) ? 'glm' : 'reg' }));
 
 const CSS = `:root{--txt:#111;--txt2:#444;--txt3:#666;--brd:#ccc;--brd2:#bbb;--bg2:#fff;--bg3:#f3f3f5;--x:#4a52d8;--y:#00806a;--acc:#c0304f;--acc2:#8a5a00}
 body{font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#111;max-width:900px;margin:24px auto;padding:0 18px}
@@ -116,6 +116,8 @@ const MODES = {
 const pick = (list, mode, ks) => list.filter((x) => (!x.m || x.m === mode) && (!x.k || x.k.some((k) => ks.has(k)))).map((x) => x.t);
 const NOTES = [
   { k: ['reg', 'iv', 'did'], t: 'Erros-padrão: homocedásticos, robustos (HC1) ou agrupados, conforme indicado em cada resultado; efeitos fixos absorvidos com correção de graus de liberdade ao estilo reghdfe/fixest.' },
+  { k: ['glm', 'tob'], t: 'Máxima verossimilhança: erros-padrão pela Hessiana observada, robustos ou por cluster, conforme indicado; testes z. Efeitos fixos, quando há, foram absorvidos.' },
+  { k: ['qr'], t: 'Regressão quantílica: erros clássicos supõem densidade igual para todos; os robustos usam o núcleo de Powell. Janela de Hall-Sheather.' },
   { k: ['iv'], t: 'IV/2SLS: F do 1º estágio, Durbin-Wu-Hausman e Sargan/Hansen J reportados quando aplicável.' },
   { k: ['did'], t: 'DiD e estudo de evento: efeitos fixos de unidade e de tempo; efeitos medidos em relação ao período de referência.' },
   { k: ['cs'], t: 'Adoção escalonada: cada grupo é comparado só com unidades ainda não tratadas ou nunca tratadas.' },
@@ -128,6 +130,8 @@ const LIMITS = [
   { t: 'Os cálculos reproduzem pacotes de referência (statsmodels, linearmodels, pyblp, csdid, scipy) em dados simulados; validação numérica não é validação do modelo para o mercado em exame.', m: 'a' },
   { t: 'Os resultados dependem da especificação, da amostra e da qualidade dos dados.', m: 'm' },
   { t: 'Associação não é causa. A leitura causal depende das hipóteses de cada método.', m: 'm' },
+  { k: ['glm'], t: 'Em logit, probit e modelos de contagem, o coeficiente não é o efeito direto sobre Y. O efeito depende do ponto em que é medido.' },
+  { k: ['tob'], t: 'O Tobit supõe erros normais com variância constante. Se isso falhar, os coeficientes ficam enviesados.' },
   { k: ['iv'], t: 'Instrumentos precisam afetar a variável endógena e não podem afetar o resultado por outro caminho. A segunda condição não é testável por completo.' },
   { k: ['did', 'cs'], t: 'DiD supõe que, sem a mudança, os grupos teriam seguido a mesma tendência. O teste de pré-tendência ajuda, mas não prova.' },
   { k: ['sc'], t: 'O controle sintético só é confiável com bom ajuste antes do tratamento.' },
@@ -138,7 +142,8 @@ const LIMITS = [
   { t: 'Antes de uso formal, replicar os resultados centrais em Stata, R ou Python e conferir contra os dados de origem.' },
 ];
 const REFS = [
-  { k: ['reg', 'iv'], t: 'Wooldridge, J. M. Econometric Analysis of Cross Section and Panel Data. 2nd ed. MIT Press, 2010.' },
+  { k: ['reg', 'iv', 'glm', 'tob'], t: 'Wooldridge, J. M. Econometric Analysis of Cross Section and Panel Data. 2nd ed. MIT Press, 2010.' },
+  { k: ['qr'], t: 'Koenker, R.; Bassett, G. Regression Quantiles. Econometrica, 46(1), 1978.' },
   { k: ['iv'], t: 'Anderson, T. W.; Rubin, H. Estimation of the Parameters of a Single Equation in a Complete System of Stochastic Equations. Annals of Mathematical Statistics, 20(1), 1949.' },
   { k: ['cs'], t: 'Callaway, B.; Sant\'Anna, P. Difference-in-Differences with Multiple Time Periods. Journal of Econometrics, 225(2), 2021.' },
   { k: ['did', 'cs'], t: 'Sun, L.; Abraham, S. Estimating Dynamic Treatment Effects in Event Studies with Heterogeneous Treatment Effects. Journal of Econometrics, 225(2), 2021.' },
@@ -150,7 +155,7 @@ const REFS = [
   { k: ['dem'], t: 'Berry, S.; Levinsohn, J.; Pakes, A. Automobile Prices in Market Equilibrium. Econometrica, 63(4), 1995.' },
   { k: ['upp'], t: 'Farrell, J.; Shapiro, C. Antitrust Evaluation of Horizontal Mergers: An Economic Alternative to Market Definition. B.E. Journal of Theoretical Economics, 10(1), 2010.' },
 ];
-const RUN = { '/estimate': 'Regressão', '/iv': 'Regressão com IV', '/did': 'DiD', '/did-cs': 'DiD (Callaway-Sant\'Anna)', '/did-sa': 'DiD (Sun-Abraham)', '/synth': 'Controle sintético', '/wild': 'Bootstrap wild', '/demand': 'Demanda', '/blp': 'BLP', '/market': 'Mercado relevante', '/screens': 'Triagem de cartel', '/import-url': 'Importação' };
+const RUN = { '/estimate': 'Regressão', '/iv': 'Regressão com IV', '/glm': 'Modelo não linear ou quantílica', '/did': 'DiD', '/did-cs': 'DiD (Callaway-Sant\'Anna)', '/did-sa': 'DiD (Sun-Abraham)', '/synth': 'Controle sintético', '/wild': 'Bootstrap wild', '/demand': 'Demanda', '/blp': 'BLP', '/market': 'Mercado relevante', '/screens': 'Triagem de cartel', '/import-url': 'Importação' };
 const runName = (p) => RUN[p] || p;
 const TEXTS = ['resumo', 'objeto', 'mercado', 'conclusao'];
 const lang = () => document.documentElement.lang || 'pt-BR';
@@ -206,7 +211,7 @@ function clean(html) {
 export function loadReport(a) {
   const d = a.dados || {}, m = d.mode === 'a' ? 'a' : 'm';
   forms[m] = { ...fill(m, d.form), savedId: a.id || '' };
-  kept[m] = (Array.isArray(d.items) ? d.items : []).map((x) => { const src = SOURCES.find((q) => q.sel === x.sel); return src && { ...src, k: x.k === 'iv' ? 'iv' : src.k, html: clean(x.html), kept: true }; }).filter(Boolean);
+  kept[m] = (Array.isArray(d.items) ? d.items : []).map((x) => { const src = SOURCES.find((q) => q.sel === x.sel); return src && { ...src, k: ['iv', 'qr', 'tob', 'glm'].includes(x.k) ? x.k : src.k, html: clean(x.html), kept: true }; }).filter(Boolean);
   off.clear(); keepDraft();
   window.segGo(m === 'a' ? 'antitruste' : 'econometria');
   window.slopeEco.showSub('rel');

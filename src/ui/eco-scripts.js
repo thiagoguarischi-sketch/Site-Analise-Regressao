@@ -87,6 +87,7 @@ function stataCtx(md, types) {
     power: (b, p) => ({ s: gen(`${b}_p${p}`.slice(0, 32), `${b}^${p}`) }),
     bands: (b, cuts) => ({ s: put(safe(`bin_${b}`), [`gen byte ${safe(`bin_${b}`)} = ${cuts.map((c) => `(${b} > ${c})`).join(' + ')} if !missing(${b})`]), cat: true }),
     term: (t) => { const n = parse(t); return n.t === 'fn' && ['log', 'ln', 'sqrt', 'exp'].includes(n.f) && n.args[0].t === 'id' ? { s: gen(`${n.f === 'log' ? 'ln' : n.f}_${n.args[0].v}`, ex(n)) } : { s: value(n) }; },
+    binary: (v) => { const nm = safe(`${v}_bin`); return (ctx.late ||= new Map()).set(nm, [`egen ${nm} = group(${v})`, `replace ${nm} = ${nm} - 1`]) && nm; },
     group: (v) => (v.includes(':') ? put(safe(v), [`egen ${safe(v)} = group(${v.split(':').join(' ')})`]) : code(v)),
   };
   return ctx;
@@ -125,7 +126,7 @@ function stataTerm(term, ctx) {
 
 export function stataCode(models, types, dataFile = 'dados.csv') {
   const L = [], stored = []; types = types || {};
-  L.push('* Script gerado pelo Slope — reprodução das estimações', '* Requer: ssc install reghdfe ftools ivreg2 ivreghdfe estout', '', `import delimited "${dataFile}", clear delimiter(",") varnames(1) case(preserve)`, '');
+  L.push('* Script gerado pelo Slope — reprodução das estimações', '* Requer: ssc install reghdfe ftools ivreg2 ivreghdfe ppmlhdfe estout', '', `import delimited "${dataFile}", clear delimiter(",") varnames(1) case(preserve)`, '');
   let set = '';
   const made = new Map(); // auxiliar já criada em um modelo anterior não é refeita (apagar a do xtset o desfaria)
   const emit = (nm, lines) => { const t = lines.join('\n'); if (made.get(nm) !== t) { made.set(nm, t); L.push(`capture drop ${nm}`, ...lines); } };
@@ -150,7 +151,17 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     const nocons = spec.noint && !hasFE ? ' noconstant' : '';
     const sample = `${ctx.if_ ? ` if ${ctx.if_}` : ''}${w ? ` [aweight=${w}]` : ''}`;
     let cmd;
-    if (isIV) {
+    const fam = md.family;
+    if (fam) {
+      const X = exog.join(' '), dum = fe.map((v) => ` i.${v}`).join(''), wt = w ? ` [pweight=${w}]` : '', smp = `${ctx.if_ ? ` if ${ctx.if_}` : ''}${wt}`, ex = md.exposure ? ` exposure(${md.exposure})` : '', two = cl.length === 2;
+      const y = (fam === 'logit' || fam === 'probit') && types[spec.dep] === 'cat' ? ctx.binary(spec.dep) : dep.replace(/^i\./, '');
+      if (two && fam !== 'poisson') L.push('* cluster duplo não existe neste comando do Stata: usado só o primeiro');
+      const v1 = two && fam !== 'poisson' ? ` vce(cluster ${cl[0]})` : vce;
+      if (ctx.late) { for (const [nm, lines] of ctx.late) emit(nm, lines); }
+      if (fam === 'poisson' && (hasFE || two)) cmd = `ppmlhdfe ${y} ${X}${smp}, ${hasFE ? `absorb(${fe.join(' ')}) keepsingletons` : 'noabsorb'}${vce}${ex}`;
+      else if (fam === 'qreg') { if (cl.length) L.push('* qreg não aceita cluster: use o pacote qreg2'); cmd = `qreg ${y} ${X}${smp.replace('pweight', 'pweight')}, quantile(${md.tau})${md.se_type === 'iid' ? '' : ' vce(robust, kernel(gaussian))'}`; }
+      else cmd = `${fam === 'nbreg' ? 'nbreg' : fam} ${y} ${X}${dum}${smp},${fam === 'tobit' ? `${md.lower === null ? '' : ` ll(${md.lower})`}${md.upper === null ? '' : ` ul(${md.upper})`}` : ''}${v1}${ex}${nocons}`.replace(/,$/, '');
+    } else if (isIV) {
       const core = `${dep} ${exog.join(' ')} (${endo.join(' ')} = ${inst.join(' ')})${sample}`;
       cmd = hasFE ? `ivreghdfe ${core}, absorb(${fe.join(' ')}) small${se ? ' ' + se : ''}` : `ivreg2 ${core}, small${se ? ' ' + se : ''}${nocons}`;
     } else if (hasFE) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, absorb(${fe.join(' ')}) keepsingletons${vce}`;
@@ -228,6 +239,19 @@ export function rCode(models, types, dataFile = 'dados.csv') {
     if (iv) f += ` | ${iv}`;
     const vc = spec.cluster.length ? `~${spec.cluster.map(combo).join(' + ')}` : (md.se_type === 'hc1' ? '"hetero"' : '"iid"');
     body.push(`# (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`, ...ctx.pre.values());
+    if (md.family) {
+      const base = f.split(' | ')[0], D = ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df', wt = w ? `, weights = ~${w}` : '', off = md.exposure ? `, offset = ~log(${md.exposure})` : '';
+      const y2 = types[spec.dep] === 'cat' ? base.replace(dep, `(as.integer(factor(${spec.dep})) - 1)`) : base, tail = f.slice(base.length), vv = spec.cluster.length ? vc : md.se_type === 'iid' ? '"iid"' : '"hetero"';
+      const fx = (fn, y, extra = '') => `m${k + 1} <- ${fn}(${y}${tail}, data = ${D}${extra}${wt}${off}, vcov = ${vv}, ssc = ssc(adj = FALSE))`;
+      if (md.family === 'logit') body.push(fx('feglm', y2, ', family = binomial("logit")'));
+      else if (md.family === 'probit') body.push('# o fixest usa a Hessiana esperada: o erro-padrão do probit difere um pouco do Slope e do Stata', fx('feglm', y2, ', family = binomial("probit")'));
+      else if (md.family === 'poisson') body.push(fx('fepois', base));
+      else if (md.family === 'nbreg') body.push(w ? '# fenegbin não aceita pesos' : fx('fenegbin', base));
+      else if (md.family === 'tobit') body.push('library(survival)', `d_t <- ${D}; y_t <- with(d_t, ${dep})`, `lo_t <- ${md.lower === null ? 'y_t' : `ifelse(y_t <= ${md.lower}, NA, y_t)`}; hi_t <- ${md.upper === null ? 'y_t' : `ifelse(y_t >= ${md.upper}, NA, y_t)`}`, `${md.lower === null ? '' : `hi_t[y_t <= ${md.lower}] <- ${md.lower}; `}${md.upper === null ? '' : `lo_t[y_t >= ${md.upper}] <- ${md.upper}`}`, `m${k + 1} <- survreg(Surv(lo_t, hi_t, type = "interval2") ~ ${base.split(' ~ ')[1]}, data = d_t, dist = "gaussian"${w ? `, weights = ${w}` : ''}${spec.cluster.length ? `, cluster = ${spec.cluster[0]}` : md.se_type === 'iid' ? '' : ', robust = TRUE'})`, `summary(m${k + 1})`);
+      else body.push('library(quantreg)', `m${k + 1} <- rq(${base}, tau = ${md.tau}, data = ${D}${w ? `, weights = ${w}` : ''})`, `summary(m${k + 1}, se = "${md.se_type === 'iid' ? 'iid' : 'ker'}")${spec.cluster.length ? '  # sem cluster: veja summary(..., se = "boot", cluster = ...)' : ''}`);
+      body.push(''); if (!['tobit', 'qreg'].includes(md.family) && !(md.family === 'nbreg' && w)) names.push(`m${k + 1}`);
+      return;
+    }
     body.push(`m${k + 1} <- feols(${f}, data = ${ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df'}, vcov = ${vc}${w ? `, weights = ~${w}` : ''})`, '');
     names.push(`m${k + 1}`);
   });
