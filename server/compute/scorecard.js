@@ -9,7 +9,7 @@
  * Cálculo puro: não lê nem grava dados no banco.
  */
 const { computeLogistic, computeAUC } = require('./logistic');
-const { evaluate, stratifiedSplit, isMiss, LIMITS } = require('./credit');
+const { evaluate, makeSplit, timeOf, byPeriod, isMiss, LIMITS } = require('./credit');
 const { PanelError } = require('./panel');
 
 const fail = msg => { throw new PanelError(msg); };
@@ -90,8 +90,8 @@ function fitScorecard(dados, params = {}) {
   if (levels.length !== 2) fail(`"${params.target}" precisa ter exatamente 2 valores.`);
   if (!levels.includes(event)) fail('Escolha qual valor indica inadimplência.');
 
-  const rows = []; target.values.forEach((v, i) => { if (!isMiss(v)) rows.push(i); });
-  const Y = rows.map(i => (String(target.values[i]) === event ? 1 : 0)), isTest = stratifiedSplit(Y, tf, seed);
+  const tm = timeOf(dados, params, N), rows = []; target.values.forEach((v, i) => { if (!isMiss(v) && (!tm || !isMiss(tm.t[i]))) rows.push(i); });
+  const Y = rows.map(i => (String(target.values[i]) === event ? 1 : 0)), isTest = makeSplit(Y, rows, tm, tf, seed);
   const tr = [], te = []; isTest.forEach((t, i) => (t ? te : tr).push(i));
   const B = tr.reduce((s, i) => s + Y[i], 0), G = tr.length - B, teBad = te.reduce((s, i) => s + Y[i], 0);
   if (B < 20 || G < 20) fail(`O scorecard exige ao menos 20 inadimplentes e 20 adimplentes na estimação (há ${B} e ${G}).`);
@@ -198,7 +198,7 @@ function fitScorecard(dados, params = {}) {
       cuts: vars.filter(v => v.manual).map(v => ({ name: v.name, cuts: v.cuts })), ratingCuts: manualRating ? rc : [] },
     factor, offset, intercept: m.beta[0], method: m.method, vars, ratings, ratingCuts: rc, psi, warnings,
     scoreMin: used.reduce((s, v) => s + Math.min(...v.bins.map(b => b.points)), 0), scoreMax: used.reduce((s, v) => s + Math.max(...v.bins.map(b => b.points)), 0),
-    n: rows.length, train, test, hist: histogram(pick(score, te.length ? te : tr), pick(Y, te.length ? te : tr)),
+    split: tm ? 'periodo' : tf > 0 ? 'sorteio' : 'nenhuma', periods: byPeriod(dados, rows, Y, pd, isTest), n: rows.length, train, test, hist: histogram(pick(score, te.length ? te : tr), pick(Y, te.length ? te : tr)),
     rows, y: Y, isTest: isTest.map(Number), score, grade: g.map(q => 'ABCDEFGHIJ'[q]), pd,
   };
 }

@@ -26,7 +26,7 @@ export function scoreDefaults(p = {}) {
   o.ratingCuts = arr(p.ratingCuts).filter(ok);
   return o;
 }
-export const scoreRequest = (r, cfg) => ({ target: r.target, event: r.event, vars: r.vars, testFrac: r.testFrac, seed: r.seed, ...cfg });
+export const scoreRequest = (r, cfg) => ({ target: r.target, event: r.event, vars: r.vars, testFrac: r.testFrac, seed: r.seed, ...(r.cut ? { dateCol: r.dateCol, cut: r.cut } : {}), ...cfg });
 
 function parseList(text, what) {
   const out = text.split(';').map((s) => s.trim()).filter(Boolean).map(ptNum);
@@ -77,7 +77,7 @@ export function scoreSection({ r, sc, cfg, live }) {
       ${ok(sc.psi) ? kpi('PSI entre amostras', nf(sc.psi), sc.psi < 0.1 ? 'estável' : sc.psi < 0.25 ? 'mudança moderada' : 'mudança forte') : ''}
     </div>
     ${arr(sc.warnings).map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('')}
-    <div class="eco-note">${same ? '' : 'As amostras do scorecard e da PD diferem, pois o scorecard aproveita dados faltantes. '}O PSI aqui compara amostras sorteadas. Para monitorar, compare períodos.</div>`)}
+    <div class="eco-note">${same ? '' : 'As amostras do scorecard e da PD diferem, pois o scorecard aproveita dados faltantes. '}${sc.split === 'periodo' ? 'O PSI compara o período de estimação com o de teste.' : 'O PSI aqui compara amostras sorteadas. Para monitorar, compare períodos.'}</div>`)}
   ${card('📊', 'Poder de cada variável', `
     <div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>IV</th><th>Força</th><th>β</th><th>p-valor</th>${live ? '<th style="text-align:left">Cortes</th>' : ''}</tr></thead><tbody>
     ${arr(sc.vars).slice().sort((a, b) => b.iv - a.iv).map((v) => `<tr${v.used ? '' : ' style="opacity:.65"'}><td>${esc(v.name)}${v.used ? '' : ' (fora)'}</td><td>${nf(v.iv)}</td><td>${v.leak ? 'vazamento?' : ivWord(v.iv)}</td><td>${nf(v.beta)}</td><td>${pf(v.p)}</td>${live ? `<td style="text-align:left">${v.type === 'num' ? `<input type="text" data-cuts="${esc(v.name)}" data-orig="${esc(joinList(v.cuts))}" value="${esc(joinList(v.cuts))}" aria-label="Cortes de ${esc(v.name)}" style="width:min(260px,60vw)">${v.manual ? ' <span class="eco-badge num">manual</span>' : ''}` : 'por categoria'}</td>` : ''}</tr>`).join('')}

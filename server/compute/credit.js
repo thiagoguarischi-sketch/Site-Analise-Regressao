@@ -109,9 +109,37 @@ function stratifiedSplit(Y, frac, seed) {
   return isTest;
 }
 
+// Separação da amostra. Com dados.time (AAAAMMDD por linha) e params.cut, a validação é por período:
+// estimação antes do corte, teste do corte em diante. Sem isso, sorteio estratificado.
+function timeOf(dados, params, N) {
+  if (params.cut === undefined || params.cut === null) return null;
+  const t = dados.time, cut = Number(params.cut);
+  if (!Array.isArray(t) || t.length !== N) fail('A coluna de data não foi recebida.');
+  if (!Number.isFinite(cut)) fail('Escolha o início do período de teste.');
+  if (t.some(v => !isMiss(v) && typeof v !== 'number')) fail('A coluna de data tem valores inválidos.');
+  return { t, cut };
+}
+function makeSplit(Y, rows, tm, frac, seed) {
+  if (!tm) return stratifiedSplit(Y, frac, seed);
+  const isTest = rows.map(i => tm.t[i] >= tm.cut), n = isTest.filter(Boolean).length;
+  if (!n || n === rows.length) fail('O corte deixou uma das amostras vazia. Escolha outro período.');
+  return isTest;
+}
+// Desempenho por safra: rótulos em dados.period (ex.: ano da concessão)
+function byPeriod(dados, rows, Y, P, isTest) {
+  if (!Array.isArray(dados.period) || dados.period.length === 0) return null;
+  const g = new Map();
+  rows.forEach((r, i) => { const k = dados.period[r]; if (isMiss(k)) return; if (!g.has(String(k))) g.set(String(k), []); g.get(String(k)).push(i); });
+  if (g.size > 120) return null;
+  return [...g.keys()].sort().map(k => {
+    const idx = g.get(k), y = idx.map(i => Y[i]), p = idx.map(i => P[i]), bad = y.reduce((a, b) => a + b, 0), nt = idx.filter(i => isTest[i]).length;
+    return { period: k, n: idx.length, events: bad, rate: bad / idx.length, pdMean: p.reduce((a, b) => a + b, 0) / idx.length, auc: bad >= 5 && idx.length - bad >= 5 ? computeAUC(y, p) : null, sample: nt === 0 ? 'estimação' : nt === idx.length ? 'teste' : 'mista' };
+  });
+}
+
 /**
- * dados:  { columns: [{ name, type: 'num'|'cat', values: [] }] }
- * params: { target, event, vars: [nomes], testFrac: 0..0.5, seed }
+ * dados:  { columns: [{ name, type: 'num'|'cat', values: [] }], time?, period? }
+ * params: { target, event, vars: [nomes], testFrac: 0..0.5, seed, cut? }
  */
 function fitPD(dados, params = {}) {
   const columns = dados && dados.columns;
@@ -136,17 +164,17 @@ function fitPD(dados, params = {}) {
   if (!levels.includes(event)) fail('Escolha qual valor indica inadimplência.');
 
   for (const c of cols) if (c.type !== 'cat' && c.values.some(v => !isMiss(v) && typeof v !== 'number')) fail(`"${c.name}" tem valores não numéricos.`);
-  const rows = [];
-  for (let i = 0; i < N; i++) if (!isMiss(target.values[i]) && cols.every(c => !isMiss(c.values[i]))) rows.push(i);
+  const tm = timeOf(dados, params, N), rows = [];
+  for (let i = 0; i < N; i++) if ((!tm || !isMiss(tm.t[i])) && !isMiss(target.values[i]) && cols.every(c => !isMiss(c.values[i]))) rows.push(i);
   const Yall = rows.map(i => (String(target.values[i]) === event ? 1 : 0));
   const ev = Yall.reduce((a, b) => a + b, 0), nonEv = rows.length - ev;
   if (ev < 10 || nonEv < 10) fail(`São necessários ao menos 10 inadimplentes e 10 adimplentes com dados completos (há ${ev} e ${nonEv}).`);
 
   // separação treino/teste estratificada
-  const isTest = stratifiedSplit(Yall, tf, seed);
+  const isTest = makeSplit(Yall, rows, tm, tf, seed);
   const tr = [], te = []; isTest.forEach((t, i) => (t ? te : tr).push(i));
   const evTr = tr.reduce((s, i) => s + Yall[i], 0), evTe = ev - evTr;
-  if (te.length && (evTe < 5 || te.length - evTe < 5)) fail('A amostra de teste ficou com menos de 5 casos de uma das classes. Aumente a base ou use 0% de teste.');
+  if (te.length && (evTe < 5 || te.length - evTe < 5)) fail('A amostra de teste ficou com menos de 5 casos de uma das classes. Aumente a base ou mude a amostra de teste.');
 
   // matriz de regressores
   const terms = [], X = [], spec = [];
@@ -202,8 +230,9 @@ function fitPD(dados, params = {}) {
     n: rows.length, nDropped: N - rows.length, events: ev, rate: ev / rows.length,
     method: m.method, iterations: m.iterations,
     fit: { mcFadden: m.mcFaddenR2, chi2: m.chiStat, df: terms.length, p: m.pChi, aic: m.aic, bic: m.bic, ll: -m.llFull },
+    split: tm ? 'periodo' : tf > 0 ? 'sorteio' : 'nenhuma', periods: byPeriod(dados, rows, Yall, pd, isTest),
     train, test, rows, y: Yall, pd, isTest: isTest.map(Number),
   };
 }
 
-module.exports = { fitPD, evaluate, stratifiedSplit, isMiss, LIMITS, _internals: { aucDeLong, curves, bands, hosmerLemeshow } };
+module.exports = { fitPD, evaluate, makeSplit, timeOf, byPeriod, isMiss, LIMITS, _internals: { aucDeLong, curves, bands, hosmerLemeshow } };

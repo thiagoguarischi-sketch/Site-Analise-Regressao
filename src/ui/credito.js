@@ -12,6 +12,7 @@ import { scoreSection, scoreSummary, scoreRequest, scoreParams, scoreDefaults, d
 import { lossSection, lossDefaults, lossParams, lossRequest, lossColumns, drawLossChart, lossSheets, lossSummary, stripLoss, isExposure } from './perda.js';
 import { capSection, capDefaults, capParams, capRequest, drawCapChart, capSheets, capSummary, stripCap } from './capital.js';
 import { newSection, newConfig, newLossCfg, newParams, newRequest, newPd, newRows, newSheets, renderDecision, drawNewChart } from './carteira.js';
+import { isDateCol, periodsOf, suggestCut } from './datas.js';
 
 const root = () => document.getElementById('credito-root');
 const $ = (s) => root().querySelector(s);
@@ -28,7 +29,7 @@ const sig = (p) => (!ok(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ?
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 const MAX_ROWS = 50000, MAX_LEVELS = 30, SAVE_LIMIT = 900000, LIST = 50;
-const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, np: null, name: '' };
+const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, np: null, sba: false, name: '' };
 let charts = {}, runId = 0, scCfg = scoreDefaults(), elCfg = null, capCfg = capDefaults(), savedLoss = null;
 
 /* ───────── dados ───────── */
@@ -48,27 +49,35 @@ function buildCols(rows) {
 }
 function setTable(rows, demo = false) {
   const { cols, n } = buildCols(rows);
-  S.cols = cols; S.n = n; savedLoss = null; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults();
+  S.cols = cols; S.n = n; S.sba = false; savedLoss = null; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults();
   autoConfig(); renderData(); clearResults();
 }
 const levelsOf = (c) => [...new Set(c.values.filter((v) => v !== null).map(String))];
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const isId = (c) => /^(id|cod|codigo|cpf|cnpj|nome|cliente|contrato|matricula)([^a-z]|$)/.test(plain(c.name));
-const cfg = { target: '', event: '', id: '', vars: new Set(), testFrac: 0.3, seed: 42 };
+const cfg = { target: '', event: '', id: '', vars: new Set(), testFrac: 0.3, seed: 42, dateCol: '', cut: null }; // cut preenchido = validação por período
 
 function autoConfig() {
   const bin = S.cols.filter((c) => levelsOf(c).length === 2);
   const t = bin.find((c) => /inadimpl|default|calote|target|mau|bad|atraso_?90/.test(plain(c.name))) || bin[bin.length - 1];
   cfg.target = t ? t.name : ''; cfg.event = guessEvent(t);
   // no exemplo, garantia entra só na LGD
-  cfg.id = (S.cols.find((c) => c !== t && isId(c)) || {}).name || '';
-  cfg.vars = new Set(S.cols.filter((c) => c !== t && !isId(c) && !isExposure(c.name) && (c.type === 'num' || levelsOf(c).length <= MAX_LEVELS)).map((c) => c.name));
+  cfg.id = (S.cols.find((c) => c !== t && isId(c)) || {}).name || ''; cfg.dateCol = ''; cfg.cut = null; if (cfg.testFrac === 'periodo') cfg.testFrac = 0.3;
+  cfg.vars = new Set(S.cols.filter((c) => c !== t && !isId(c) && !isExposure(c.name) && !isDateCol(c) && (c.type === 'num' || levelsOf(c).length <= MAX_LEVELS)).map((c) => c.name));
   if (S.demo) cfg.vars.delete('garantia');
 }
 function guessEvent(c) {
   if (!c) return '';
   const lv = levelsOf(c);
   return lv.find((v) => /^(1|sim|s|yes|y|true|inadimplente|mau|bad|default)$/i.test(v)) || lv[1] || '';
+}
+// Amostra real: 20 mil empréstimos a pequenas empresas com garantia da SBA (EUA), aprovados de 2003 a 2007.
+async function loadSba() {
+  const r = await fetch('dados/sba_amostra.csv'); if (!r.ok) throw new Error('Base da SBA não encontrada na pasta dados.');
+  setTable(parseDelimited(await r.text())); S.sba = true;
+  cfg.testFrac = 'periodo'; setDateCol('data_aprovacao'); cfg.cut = 20060101;
+  elCfg = { ...elCfg, ead: 'valor_aprovado', limit: '', lgdMode: 'fixed', lgd: 73, seg: 'setor' };
+  renderData();
 }
 async function readRows(file) {
   if (/\.(xlsx|xls)$/i.test(file.name)) {
@@ -109,6 +118,7 @@ function exampleNew() {
 /* ───────── interface ───────── */
 const kpi = (b, v, note = '') => `<div class="eco-kpi"><b>${b}</b><span>${v}</span>${note ? `<div class="eco-note" style="margin-top:3px">${note}</div>` : ''}</div>`;
 const card = (icon, title, body) => `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(63,143,208,.15)">${icon}</div><span>${title}</span></div>${body}</div>`;
+const SBA_NOTE = `<div class="eco-note" style="margin:0 0 8px">Fonte: U.S. Small Business Administration, dados públicos (Li, Mickel e Taylor, 2018). Sorteio de 20 mil contratos aprovados de 2003 a 2007. Calote: baixa por perda em até 5 anos da aprovação. Só há contratos já encerrados, o que tende a elevar a taxa. O prazo ficou de fora: nos contratos com calote, ele parece ter sido alterado depois. A LGD inicial de 73% vem dos calotes de 2003 a 2005, antes de recuperações.</div>`;
 const empty = '<div class="card"><div class="eco-note" style="font-size:13px">Nenhum modelo estimado. Comece em <b>1 · Dados</b>.</div></div>';
 
 function skeleton() {
@@ -133,6 +143,7 @@ html.light #credito-root .eco-warn{color:#8A5A00}
     <div class="eco-row">
       <button class="btn-primary" data-act="file">Importar Excel ou CSV</button>
       <button class="btn-ghost" data-act="example">Usar base fictícia</button>
+      <button class="btn-ghost" data-act="sba">Usar base real (SBA, EUA)</button>
       <input type="file" id="cr-file" accept=".xlsx,.xls,.csv,.txt" style="display:none">
     </div>
     <div id="cr-info"></div>`)}
@@ -156,11 +167,22 @@ function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap
 
 function renderData() {
   $('#cr-info').innerHTML = `
-    <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}</div>
+    <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}${S.sba ? '<span class="eco-badge num">dados reais</span>' : ''}</div>${S.sba ? SBA_NOTE : ''}
     <div class="eco-scroll" style="max-height:220px"><table class="eco-tbl"><thead><tr>${S.cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead>
     <tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${S.cols.map((c) => `<td>${c.values[i] === null ? '–' : esc(c.type === 'num' ? c.values[i].toLocaleString('pt-BR') : c.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   renderConfig();
 }
+const isTime = () => cfg.testFrac === 'periodo';
+function splitFields(opt) {
+  if (!isTime()) return '';
+  const dates = S.cols.filter(isDateCol), c = dates.find((q) => q.name === cfg.dateCol), p = c && periodsOf(c);
+  if (!p) return '';
+  const n = p.list.filter((q) => q.start >= cfg.cut).reduce((s, q) => s + q.n, 0);
+  return `<div class="eco-grid2" style="margin-top:12px"><label class="f">Coluna de data<select data-cfg="dateCol">${dates.map((q) => opt(q.name, cfg.dateCol)).join('')}</select></label>
+    <label class="f">Teste começa em (${p.unit})<select data-cfg="cut">${p.list.slice(1).map((q) => opt(String(q.start), String(cfg.cut), q.label)).join('')}</select></label></div>
+    <div class="eco-note">Estima com ${int(p.total - n)} contratos anteriores e testa em ${int(n)} posteriores.</div>`;
+}
+function setDateCol(name) { const c = S.cols.find((q) => q.name === name && isDateCol(q)) || S.cols.find(isDateCol); cfg.dateCol = c ? c.name : ''; cfg.cut = c ? suggestCut(periodsOf(c)) : null; if (c) cfg.vars.delete(c.name); }
 function renderConfig() {
   const bin = S.cols.filter((c) => levelsOf(c).length === 2), t = S.cols.find((c) => c.name === cfg.target);
   if (!bin.length) { $('#cr-config').innerHTML = '<div class="eco-err">Nenhuma coluna tem exatamente 2 valores. A inadimplência precisa ser 0/1 ou sim/não.</div>'; return; }
@@ -171,8 +193,9 @@ function renderConfig() {
       <label class="f">Coluna de inadimplência<select data-cfg="target">${bin.map((c) => opt(c.name, cfg.target)).join('')}</select></label>
       <label class="f">Valor que indica inadimplência<select data-cfg="event">${(t ? levelsOf(t) : []).map((v) => opt(v, cfg.event)).join('')}</select></label>
       <label class="f">Identificação do cliente<select data-cfg="id">${opt('', cfg.id, 'número da linha')}${S.cols.filter((c) => c.name !== cfg.target).map((c) => opt(c.name, cfg.id)).join('')}</select></label>
-      <label class="f">Amostra de teste<select data-cfg="testFrac">${[[0, 'sem teste'], [0.2, '20%'], [0.3, '30%'], [0.4, '40%']].map(([v, l]) => opt(String(v), String(cfg.testFrac), l)).join('')}</select></label>
+      <label class="f">Amostra de teste<select data-cfg="testFrac">${[[0, 'sem teste'], [0.2, 'sorteio de 20%'], [0.3, 'sorteio de 30%'], [0.4, 'sorteio de 40%'], ...(S.cols.some(isDateCol) ? [['periodo', 'por período (recomendado)']] : [])].map(([v, l]) => opt(String(v), String(cfg.testFrac), l)).join('')}</select></label>
     </div>
+    ${splitFields(opt)}
     <div class="eco-note" style="margin:8px 0 0">Taxa de inadimplência: <b>${pc(events / valid)}</b> (${int(events)} de ${int(valid)}).</div>
     <h4 class="eco-h">Variáveis explicativas</h4>
     <div class="cr-vars">${S.cols.filter((c) => c.name !== cfg.target && c.name !== cfg.id).map((c) => { const many = c.type === 'cat' && levelsOf(c).length > MAX_LEVELS;
@@ -182,7 +205,11 @@ function renderConfig() {
 }
 
 /* ───────── estimação ───────── */
-const post = (path, params, names) => postRaw(path, { dados: { columns: S.cols.filter((c) => names.includes(c.name)) }, params });
+const post = (path, params, names) => {
+  const dados = { columns: S.cols.filter((c) => names.includes(c.name)) }, { dateCol, ...rest } = params;
+  if (rest.cut !== undefined && rest.cut !== null) { const c = S.cols.find((q) => q.name === dateCol); if (!c) throw new Error('A coluna de data não está na base.'); const p = periodsOf(c); dados.time = p.time; dados.period = p.period; }
+  return postRaw(path, { dados, params: rest });
+};
 async function postRaw(path, body) {
   const headers = { 'Content-Type': 'application/json' };
   try { const { data: { session } } = await db.auth.getSession(); if (session) headers.Authorization = `Bearer ${session.access_token}`; } catch (_) { /* modo demo */ }
@@ -196,13 +223,13 @@ async function postRaw(path, body) {
 }
 async function run() {
   const btn = $('[data-act="run"]'), msg = $('#cr-msg'), id = ++runId;
-  const vars = S.cols.filter((c) => cfg.vars.has(c.name) && c.name !== cfg.target && c.name !== cfg.id).map((c) => c.name);
+  const vars = S.cols.filter((c) => cfg.vars.has(c.name) && c.name !== cfg.target && c.name !== cfg.id && !(isTime() && c.name === cfg.dateCol)).map((c) => c.name);
   btn.disabled = true; msg.className = 'eco-msg'; msg.textContent = 'Estimando…';
   try {
-    const params = { target: cfg.target, event: cfg.event, vars, testFrac: Number(cfg.testFrac), seed: cfg.seed };
+    const params = { target: cfg.target, event: cfg.event, vars, testFrac: isTime() ? 0 : Number(cfg.testFrac), seed: cfg.seed, ...(isTime() ? { dateCol: cfg.dateCol, cut: cfg.cut } : {}) };
     const result = await post('pd', params, [cfg.target, ...vars]);
     if (id !== runId) return false;
-    S.res = result; S.res.demo = S.demo; S.sc = null; S.el = null; elCfg = { ...elCfg, source: 'pd' };
+    S.res = result; S.res.demo = S.demo; S.res.sba = S.sba; if (isTime()) { const p = periodsOf(S.cols.find((c) => c.name === cfg.dateCol)); Object.assign(S.res, { dateCol: cfg.dateCol, cut: cfg.cut, cutLabel: (p.list.find((q) => q.start === cfg.cut) || {}).label || '' }); } S.sc = null; S.el = null; elCfg = { ...elCfg, source: 'pd' };
     msg.textContent = '';
     renderResults(); showSub('pd'); return true;
   } catch (e) { if (id === runId) { msg.className = 'eco-msg err'; msg.textContent = e.message; } } finally { btn.disabled = false; }
@@ -356,9 +383,10 @@ function renderVal() {
   const hl = m.hl || {}, drop = t ? a.auc - t.auc : NaN;
   const read = [
     `Discriminação <b>${aucWord(m.auc)}</b>: em ${pc(m.auc, 0)} dos pares, o inadimplente recebe PD maior.`,
+    t && r.split === 'periodo' ? (drop > 0.05 ? `AUC cai ${nf(drop, 3)} no período posterior. <b>O modelo ordena pior os contratos novos.</b>` : 'A ordenação se mantém no período posterior.') :
     t ? (drop > 0.05 ? `AUC cai ${nf(drop, 3)} no teste. <b>Sinal de sobreajuste.</b>` : 'AUC parecida nas duas amostras. Sem sinal de sobreajuste.') : 'Sem amostra de teste. Desempenho futuro não avaliado.',
     ok(hl.p) ? (hl.p < 0.05 ? 'Hosmer-Lemeshow rejeita a calibração a 5%. <b>Confira o gráfico de calibração.</b>' : 'Hosmer-Lemeshow não rejeita a calibração a 5%.') : '',
-    `PD média de ${pc(m.pdMean, 2)}, contra ${pc(m.rate, 2)} observados${t ? ' no teste' : ''}.`,
+    `PD média de ${pc(m.pdMean, 2)}, contra ${pc(m.rate, 2)} observados${t ? ' no teste' : ''}.${m.rate > 1.2 * m.pdMean ? ' <b>O modelo subestima o calote.</b> Recalibre antes de usar o nível da PD.' : m.rate < 0.8 * m.pdMean ? ' <b>O modelo superestima o calote.</b>' : ''}`,
   ].filter(Boolean);
   $('#cr-val').innerHTML = `
   ${card('✅', 'Desempenho', `
@@ -375,6 +403,8 @@ function renderVal() {
     </tbody></table></div>
     ${hl.minExpected < 5 ? '<div class="eco-warn">Alguma faixa tem menos de 5 inadimplentes esperados. O teste de Hosmer-Lemeshow perde confiabilidade.</div>' : ''}
     <div class="eco-note">Forte ≥ 0,80; boa ≥ 0,70; moderada ≥ 0,60. Convenção usual, não norma.</div>`)}
+  ${arr(r.periods).length ? card('🗓️', 'Desempenho por período', `<div class="cr-chart"><canvas id="cr-per" role="img" aria-label="PD prevista e inadimplência observada por período"></canvas></div>
+    <div class="eco-scroll" style="max-height:360px;margin-top:10px"><table class="eco-tbl"><thead><tr><th>Período</th><th>Amostra</th><th>Contratos</th><th>PD prevista</th><th>Observada</th><th>AUC</th></tr></thead><tbody>${r.periods.map((q) => `<tr><td>${esc(q.period)}</td><td>${esc(q.sample)}</td><td>${int(q.n)}</td><td>${pc(q.pdMean)}</td><td>${pc(q.rate)}</td><td>${nf(q.auc)}</td></tr>`).join('')}</tbody></table></div><div class="eco-note">Teste a partir de ${esc(r.cutLabel)}. Períodos com menos de 5 casos de uma classe ficam sem AUC.</div>`) : ''}
   ${card('📈', 'Gráficos', `<div class="cr-charts">
     <div><h4 class="eco-h">Curva ROC</h4><div class="cr-chart"><canvas id="cr-roc" role="img" aria-label="Curva ROC"></canvas></div></div>
     <div><h4 class="eco-h">KS: separação entre bons e maus${t ? ' (teste)' : ''}</h4><div class="cr-chart"><canvas id="cr-ks" role="img" aria-label="Curva KS"></canvas></div></div>
@@ -389,9 +419,9 @@ function renderVal() {
     <div id="cr-cut-out" aria-live="polite"></div>
     <div class="eco-note">Não considera margem, LGD nem exposição. A decisão econômica exige esses dados.</div>`) : ''}
   ${card('🛡️', 'Validação numérica e limites', `<ul class="cr-read">
-    <li>Conferido contra statsmodels, scikit-learn e scipy, em 4 bases simuladas.</li>
+    <li>Conferido contra statsmodels, scikit-learn e scipy, em 4 bases simuladas e na amostra real da SBA.</li>
     <li>Coeficientes, erros-padrão, AUC, KS e Brier coincidem com as referências.</li>
-    <li>Teste aleatório não substitui teste em período posterior.</li>
+    ${r.split === 'periodo' ? '<li>O teste usa contratos posteriores aos da estimação.</li>' : '<li>Teste aleatório não substitui teste em período posterior. Com uma coluna de data, escolha "por período" na aba 1.</li>'}
     <li>Base só com aprovados gera viés de seleção.</li>
     <li>Não é modelo regulatório (Basileia/IRB ou IFRS 9).</li></ul>`)}`;
   updateCut();
@@ -433,6 +463,8 @@ function drawCharts() {
   const best = pts.reduce((b, p) => (p.bad - p.good > b.bad - b.good ? p : b), pts[0]), bx = share(best);
   charts.ks = new Chart($('#cr-ks'), { type: 'line', data: { datasets: [line('Maus acumulados', pts.map((p) => ({ x: share(p), y: p.bad })), C.bad), line('Bons acumulados', pts.map((p) => ({ x: share(p), y: p.good })), C.good), line(`KS = ${pc(m.ks)}`, [{ x: bx, y: best.good }, { x: bx, y: best.bad }], C.ink, [4, 4])] },
     options: opts(ax('Clientes, da maior para a menor PD'), ax('Proporção acumulada'), (c) => `${c.dataset.label}: ${pc(c.parsed.y)}`, (it) => (it.length ? `${pc(it[0].parsed.x)} dos clientes` : '')) });
+  if ($('#cr-per')) { const Q = r.periods; charts.per = new Chart($('#cr-per'), { data: { labels: Q.map((q) => q.period), datasets: [{ ...line('PD prevista', Q.map((q) => q.pdMean), C.ink), pointRadius: 4, order: 0 }, { type: 'bar', label: 'Observada na estimação', data: Q.map((q) => (q.sample === 'teste' ? null : q.rate)), backgroundColor: C.a, borderRadius: 4, maxBarThickness: 24, order: 1, grouped: false }, { type: 'bar', label: 'Observada no teste', data: Q.map((q) => (q.sample === 'teste' ? q.rate : null)), backgroundColor: C.t, borderRadius: 4, maxBarThickness: 24, order: 1, grouped: false }] },
+    options: opts({ ticks: { color: C.ink, font: { size: 10 } }, grid: { display: false } }, ax('Taxa', { max: undefined }), (c) => `${c.dataset.label}: ${pc(c.parsed.y)}`, (i) => (i.length ? i[0].label : '')) }); charts.per.options.interaction = { mode: 'index', intersect: false }; charts.per.update(); }
   const bs = arr(m.bands), top = Math.max(...bs.map((b) => Math.max(b.rate, b.pdMean)));
   charts.cal = new Chart($('#cr-cal'), { data: { labels: bs.map((b) => b.band), datasets: [{ ...line('PD prevista', bs.map((b) => b.pdMean), C.ink), pointRadius: 4, order: 0 },
     { type: 'bar', label: 'Inadimplência observada', data: bs.map((b) => b.rate), backgroundColor: r.test ? C.t : C.a, borderRadius: 4, maxBarThickness: 24, order: 1 }] },
@@ -443,7 +475,7 @@ function drawCharts() {
 /* ───────── IA, salvar, exportar ───────── */
 async function runAI() {
   const r = S.res, m = main(r), box = $('#cr-ai'); box.innerHTML = aiLoadingHTML();
-  const prompt = `Você é especialista em risco de crédito. Interprete este modelo logístico de probabilidade de inadimplência em português, em 4 parágrafos curtos.\n\nn=${r.n}, inadimplência=${pc(r.rate)}\nCoeficientes (β | razão de chances | p):\n${r.coef.map((c) => `${c.label}: ${bf(c.b)} | ${orf(c.or)} | ${pf(c.p)}`).join('\n')}\n\n${r.test ? 'Amostra de teste' : 'Amostra de estimação'}: AUC=${nf(m.auc)}, Gini=${nf(m.gini)}, KS=${pc(m.ks)}, Brier=${nf(m.brier, 4)}, Hosmer-Lemeshow p=${pf((m.hl || {}).p)}\nAUC na estimação=${nf(r.train.auc)}\nAvisos: ${r.warnings.join(' ') || 'nenhum'}\n\nInclua: 1) fatores de risco relevantes 2) discriminação 3) calibração 4) limitações. Não afirme causalidade.`;
+  const prompt = `Você é especialista em risco de crédito. Interprete este modelo logístico de probabilidade de inadimplência em português, em 4 parágrafos curtos.\n\nn=${r.n}, inadimplência=${pc(r.rate)}\nCoeficientes (β | razão de chances | p):\n${r.coef.map((c) => `${c.label}: ${bf(c.b)} | ${orf(c.or)} | ${pf(c.p)}`).join('\n')}\n\n${r.test ? (r.split === 'periodo' ? 'Teste em período posterior' : 'Amostra de teste sorteada') : 'Amostra de estimação'}: AUC=${nf(m.auc)}, Gini=${nf(m.gini)}, KS=${pc(m.ks)}, Brier=${nf(m.brier, 4)}, Hosmer-Lemeshow p=${pf((m.hl || {}).p)}\nAUC na estimação=${nf(r.train.auc)}\nAvisos: ${r.warnings.join(' ') || 'nenhum'}\n\nInclua: 1) fatores de risco relevantes 2) discriminação 3) calibração 4) limitações. Não afirme causalidade.`;
   let html; try { html = aiResultHTML(await callAI(prompt)); } catch (_) { html = aiFallbackHTML(`AUC ${nf(m.auc)}, Gini ${nf(m.gini)}, KS ${pc(m.ks)}.`); }
   if (S.res === r && box.isConnected) box.innerHTML = html;
 }
@@ -460,7 +492,7 @@ async function save(e, btn = $('[data-act="save"]')) {
     if (S.cap) dados.capital = stripCap(S.cap, capCfg);
     let full = true;
     if (Array.isArray(r.pd)) {
-      const columns = S.cols.filter((c) => c.name === r.target || r.vars.includes(c.name) || (S.el && lossColumns(elCfg).includes(c.name)));
+      const columns = S.cols.filter((c) => c.name === r.target || c.name === r.dateCol || r.vars.includes(c.name) || (S.el && lossColumns(elCfg).includes(c.name)));
       if (new Blob([JSON.stringify({ ...dados, columns })]).size < SAVE_LIMIT) dados.columns = columns; else full = false;
     } else full = null;
     await apiRequest('/save-analysis', 'POST', { nome: S.name, tipo: 'risco_credito', label_y: r.target, dados });
@@ -515,7 +547,8 @@ export function loadCreditAnalysis(a) {
   if (cols.length > 1) {
     S.cols = cols.map((c) => ({ name: c.name, type: c.type === 'cat' ? 'cat' : 'num', values: c.values.map((v) => (v === null || v === undefined ? null : c.type === 'cat' ? String(v) : Number(v))) }));
     S.n = S.cols[0].values.length; S.demo = d.demo === true;
-    Object.assign(cfg, { target: String(d.target), event: String(d.event), id: '', vars: new Set(arr(d.vars)), testFrac: Number(d.testFrac) || 0, seed: Number.isInteger(d.seed) ? d.seed : 42 });
+    Object.assign(cfg, { target: String(d.target), event: String(d.event), id: '', vars: new Set(arr(d.vars)), testFrac: Number(d.testFrac) || 0, seed: Number.isInteger(d.seed) ? d.seed : 42, dateCol: '', cut: null });
+    S.sba = d.sba === true; if (d.cut && isDateCol(S.cols.find((c) => c.name === d.dateCol))) { cfg.testFrac = 'periodo'; cfg.dateCol = d.dateCol; cfg.cut = Number(d.cut); }
     clearResults(); renderData();
     const saved = d.scorecard && d.scorecard.params, sl = d.loss && d.loss.cfg, sk = sl && d.capital && d.capital.cfg;
     elCfg = lossDefaults(S.cols, sl, S.demo);
@@ -538,7 +571,7 @@ function mount() {
   h.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sub) showSub(b.dataset.sub);
-    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
+    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), sba: () => load(loadSba), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
   });
   h.addEventListener('change', (e) => {
     const t = e.target;
@@ -549,7 +582,8 @@ function mount() {
     if (t.dataset.cap === 'rhoMode') { try { capCfg = capParams($('#cr-cap'), capCfg); } catch (_) { capCfg = { ...capCfg, rhoMode: t.value }; } S.cap = null; renderCap(); $('[data-cap="rhoMode"]').focus(); }
     if (t.dataset.var) { if (t.checked) cfg.vars.add(t.dataset.var); else cfg.vars.delete(t.dataset.var); clearResults(); }
     if (t.dataset.cfg) {
-      cfg[t.dataset.cfg] = t.dataset.cfg === 'testFrac' ? Number(t.value) : t.value;
+      cfg[t.dataset.cfg] = t.dataset.cfg === 'cut' || (t.dataset.cfg === 'testFrac' && t.value !== 'periodo') ? Number(t.value) : t.value;
+      if (t.dataset.cfg === 'dateCol' || t.value === 'periodo') setDateCol(t.dataset.cfg === 'dateCol' ? t.value : cfg.dateCol);
       if (t.dataset.cfg === 'target') { cfg.event = guessEvent(S.cols.find((c) => c.name === t.value)); if (cfg.id === t.value) cfg.id = ''; }
       clearResults(); renderConfig();
     }
