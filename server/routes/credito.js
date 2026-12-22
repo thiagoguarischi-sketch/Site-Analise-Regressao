@@ -2,7 +2,6 @@
 
 const express = require('express');
 const rateLimit = require('../middleware/limite');
-const { requireAuth } = require('../middleware/auth');
 const { fitPD } = require('../compute/credit');
 const { fitScorecard } = require('../compute/scorecard');
 const { expectedLoss } = require('../compute/loss');
@@ -13,12 +12,7 @@ const { PanelError } = require('../compute/panel');
 
 const router = express.Router();
 
-// Cálculo puro (não lê nem grava dados no banco). Mesma regra da econometria:
-// em produção exige login; em uso local aceita sem login (modo demo).
-function authUnlessLocal(req, res, next) {
-  if (process.env.NODE_ENV === 'production') return requireAuth(req, res, next);
-  next();
-}
+// Cálculo puro (não lê nem grava dados no banco). O login é conferido em index.js, antes de ler o corpo.
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -37,11 +31,11 @@ const handle = fn => (req, res) => {
   }
 };
 
-router.post('/pd', limiter, authUnlessLocal, handle(fitPD));
-router.post('/scorecard', limiter, authUnlessLocal, handle(fitScorecard));
-router.post('/perda', limiter, authUnlessLocal, handle(expectedLoss));
-router.post('/capital', limiter, authUnlessLocal, handle(unexpectedLoss));
-router.post('/pontuar', limiter, authUnlessLocal, handle(scorePortfolio));
-router.post('/estresse', limiter, authUnlessLocal, handle(stressTest));
+router.post('/pd', limiter, handle(fitPD));
+router.post('/scorecard', limiter, handle(fitScorecard));
+router.post('/perda', limiter, handle(expectedLoss));
+router.post('/capital', limiter, handle(unexpectedLoss));
+router.post('/pontuar', limiter, handle(scorePortfolio));
+router.post('/estresse', limiter, handle(stressTest));
 
 module.exports = router;

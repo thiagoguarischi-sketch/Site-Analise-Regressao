@@ -2,7 +2,6 @@
 
 const express = require('express');
 const rateLimit = require('../middleware/limite');
-const { requireAuth } = require('../middleware/auth');
 const { estimate, transform, estimateDiD, PanelError } = require('../compute/panel');
 const { estimateIV } = require('../compute/iv');
 const { estimateGLM } = require('../compute/glm');
@@ -22,12 +21,7 @@ const { fetchOfficial, sgsUrl } = require('../compute/importurl');
 
 const router = express.Router();
 
-// Cálculo puro (não lê nem grava dados no banco). Em produção exige login (JWT);
-// fora de produção (uso local) aceita sem login para o modo demo funcionar offline.
-function authUnlessLocal(req, res, next) {
-  if (process.env.NODE_ENV === 'production') return requireAuth(req, res, next);
-  next();
-}
+// Cálculo puro (não lê nem grava dados no banco). O login é conferido em index.js, antes de ler o corpo.
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -48,22 +42,23 @@ function handle(fn) {
   };
 }
 
-router.post('/estimate', limiter, authUnlessLocal, handle(estimate));
-router.post('/glm', limiter, authUnlessLocal, handle((d, p) => (p.family === 're' ? estimateRE : p.family === 'gmm' ? estimateGMM : estimateGLM)(d, p)));
-router.post('/post', limiter, authUnlessLocal, handle(postEstimate));
-router.post('/rd', limiter, authUnlessLocal, handle(estimateRD));
-router.post('/match', limiter, authUnlessLocal, handle(estimateMatch));
-router.post('/transform', limiter, authUnlessLocal, handle(transform));
-router.post('/did', limiter, authUnlessLocal, handle(estimateDiD));
-router.post('/iv', limiter, authUnlessLocal, handle(estimateIV));
-router.post('/demand', limiter, authUnlessLocal, handle(estimateDemand));
-router.post('/did-cs', limiter, authUnlessLocal, handle(estimateCS));
-router.post('/did-sa', limiter, authUnlessLocal, handle(estimateSA));
-router.post('/synth', limiter, authUnlessLocal, handle(estimateSynth));
-router.post('/blp', limiter, authUnlessLocal, handle(estimateBLP));
-router.post('/screens', limiter, authUnlessLocal, handle(analyzeScreens));
-router.post('/wild', limiter, authUnlessLocal, handle(wildClusterBootstrap));
-router.post('/import-url', limiter, authUnlessLocal, async (req, res) => {
+router.post('/estimate', limiter, handle(estimate));
+router.post('/glm', limiter, handle((d, p) => (p.family === 're' ? estimateRE : p.family === 'gmm' ? estimateGMM : estimateGLM)(d, p)));
+router.post('/post', limiter, handle(postEstimate));
+router.post('/rd', limiter, handle(estimateRD));
+router.post('/match', limiter, handle(estimateMatch));
+router.post('/transform', limiter, handle(transform));
+router.post('/did', limiter, handle(estimateDiD));
+router.post('/iv', limiter, handle(estimateIV));
+router.post('/demand', limiter, handle(estimateDemand));
+router.post('/did-cs', limiter, handle(estimateCS));
+router.post('/did-sa', limiter, handle(estimateSA));
+router.post('/synth', limiter, handle(estimateSynth));
+router.post('/blp', limiter, handle(estimateBLP));
+router.post('/screens', limiter, handle(analyzeScreens));
+router.post('/wild', limiter, handle(wildClusterBootstrap));
+const importLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, message: { error: 'Muitas importações. Tente novamente em alguns minutos.' } });
+router.post('/import-url', importLimiter, async (req, res) => {
   try {
     const p = (req.body && req.body.params) || {};
     const url = p.preset === 'sgs' ? sgsUrl(p) : p.url;
@@ -74,6 +69,6 @@ router.post('/import-url', limiter, authUnlessLocal, async (req, res) => {
     res.status(500).json({ error: 'Erro ao importar.' });
   }
 });
-router.post('/market', limiter, authUnlessLocal, handle(analyzeMarket));
+router.post('/market', limiter, handle(analyzeMarket));
 
 module.exports = router;

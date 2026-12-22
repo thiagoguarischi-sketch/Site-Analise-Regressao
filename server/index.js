@@ -5,6 +5,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('./middleware/limite');
 
+const { authUnlessLocal } = require('./middleware/auth');
 const analysesRoutes = require('./routes/analyses');
 const accountRoutes  = require('./routes/account');
 const computeRoutes  = require('./routes/compute');
@@ -24,11 +25,11 @@ const PORT = process.env.PORT || 3000;
 // CORP cross-origin para a API poder ser consumida pelo frontend.
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  // CSP ajustada para o site local: scripts inline, handlers onclick e CDN jsdelivr.
+  // CSP ajustada para o site local: scripts inline e handlers onclick; nenhum script de fora.
   contentSecurityPolicy: {
     directives: {
       defaultSrc:  ["'self'"],
-      scriptSrc:   ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+      scriptSrc:   ["'self'", "'unsafe-inline'"],
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc:    ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc:     ["'self'", 'https://fonts.gstatic.com', 'data:'],
@@ -58,20 +59,22 @@ app.use(cors({
   },
 }));
 
-// Econometria (painel/DiD): corpo maior (tabelas de dados) — registrado antes do parser global de 1 MB.
-app.use('/api/econometria', express.json({ limit: '15mb' }), econometriaRoutes);
-// Risco de crédito (PD): mesma razão.
-app.use('/api/credito', express.json({ limit: '15mb' }), creditoRoutes);
-
-app.use(express.json({ limit: '1mb' }));
-
-// Rate limit global
+// Rate limit global — antes de ler o corpo: um pedido bloqueado não gasta memória nem processador
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
   // O chat consulta a cada 4 s (225 chamadas em 15 min) e uma polinomial faz 7 chamadas.
   max: 1500,
   message: { error: 'Muitas requisições. Tente novamente.' },
 });
+app.use('/api/', limiter);
+
+// Econometria (painel/DiD): corpo maior (tabelas de dados) — registrado antes do parser global de 1 MB.
+app.use('/api/econometria', authUnlessLocal, express.json({ limit: '15mb' }), econometriaRoutes);
+// Risco de crédito (PD): mesma razão.
+app.use('/api/credito', authUnlessLocal, express.json({ limit: '15mb' }), creditoRoutes);
+
+app.use(express.json({ limit: '1mb' }));
+
 // Frontend
 const frontendPath = path.join(__dirname, '..', 'Site RL');
 
@@ -80,7 +83,6 @@ app.use(express.static(frontendPath, { index: false }));
 app.get('/', (_, res) => {
   res.sendFile(path.join(frontendPath, 'landing.html'));
 });
-app.use('/api/', limiter);
 
 // Rate limit dedicado e mais estrito para os proxies externos (Yahoo/BCB).
 // As rotas exigem autenticação (requireAuth); o limite extra protege contra
@@ -118,4 +120,6 @@ app.use((err, req, res, next) => {
 // Uma falha não prevista em uma rota não pode derrubar o servidor de todos
 process.on('unhandledRejection', err => console.error('[unhandledRejection]', err));
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+// No uso local, só esta máquina acessa: outros aparelhos da mesma rede não entram
+const HOST = process.env.HOST || (rateLimit.proxied ? '0.0.0.0' : '127.0.0.1');
+app.listen(PORT, HOST, () => console.log(`Server running on port ${PORT}`));

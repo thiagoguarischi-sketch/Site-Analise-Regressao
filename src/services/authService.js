@@ -51,6 +51,7 @@ export async function getCurrentUser() {
 
 export async function callAI(prompt) {
   const { data: { session } } = await db.auth.getSession();
+  if (!session) throw new Error('sem sessão'); // a IA tem custo: só para quem entrou
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
@@ -58,7 +59,7 @@ export async function callAI(prompt) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${session?.access_token || SUPABASE_ANON_KEY}`,
+        'Authorization': `Bearer ${session.access_token}`,
         'apikey': SUPABASE_ANON_KEY,
       },
       body: JSON.stringify({ prompt: L(prompt, prompt + '\n\nAnswer in English.') }),

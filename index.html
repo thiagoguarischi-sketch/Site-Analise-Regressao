@@ -8,15 +8,14 @@
      (removê-lo exige refatorar para addEventListener — hardening futuro).
      A proteção de framing (frame-ancestors / X-Frame-Options) precisa vir
      como header HTTP no host que serve este HTML — meta não a aplica. -->
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Slope · Plataforma de análise estatística</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<!-- Scripts de CDN com versão fixa + Subresource Integrity (SRI): se o
-     arquivo servido divergir do hash, o browser bloqueia a execução —
-     protege contra CDN comprometido ou adulteração via MITM. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1/dist/umd/supabase.min.js"></script>
+<!-- Bibliotecas servidas pelo próprio site (supabase-js 2.106.1, Chart.js 4.4.0):
+     nenhum script vem de fora, então um CDN comprometido não atinge o site. -->
+<script src="vendor/supabase.js"></script>
 <script>
 // Links de e-mail do Supabase (senha, confirmação) chegam no #; o cliente apaga o # ao ler
 (function () {
@@ -25,7 +24,7 @@
   if (q.get('error_description')) history.replaceState(null, '', location.pathname + location.search);
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
+<script src="vendor/chart.js"></script>
 <script src="vendor/xlsx-bundle.js"></script>
 <style>
   :root {
@@ -4008,7 +4007,7 @@
           Gere um <strong>link único</strong> com os resultados da análise — qualquer pessoa pode visualizar sem precisar de conta. Ou copie um <strong>resumo em texto</strong> para colar em e-mail, relatório ou apresentação.
         </p>
         <div class="interp-box" style="margin-bottom:16px" data-i18n-html="share-privacy">
-          🔒 Os seus dados brutos <strong>nunca são enviados</strong> para terceiros. O link contém apenas os resultados estatísticos já calculados.
+          🔒 O link leva os resultados <strong>e os dados usados na análise</strong>. Quem tiver o link pode vê-los. Não compartilhe dados sensíveis. Em Risco de Crédito, vai só o modelo, sem os clientes.
         </div>
         <div id="share-list">
           <p style="color:var(--txt3);font-size:13px" data-i18n="share-loading">Carregando...</p>
@@ -4462,7 +4461,7 @@
         <!-- Busca -->
         <div class="import-section-label" data-i18n="frnd-search-label">Buscar usuários</div>
         <div class="friends-search-row" style="margin-bottom:4px">
-          <input class="label-input" type="text" id="friends-search-input" placeholder="Nome ou e-mail..."
+          <input class="label-input" type="text" id="friends-search-input" placeholder="Nome ou e-mail completo"
             data-i18n-placeholder="frnd-search-ph"
             onkeydown="if(event.key==='Enter')searchFriends()">
           <button class="btn-primary" id="friends-search-btn" onclick="searchFriends()" style="padding:0 18px;white-space:nowrap" data-i18n="frnd-search-btn">Buscar</button>
@@ -4497,54 +4496,11 @@
       <div class="card" id="friends-setup-msg" style="display:none;margin-top:16px;border-color:rgba(255,179,71,.3)">
         <div class="card-title" style="font-size:14px;color:var(--acc2)">
           <div class="card-title-icon" style="background:rgba(255,179,71,.12);font-size:14px">⚙️</div>
-          <span data-i18n="frnd-setup-title">Configuração necessária</span>
+          <span data-i18n="frnd-setup-title">Amigos fora do ar</span>
         </div>
         <p style="font-size:13px;color:var(--txt2);line-height:1.7;margin-bottom:12px" data-i18n-html="frnd-setup-desc">
-          O recurso de amigos requer duas tabelas no Supabase. Execute o SQL abaixo no <strong>SQL Editor</strong> do seu projeto Supabase:
+          Não foi possível carregar os amigos agora. Tente de novo em alguns minutos.
         </p>
-        <pre style="background:var(--bg);border:1px solid var(--brd);border-radius:8px;padding:14px;font-size:11px;color:var(--y);overflow-x:auto;line-height:1.6">-- Tabela de perfis (sincronizada com auth.users)
-CREATE TABLE IF NOT EXISTS public.profiles (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name TEXT,
-  email TEXT,
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Perfis visíveis a todos" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Usuário edita próprio perfil" ON public.profiles FOR UPDATE USING (auth.uid() = id);
-
--- Trigger para criar perfil automaticamente no signup
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
-BEGIN
-  INSERT INTO public.profiles (id, full_name, email)
-  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.email)
-  ON CONFLICT (id) DO NOTHING;
-  RETURN NEW;
-END;
-$$;
-CREATE OR REPLACE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-
--- Tabela de amizades
-CREATE TABLE IF NOT EXISTS public.friendships (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  requester_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  addressee_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted')),
-  created_at TIMESTAMPTZ DEFAULT now(),
-  UNIQUE(requester_id, addressee_id)
-);
-ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Usuários veem próprias amizades" ON public.friendships FOR SELECT
-  USING (auth.uid() = requester_id OR auth.uid() = addressee_id);
-CREATE POLICY "Usuário cria pedido" ON public.friendships FOR INSERT
-  WITH CHECK (auth.uid() = requester_id);
-CREATE POLICY "Destinatário aceita pedido" ON public.friendships FOR UPDATE
-  USING (auth.uid() = addressee_id OR auth.uid() = requester_id);
-CREATE POLICY "Partes podem remover" ON public.friendships FOR DELETE
-  USING (auth.uid() = requester_id OR auth.uid() = addressee_id);</pre>
       </div>
 
       <!-- Mensagem para usuário demo -->
@@ -6967,7 +6923,7 @@ window.openCurso = openCurso;
       'btn-excluir-conta':  'Excluir conta',
       'share-title':        'Compartilhar Análises',
       'share-desc':         'Gere um <strong>link único</strong> com os resultados da análise — qualquer pessoa pode visualizar sem precisar de conta. Ou copie um <strong>resumo em texto</strong> para colar em e-mail, relatório ou apresentação.',
-      'share-privacy':      '🔒 Os seus dados brutos <strong>nunca são enviados</strong> para terceiros. O link contém apenas os resultados estatísticos já calculados.',
+      'share-privacy':      '🔒 O link leva os resultados <strong>e os dados usados na análise</strong>. Quem tiver o link pode vê-los. Não compartilhe dados sensíveis. Em Risco de Crédito, vai só o modelo, sem os clientes.',
       'share-received-title':'Recebido de amigos',
       'share-received-desc':'Análises que seus amigos enviaram para você. Carregue para ver os dados e resultados completos.',
       /* compartilhar - dinâmico */
@@ -7104,12 +7060,12 @@ window.openCurso = openCurso;
       'frnd-title':         'Amigos na Plataforma',
       'frnd-desc':          'Encontre outros usuários da plataforma pelo nome ou e-mail e construa sua rede de contatos.',
       'frnd-search-label':  'Buscar usuários',
-      'frnd-search-ph':     'Nome ou e-mail...',
+      'frnd-search-ph':     'Nome ou e-mail completo',
       'frnd-search-btn':    'Buscar',
       'frnd-pending-title': 'Pedidos de amizade',
       'frnd-list-title':    'Meus amigos',
-      'frnd-setup-title':   'Configuração necessária',
-      'frnd-setup-desc':    'O recurso de amigos requer duas tabelas no Supabase. Execute o SQL abaixo no <strong>SQL Editor</strong> do seu projeto Supabase:',
+      'frnd-setup-title':   'Amigos fora do ar',
+      'frnd-setup-desc':    'Não foi possível carregar os amigos agora. Tente de novo em alguns minutos.',
       'frnd-demo-title':    'Disponível após login',
       'frnd-demo-desc':     'Crie uma conta gratuita ou faça login para adicionar amigos, trocar pedidos de amizade e conversar com outros usuários da plataforma.',
       'frnd-chat-ph':       'Digite uma mensagem...',
@@ -7780,7 +7736,7 @@ window.openCurso = openCurso;
       'btn-excluir-conta':  'Delete account',
       'share-title':        'Share Analyses',
       'share-desc':         'Generate a <strong>unique link</strong> with the analysis results — anyone can view it without an account. Or copy a <strong>text summary</strong> to paste into an email, report, or presentation.',
-      'share-privacy':      '🔒 Your raw data is <strong>never sent</strong> to third parties. The link contains only the already-computed statistical results.',
+      'share-privacy':      '🔒 The link carries the results <strong>and the data used in the analysis</strong>. Anyone with the link can see them. Do not share sensitive data. In Credit Risk, only the model goes, without the clients.',
       'share-received-title':'Received from friends',
       'share-received-desc':'Analyses your friends sent to you. Load them to see the full data and results.',
       /* share - dynamic */
@@ -7917,12 +7873,12 @@ window.openCurso = openCurso;
       'frnd-title':         'Platform Friends',
       'frnd-desc':          'Find other platform users by name or email and build your network.',
       'frnd-search-label':  'Search users',
-      'frnd-search-ph':     'Name or email...',
+      'frnd-search-ph':     'Name or full email',
       'frnd-search-btn':    'Search',
       'frnd-pending-title': 'Friend requests',
       'frnd-list-title':    'My friends',
-      'frnd-setup-title':   'Setup required',
-      'frnd-setup-desc':    'The friends feature requires two tables in Supabase. Run the SQL below in the <strong>SQL Editor</strong> of your Supabase project:',
+      'frnd-setup-title':   'Friends unavailable',
+      'frnd-setup-desc':    'Could not load friends right now. Try again in a few minutes.',
       'frnd-demo-title':    'Available after login',
       'frnd-demo-desc':     'Create a free account or sign in to add friends, send friend requests, and chat with other users on the platform.',
       'frnd-chat-ph':       'Type a message...',

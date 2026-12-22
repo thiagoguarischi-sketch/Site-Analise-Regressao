@@ -41,6 +41,12 @@ async function _profiles(ids) {
   return Object.fromEntries((data || []).map(p => [p.id, p]));
 }
 
+// E-mail é dado pessoal: quem ainda não é amigo vê só uma parte
+function _mask(email) {
+  const [u, d] = String(email || '').split('@');
+  return d ? `${u.slice(0, 2)}•••@${d}` : null;
+}
+
 // ── Busca de usuários ───────────────────────────────────────────────────────
 
 async function searchProfiles(userId, rawQ) {
@@ -49,12 +55,11 @@ async function searchProfiles(userId, rawQ) {
   const q = String(rawQ || '').replace(/[^\p{L}\p{N}@._\- ]/gu, '').slice(0, 60);
   if (q.length < 2) return [];
 
-  const { data: users, error } = await supabase
-    .from('profiles')
-    .select('id, full_name, email')
-    .or(`email.ilike.%${q}%,full_name.ilike.%${q}%`)
-    .neq('id', userId)
-    .limit(8);
+  // E-mail só pelo endereço completo; parte dele permitiria listar os usuários do site
+  const base = supabase.from('profiles').select('id, full_name, email').neq('id', userId);
+  const { data: users, error } = await (q.includes('@')
+    ? base.eq('email', q.trim().toLowerCase())
+    : base.ilike('full_name', `%${q.replace(/_/g, '\\_')}%`)).limit(8);
   if (error) throw error;
   if (!users || !users.length) return [];
 
@@ -70,7 +75,7 @@ async function searchProfiles(userId, rawQ) {
   });
 
   return users.map(u => ({
-    id: u.id, full_name: u.full_name, email: u.email, rel: relMap[u.id] || null,
+    id: u.id, full_name: u.full_name, email: (relMap[u.id] || {}).status === 'accepted' ? u.email : _mask(u.email), rel: relMap[u.id] || null,
   }));
 }
 
@@ -117,16 +122,16 @@ async function listRequests(userId) {
 
   const ids = pending.flatMap(f => [f.requester_id, f.addressee_id]).filter(id => id !== userId);
   const profiles = await _profiles(ids);
-  const shape = (f, otherId) => {
+  const shape = (f, otherId, hide) => {
     const p = profiles[otherId] || {};
     return {
       id: f.id, created_at: f.created_at,
-      user: { id: otherId, full_name: p.full_name || null, email: p.email || null },
+      user: { id: otherId, full_name: p.full_name || null, email: hide ? _mask(p.email) : p.email || null },
     };
   };
 
   const received = pending.filter(f => f.addressee_id === userId).map(f => shape(f, f.requester_id));
-  const sent     = pending.filter(f => f.requester_id === userId).map(f => shape(f, f.addressee_id));
+  const sent     = pending.filter(f => f.requester_id === userId).map(f => shape(f, f.addressee_id, true));
 
   const { count } = await supabase
     .from('messages').select('id', { count: 'exact', head: true })
@@ -144,6 +149,9 @@ async function sendRequest(userId, addresseeId) {
     .limit(1);
   if (ee) throw ee;
   if (existing && existing.length) throw _err('Já existe amizade ou pedido entre vocês.', 409);
+  const { count } = await supabase.from('friendships').select('id', { count: 'exact', head: true })
+    .eq('requester_id', userId).eq('status', 'pending');
+  if (count >= 50) throw _err('Você já tem 50 pedidos sem resposta. Cancele algum antes.', 429);
   const { error } = await supabase.from('friendships').insert({
     requester_id: userId, addressee_id: addresseeId, status: 'pending',
   });
@@ -256,6 +264,9 @@ async function sendShare(userId, receiverId, analysis) {
   if (!VALID_TIPOS.includes(analysis.tipo)) throw _err('Tipo de análise inválido.', 400);
   if (analysis.dados == null || typeof analysis.dados !== 'object') throw _err('Dados inválidos.', 400);
   if (!(await _areFriends(userId, receiverId))) throw _err('Vocês não são amigos.', 403);
+  const { count } = await supabase.from('friend_shares').select('id', { count: 'exact', head: true })
+    .eq('sender_id', userId).eq('receiver_id', receiverId);
+  if (count >= 100) throw _err('Limite de 100 análises enviadas a este amigo. Peça que ele apague as antigas.', 429);
   const { error } = await supabase.from('friend_shares').insert({
     sender_id: userId,
     receiver_id: receiverId,

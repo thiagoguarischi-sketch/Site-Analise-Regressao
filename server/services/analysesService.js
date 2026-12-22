@@ -20,6 +20,12 @@ async function getAnalyses(userId, accessToken) {
   return data;
 }
 
+async function countAnalyses(userId, accessToken) {
+  const { count, error } = await _client(accessToken).from('analises').select('id', { count: 'exact', head: true }).eq('user_id', userId);
+  if (error) throw error;
+  return count || 0;
+}
+
 async function saveAnalysis(userId, payload, accessToken) {
   const sb = _client(accessToken);
   const { nome, tipo, label_x, label_y, dados } = payload;
@@ -58,4 +64,4 @@ async function deleteAnalysis(userId, analysisId, accessToken) {
   if (error) throw error;
 }
 
-module.exports = { getAnalyses, saveAnalysis, deleteAnalysis };
+module.exports = { getAnalyses, countAnalyses, saveAnalysis, deleteAnalysis };

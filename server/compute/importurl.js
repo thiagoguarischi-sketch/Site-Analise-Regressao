@@ -61,12 +61,11 @@ function jsonToRows(data) {
 async function fetchOfficial(params = {}) {
   let url = await checkUrl(String(params.url || '').trim());
   if (typeof fetch !== 'function') throw new PanelError('Esta versão do Node não suporta download (use Node 18+).');
-  let res;
+  let res; const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), TIMEOUT_MS); // prazo único, do primeiro redirecionamento ao último byte
+  try {
   for (let hop = 0; hop < 4; hop++) {
-    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try { res = await fetch(url, { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': 'Slope/1.0 (dados abertos)', Accept: 'text/csv,application/json,text/plain,*/*' } }); }
     catch (_) { throw new PanelError('Falha ao baixar (tempo esgotado ou site indisponível).'); }
-    finally { clearTimeout(to); }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await checkUrl(new URL(res.headers.get('location'), url).href); continue; }
     break;
   }
@@ -84,6 +83,7 @@ async function fetchOfficial(params = {}) {
   }
   if (head === '<') throw new PanelError('A resposta é uma página HTML, não um arquivo de dados. Copie o link direto do CSV/JSON.');
   return { kind: 'csv', text, bytes: total, host: url.hostname };
+  } catch (e) { if (e.name === 'AbortError') throw new PanelError('Falha ao baixar (tempo esgotado ou site indisponível).'); throw e; } finally { clearTimeout(to); }
 }
 
 function sgsUrl({ code, from, to }) {

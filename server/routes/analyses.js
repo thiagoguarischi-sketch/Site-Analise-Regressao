@@ -1,7 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { getAnalyses, saveAnalysis, deleteAnalysis } = require('../services/analysesService');
+const { getAnalyses, countAnalyses, saveAnalysis, deleteAnalysis } = require('../services/analysesService');
+
+const rateLimit = require('../middleware/limite');
+
+// Protege o espaço do banco: uma conta não pode enchê-lo sozinha
+const MAX_SAVED = 300;
+const saveQ = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, keyGenerator: req => `u:${req.userId}`, message: { error: 'Muitos salvamentos em pouco tempo. Aguarde alguns minutos.' } });
 
 const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie','quantilica','regularizada','risco_credito','relatorio','construtor'];
 
@@ -17,7 +23,7 @@ router.get('/analyses', requireAuth, async (req, res) => {
 });
 
 // POST /api/save-analysis
-router.post('/save-analysis', requireAuth, async (req, res) => {
+router.post('/save-analysis', requireAuth, saveQ, async (req, res) => {
   const { nome, tipo, label_x, label_y, dados } = req.body;
 
   if (!nome || typeof nome !== 'string' || nome.trim().length < 1) {
@@ -31,6 +37,7 @@ router.post('/save-analysis', requireAuth, async (req, res) => {
   }
 
   try {
+    if (await countAnalyses(req.userId, req.accessToken) >= MAX_SAVED) return res.status(409).json({ error: `Limite de ${MAX_SAVED} análises salvas. Exclua alguma antes.` });
     const result = await saveAnalysis(req.userId, {
       nome: nome.trim().slice(0, 120),
       tipo,

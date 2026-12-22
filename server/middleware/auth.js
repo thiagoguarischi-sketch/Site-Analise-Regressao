@@ -37,4 +37,13 @@ async function requireAuth(req, res, next) {
   }
 }
 
-module.exports = { requireAuth, supabase };
+// Cálculo sem conta: só no uso local (conexão vinda desta máquina, sem intermediário).
+// Publicado, sempre exige login — mesmo que alguém esqueça de definir NODE_ENV.
+const { proxied } = require('./limite');
+const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+function authUnlessLocal(req, res, next) {
+  if (!proxied && LOOP.has(req.socket.remoteAddress) && !req.headers['x-forwarded-for']) return next();
+  return requireAuth(req, res, next);
+}
+
+module.exports = { requireAuth, authUnlessLocal, supabase };

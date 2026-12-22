@@ -9,6 +9,13 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const S = require('../services/socialService');
+const rateLimit = require('../middleware/limite');
+
+// Cota por conta, contra coleta de usuários e envio em massa
+const quota = (max, error) => rateLimit({ windowMs: 15 * 60 * 1000, max, keyGenerator: req => `u:${req.userId}`, message: { error } });
+const searchQ = quota(60, 'Muitas buscas. Aguarde alguns minutos.');
+const sendQ = quota(60, 'Muitos envios. Aguarde alguns minutos.');
+const chatQ = quota(300, 'Muitas mensagens. Aguarde alguns minutos.');
 
 // Executa o handler, devolve JSON e padroniza o tratamento de erro.
 // Erros 4xx expõem a mensagem (esperados); 5xx retornam texto genérico.
@@ -26,7 +33,7 @@ function h(fn) {
 
 // ── Amigos ──────────────────────────────────────────────────────────────────
 
-router.get('/social/search', requireAuth, h(async req =>
+router.get('/social/search', requireAuth, searchQ, h(async req =>
   ({ users: await S.searchProfiles(req.userId, req.query.q) })));
 
 router.get('/social/friends', requireAuth, h(async req =>
@@ -35,7 +42,7 @@ router.get('/social/friends', requireAuth, h(async req =>
 router.get('/social/requests', requireAuth, h(async req =>
   S.listRequests(req.userId)));
 
-router.post('/social/friends/request', requireAuth, h(async req => {
+router.post('/social/friends/request', requireAuth, sendQ, h(async req => {
   await S.sendRequest(req.userId, req.body && req.body.addresseeId);
   return { ok: true };
 }));
@@ -61,7 +68,7 @@ router.delete('/social/friends/:id', requireAuth, h(async req => {
 router.get('/social/messages/:friendId', requireAuth, h(async req =>
   ({ messages: await S.getMessages(req.userId, req.params.friendId) })));
 
-router.post('/social/messages', requireAuth, h(async req =>
+router.post('/social/messages', requireAuth, chatQ, h(async req =>
   ({ message: await S.sendMessage(req.userId, req.body && req.body.receiverId, req.body && req.body.content) })));
 
 router.post('/social/messages/read', requireAuth, h(async req => {
@@ -74,7 +81,7 @@ router.post('/social/messages/read', requireAuth, h(async req => {
 router.get('/social/shares', requireAuth, h(async req =>
   ({ shares: await S.listShares(req.userId) })));
 
-router.post('/social/shares', requireAuth, h(async req => {
+router.post('/social/shares', requireAuth, sendQ, h(async req => {
   await S.sendShare(req.userId, req.body && req.body.receiverId, req.body && req.body.analysis);
   return { ok: true };
 }));
