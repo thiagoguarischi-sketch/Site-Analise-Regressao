@@ -1,6 +1,6 @@
 // Séries temporais — Decomposição Clássica, ARIMA/SARIMA, GARCH(1,1) e VAR
 
-import { arimaName, esc } from '../core/utils.js';
+import { arimaName, esc, L } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
@@ -572,7 +572,7 @@ function stRenderResults(res) {
     <td>${projLabels[i]}</td>
     <td style="color:var(--y);font-weight:600">${v.toFixed(4)}</td>
     <td style="color:var(--txt3)">${projTrend[i].toFixed(4)}</td>
-    <td style="color:${v >= ym ? 'var(--y)' : 'var(--acc)'}">${v >= ym ? '↑' : '↓'} ${((v - ym) / Math.abs(ym) * 100).toFixed(1)}%</td>
+    <td style="color:${v >= ym ? 'var(--y)' : 'var(--acc)'}">${v >= ym ? '↑' : '↓'} ${ym === 0 ? '—' : ((v - ym) / Math.abs(ym) * 100).toFixed(1) + '%'}</td>
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
@@ -601,7 +601,7 @@ function arimaRenderResults(res) {
     acfResid, pacfResid, ljungBoxQ, ljungBoxP, lbLags, mu } = res;
 
   document.getElementById('st-main-chart-title').textContent =
-    `📈 ${arimaName(res)} — Série, Valores Ajustados e Previsão com IC 95%`;
+    `📈 ${arimaName(res)} — ${L('Série, Valores Ajustados e Previsão com IC 95%', 'Series, Fitted Values and Forecast with 95% CI')}`;
 
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
@@ -617,7 +617,7 @@ function arimaRenderResults(res) {
     ${badge(aic.toFixed(2), 'AIC')}
     ${res.aicc != null ? badge(res.aicc.toFixed(2), 'AICc') : ''}
     ${badge(bic.toFixed(2), 'BIC')}
-    ${badge(cv.toFixed(1) + '%', 'CV (série)', cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
+    ${badge(cv.toFixed(1) + '%', L('CV (série)', 'CV (series)'), cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
     ${badge(ljungBoxQ.toFixed(2), `Q(${lbLags}) Ljung-Box`, autocorr ? 'var(--acc)' : 'var(--y)')}
     <div class="metric" style="grid-column:1/-1">
       <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${seasStr ? ` &nbsp;|&nbsp; ${esc(seasStr)}` : ''}${mu != null ? ` &nbsp;|&nbsp; ${res.drift ? `${window.t('lbl-arima-trend')}=${(mu / (res.D ? res.s : 1)).toFixed(4)}` : `μ=${mu.toFixed(3)}`}` : ''} &nbsp;|&nbsp; ${qTest}</span>
@@ -645,7 +645,7 @@ function arimaRenderResults(res) {
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Período</th><th>Previsão</th><th>IC 95% Inf</th><th>IC 95% Sup</th><th>Amplitude IC</th></tr></thead>
+      <thead><tr>${[L('Período', 'Period'), L('Previsão', 'Forecast'), L('IC 95% Inf', '95% CI Low'), L('IC 95% Sup', '95% CI High'), L('Amplitude IC', 'CI width')].map(h => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody>${projRows}</tbody>
     </table>`;
 }
@@ -670,21 +670,21 @@ function garchRenderResults(res) {
     aic, bic, acfZ2, sigmaForecast, uncondVar } = res;
 
   document.getElementById('st-main-chart-title').textContent =
-    '📈 GARCH(1,1) — Série com Bandas de Volatilidade Condicional e Previsão';
+    `📈 GARCH(1,1) — ${L('Série com Bandas de Volatilidade Condicional e Previsão', 'Series with Conditional Volatility Bands and Forecast')}`;
 
-  const fmt = (v, dp = 4) => isFinite(v) ? Number(v).toFixed(dp) : '∞';
+  const fmt = (v, dp = 4) => (!Number.isFinite(v) ? '∞' : v !== 0 && Math.abs(v) < 10 ** (1 - dp) ? v.toExponential(3) : v.toFixed(dp));
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
   const persColor = persistence > 0.95 ? 'var(--acc)' : persistence > 0.85 ? 'var(--y)' : 'var(--y)';
 
   document.getElementById('st-metrics').innerHTML = `
-    ${badge('GARCH(1,1)', 'Modelo')}
-    ${badge(fmt(omega, 6), 'ω (constante)')}
-    ${badge(fmt(alpha), 'α (efeito ARCH)', alpha > 0.3 ? 'var(--acc)' : 'var(--y)')}
-    ${badge(fmt(beta), 'β (efeito GARCH)', beta > 0.9 ? 'var(--y)' : 'var(--y)')}
-    ${badge(fmt(persistence), 'α+β (persistência)', persColor)}
-    ${badge(fmt(halfLife, 1) + ' per.', 'Meia-vida do choque')}
-    ${badge(fmt(Math.sqrt(uncondVar)), 'σ incondicional')}
+    ${badge('GARCH(1,1)', L('Modelo', 'Model'))}
+    ${badge(fmt(omega, 6), L('ω (constante)', 'ω (constant)'))}
+    ${badge(fmt(alpha), L('α (efeito ARCH)', 'α (ARCH effect)'), alpha > 0.3 ? 'var(--acc)' : 'var(--y)')}
+    ${badge(fmt(beta), L('β (efeito GARCH)', 'β (GARCH effect)'), beta > 0.9 ? 'var(--y)' : 'var(--y)')}
+    ${badge(fmt(persistence), L('α+β (persistência)', 'α+β (persistence)'), persColor)}
+    ${badge(fmt(halfLife, 1) + ' per.', L('Meia-vida do choque', 'Shock half-life'))}
+    ${badge(fmt(Math.sqrt(uncondVar)), L('σ incondicional', 'Unconditional σ'))}
     ${badge(aic.toFixed(2), 'AIC')}
     ${garchWarning(values)}
   `;
@@ -709,7 +709,7 @@ function garchRenderResults(res) {
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Período</th><th>Nível esperado</th><th>IC 95% Inf</th><th>IC 95% Sup</th><th>σ_t previsto</th></tr></thead>
+      <thead><tr>${[L('Período', 'Period'), L('Nível esperado', 'Expected level'), L('IC 95% Inf', '95% CI Low'), L('IC 95% Sup', '95% CI High'), L('σ_t previsto', 'Forecast σ_t')].map(h => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody>${projRows}</tbody>
     </table>`;
 }
@@ -721,21 +721,21 @@ function varRenderResults(res) {
     aic, bic, granger, ymArr, sdArr, varNames: vn } = res;
 
   document.getElementById('st-main-chart-title').textContent =
-    `📈 VAR(${p}) — Séries Multivariadas + Previsão`;
+    `📈 VAR(${p}) — ${L('Séries Multivariadas + Previsão', 'Multivariate Series + Forecast')}`;
 
-  const fmt = (v, dp = 4) => isFinite(v) ? Number(v).toFixed(dp) : '—';
+  const fmt = (v, dp = 4) => (Number.isFinite(v) ? v.toFixed(dp) : '—');
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
 
   document.getElementById('st-metrics').innerHTML =
-    `${badge(`VAR(${p})`, 'Modelo')}
-     ${badge(k, 'Variáveis')}
-     ${badge(T, 'Observações')}
-     ${badge(nObs, 'Obs. efetivas')}
+    `${badge(`VAR(${p})`, L('Modelo', 'Model'))}
+     ${badge(k, L('Variáveis', 'Variables'))}
+     ${badge(T, L('Observações', 'Observations'))}
+     ${badge(nObs, L('Obs. efetivas', 'Effective obs.'))}
      ${badge(fmt(aic, 2), 'AIC')}
      ${badge(fmt(bic, 2), 'BIC')}` +
-    vn.map((n, j) => badge(fmt(ymArr[j], 2), `Média — ${esc(n)}`)).join('') +
-    vn.map((n, j) => badge(fmt(sdArr[j], 2), `DP — ${esc(n)}`)).join('');
+    vn.map((n, j) => badge(fmt(ymArr[j], 2), `${L('Média', 'Mean')} — ${esc(n)}`)).join('') +
+    vn.map((n, j) => badge(fmt(sdArr[j], 2), `${L('DP', 'SD')} — ${esc(n)}`)).join('');
 
   stDestroyChart('main');
   STC.main = createVARMainChart('st-chart-main', matrix, labelsList, forecast, futureN, vn);
@@ -753,12 +753,10 @@ function varRenderResults(res) {
       const irf = Array.from({ length: H + 1 }, (_, h) => Phi[h][resp][imp]);
       const card = document.createElement('div');
       card.className = 'diag-card';
-      card.innerHTML = `<div class="diag-title" style="font-size:10px">Impulso: <b>${esc(vn[imp])}</b> → Resposta: <b>${esc(vn[resp])}</b></div>
+      card.innerHTML = `<div class="diag-title" style="font-size:10px">${L('Impulso', 'Impulse')}: <b>${esc(vn[imp])}</b> → ${L('Resposta', 'Response')}: <b>${esc(vn[resp])}</b></div>
         <div class="diag-chart-wrap"><canvas id="${id}"></canvas></div>`;
       irfContainer.appendChild(card);
-      requestAnimationFrame(() => {
-        STC[id] = createIRFChart(id, irf);
-      });
+      STC[id] = createIRFChart(id, irf);
     }
   }
 
@@ -766,19 +764,19 @@ function varRenderResults(res) {
   const gRows = granger.map(g => `<tr>
     <td><b>${esc(vn[g.from])}</b></td>
     <td>${esc(vn[g.to])}</td>
-    <td style="font-family:monospace">${isNaN(g.fStat) ? '—' : g.fStat.toFixed(3)}</td>
-    <td style="font-family:monospace">${isNaN(g.pval) ? '—' : g.pval.toFixed(4)}</td>
+    <td style="font-family:monospace">${!Number.isFinite(g.fStat) ? '—' : g.fStat.toFixed(3)}</td>
+    <td style="font-family:monospace">${!Number.isFinite(g.pval) ? '—' : g.pval.toFixed(4)}</td>
     <td style="color:var(--y);font-weight:700">${g.sig || '—'}</td>
   </tr>`).join('');
   document.getElementById('st-var-granger-tbl').innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Causa (j)</th><th>Efeito (i)</th><th>F-stat</th><th>p-valor*</th><th>Sig.</th></tr></thead>
+      <thead><tr><th>${L('Causa', 'Cause')} (j)</th><th>${L('Efeito', 'Effect')} (i)</th><th>F-stat</th><th>${L('p-valor', 'p-value')}*</th><th>Sig.</th></tr></thead>
       <tbody>${gRows}</tbody>
     </table>
-    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* teste F com (p, ${nObs - k * p - 1}) graus de liberdade. Sig: *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.10</p>`;
+    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* ${L('teste F com', 'F test with')} (p, ${nObs - k * p - 1}) ${L('graus de liberdade', 'degrees of freedom')}. Sig: *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.10</p>`;
 
   // Projection table
-  const projHeaders = ['Período', ...vn.map(n => n + ' (prev.)')].map(h => `<th>${esc(h)}</th>`).join('');
+  const projHeaders = [L('Período', 'Period'), ...vn.map(n => n + L(' (prev.)', ' (fcst)'))].map(h => `<th>${esc(h)}</th>`).join('');
   const projRows = Array.from({ length: futureN }, (_, i) => {
     const cells = forecast[i].map(v => `<td style="color:var(--y);font-weight:600">${fmt(v, 3)}</td>`).join('');
     return `<tr><td>+${i + 1}</td>${cells}</tr>`;
@@ -804,7 +802,7 @@ async function stGenerateAI(res) {
       : `Você é especialista em econometria e séries temporais. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nModelo ajustado: ${arimaName(res)} | n = ${res.n}\nParâmetros AR: ${esc(phiStr)}\nParâmetros MA: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (crítico ~18.3 para α=5%)\nPrevisão próx. ${res.futureN} períodos: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\nIC 95% 1° período: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]\n\nInclua: 1) qualidade do ajuste e diagnóstico dos resíduos 2) interpretação dos parâmetros AR e MA 3) avaliação das previsões e incerteza 4) quando usar ARIMA vs outros modelos.`;
     fallback = `${arimaName(res)}: σ=${res.sigma.toFixed(3)}, AIC=${res.aic.toFixed(1)}, Q(${res.lbLags})=${res.ljungBoxQ.toFixed(2)}.`;
   } else if (res.model === 'garch') {
-    const hl = isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '> 100';
+    const hl = Number.isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '> 100';
     const statsGarch = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: GARCH(1,1) | n = ${res.n}\nω = ${res.omega.toFixed(6)}, α = ${res.alpha.toFixed(4)}, β = ${res.beta.toFixed(4)}\nPersistence (α+β) = ${res.persistence.toFixed(4)} | Half-life = ${hl} periods\nUnconditional σ (long-run) = ${Math.sqrt(res.uncondVar).toFixed(4)}\nAIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nForecast volatility (next 3 per.): ${res.sigmaForecast.slice(0, 3).map(v => v.toFixed(4)).join(', ')}`;
     prompt = isEn
       ? `You are a quantitative finance and volatility modeling expert. Analyze in English (3-4 short paragraphs):\n\n${statsGarch}\n\nInclude: 1) volatility clustering and what persistence implies 2) interpretation of α (shock impact) and β (variance memory) 3) outlook for future volatility 4) when to use GARCH vs ARIMA.`
@@ -829,8 +827,10 @@ async function stGenerateAI(res) {
 
   try {
     const text = await callAI(prompt);
+    if (stLastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
+    if (stLastResult !== res) return;
     box.innerHTML = aiFallbackHTML(fallback);
   }
 }
@@ -1027,6 +1027,7 @@ export function stExportExcel() {
         ...row.map(v => cell(v, z ? S.num4 : S.num4Odd))]);
     });
   } else {
+    const sdRes = Math.sqrt(res.residual.reduce((t, r) => t + r * r, 0) / res.residual.length); // destaque: 2 desvios do próprio resíduo
     rawHeaders = [cell('ID', S.hDark), cell('Período', S.hBlue), cell('Real', S.hGreen),
       cell('Tendência', S.hTeal), cell('Sazonalidade', S.hOrange), cell('Resíduo', S.hGray)];
     rawRows = res.values.map((v, i) => {
@@ -1034,7 +1035,7 @@ export function stExportExcel() {
       return [cell(i + 1, z ? S.even : S.odd), cell(res.labels[i], z ? S.evenL : S.oddL),
         cell(v, z ? S.num4 : S.num4Odd), cell(res.trend[i], z ? S.num4 : S.num4Odd),
         cell(res.seasonal[i], z ? S.num4 : S.num4Odd),
-        cell(res.residual[i], Math.abs(res.residual[i]) > 2 * res.stdev ? S.warn : (z ? S.num4 : S.num4Odd))];
+        cell(res.residual[i], Math.abs(res.residual[i]) > 2 * sdRes ? S.warn : (z ? S.num4 : S.num4Odd))];
     });
   }
   const rawColCount = rawHeaders.length - 1;
@@ -1081,7 +1082,7 @@ export function stExportExcel() {
         const varPct = res.ym !== 0 ? (v - res.ym) / Math.abs(res.ym) * 100 : '';
         return [cell(projLabels[i], z ? S.even : S.odd), cell(v, z ? S.num4 : S.num4Odd),
           cell(res.projTrend[i], z ? S.num4 : S.num4Odd),
-          cell(varPct, { ...(varPct >= 0 ? S.good : S.warn), numFmt: '0.00' })];
+          cell(varPct, { ...(varPct === '' || varPct >= 0 ? S.good : S.warn), numFmt: '0.00' })];
       }
     });
     fcWS = buildWS([[cell(`🔮 FORECAST — ${name}`, S.title)], fcHeaders, ...fcRows], [16, 14, 14, 14, 14]);
@@ -1106,7 +1107,7 @@ export function stExportExcel() {
       { label: `Q(${res.lbLags}) Ljung-Box`, value: res.ljungBoxQ.toFixed(2), note: res.ljungBoxP == null ? '' : `${res.ljungBoxP < 0.05 ? '⚠️ Autocorrelação' : '✅ OK'} (p = ${res.ljungBoxP.toFixed(4)})`, good: res.ljungBoxP == null ? undefined : res.ljungBoxP >= 0.05 },
     );
   } else if (res.model === 'garch') {
-    const hl = isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '∞';
+    const hl = Number.isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '∞';
     kpiRows.push(
       { section: '📊 PARÂMETROS GARCH(1,1)' },
       { label: 'ω (constante)', value: res.omega.toFixed(6) },
@@ -1179,7 +1180,7 @@ export function stExportCSV() {
   let header, rows;
   if (res.model === 'arima') {
     header = [res.labelX, res.labelY, 'Ajustado', 'Residuo'];
-    rows = res.values.map((v, i) => [res.labels[i], v, isNaN(res.fittedOrig[i]) ? '' : res.fittedOrig[i], isNaN(res.fittedOrig[i]) ? '' : v - res.fittedOrig[i]]);
+    rows = res.values.map((v, i) => [res.labels[i], v, res.fittedOrig[i] ?? '', res.fittedOrig[i] == null ? '' : v - res.fittedOrig[i]]);
   } else if (res.model === 'garch') {
     header = [res.labelX, res.labelY, 'sigma_t', 'eps2_t', 'z_t'];
     rows = res.values.map((v, i) => [res.labels[i], v, res.sigma[i], res.eps2[i], res.zStd[i]]);

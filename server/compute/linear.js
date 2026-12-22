@@ -4,6 +4,15 @@ const { mean, sum, durbinWatson } = require('./utils');
 const { tQ, tP2, fSF, shapiroWilk, breuschPagan, chiCDF } = require('./statistics');
 const { matInv } = require('./matrix');
 
+// Ajuste exato: o resíduo que sobra é só arredondamento. t e F tendem a infinito e os testes
+// sobre os resíduos não têm sentido; o resíduo vai a zero e a tela avisa.
+const exactFit = (resid, ys, tol = 1e-13) => Math.max(...resid.map(Math.abs)) <= tol * Math.max(...ys.map(Math.abs));
+function exactStats(beta, ys, n) {
+  const nil = 1e-9 * Math.max(...ys.map(Math.abs)), zero = new Array(n).fill(0);
+  return { perfect: true, p: beta.map(b => (Math.abs(b) <= nil * 1e-3 ? 1 : 0)), t: beta.map(() => null), zero,
+    tests: { sw: { W: 1, p: 1 }, bp: { stat: 0, p: 1 }, dw: 2 } };
+}
+
 // Erro de dados que o usuário pode corrigir: a rota devolve a mensagem (HTTP 422).
 class DataError extends Error {}
 const constant = v => { const lo = Math.min(...v), hi = Math.max(...v); return hi - lo <= 1e-12 * Math.max(Math.abs(lo), Math.abs(hi)); };
@@ -43,6 +52,12 @@ function compute(xs, ys) {
   const yhat = xs.map(x => b0 + b1 * x);
   const resid = ys.map((y, i) => y - yhat[i]);
   const SSR = sum(yhat.map(yh => (yh - ym) ** 2));
+  if (exactFit(resid, ys)) {
+    const e = exactStats([b0, b1], ys, n);
+    return { xs, ys, n, b0, b1, r: Math.sign(b1), r2: 1, r2adj: 1, se: 0, SSR, SSE: 0, SST: SSR, MSR: SSR, MSE: 0, Fstat: null, pF: 0,
+      se_b1: 0, se_b0: 0, t_b1: null, t_b0: null, p_b1: e.p[1], p_b0: e.p[0], t95: tQ(0.975, n - 2), yhat, resid: e.zero,
+      resid_std: e.zero, hi: xs.map(x => 1 / n + (x - xm) ** 2 / Sxx), cooks_d: e.zero, Sxx, xm, ym, ...e.tests, perfect: true };
+  }
   const SSE = sum(resid.map(r => r ** 2));
   const SST = SSR + SSE;
   const r2 = SSR / SST;
@@ -61,8 +76,10 @@ function compute(xs, ys) {
   const t95 = tQ(0.975, n - 2);
 
   const hi = xs.map(x => 1 / n + (x - xm) ** 2 / Sxx);
-  const resid_std = resid.map((r, i) => r / (se * Math.sqrt(1 - hi[i])));
-  const cooks_d = resid.map((r, i) => (r ** 2 * hi[i]) / (2 * MSE * (1 - hi[i]) ** 2));
+  // alavancagem 1: a reta passa pelo ponto, resíduo zero
+  const lev1 = hi.map(h => 1 - h < 1e-9);
+  const resid_std = resid.map((r, i) => (lev1[i] ? 0 : r / (se * Math.sqrt(1 - hi[i]))));
+  const cooks_d = resid.map((r, i) => (lev1[i] ? 0 : (r ** 2 * hi[i]) / (2 * MSE * (1 - hi[i]) ** 2)));
 
   const sw = shapiroWilk(resid);
   const bp = breuschPagan(xs, resid);
@@ -100,6 +117,12 @@ function computeMultiple(Xs, Y) {
   const { beta, yhat, XtXinv, vif } = fit;
   const resid = Y.map((y, i) => y - yhat[i]);
   const ym = mean(Y);
+  if (exactFit(resid, Y)) {
+    const e = exactStats(beta, Y, n), SST = sum(Y.map(y => (y - ym) ** 2)), z = beta.map(() => 0);
+    return { n, k, beta, se_beta: z, t_beta: e.t, p_beta: e.p, ci_lo: beta, ci_hi: beta, r2: 1, r2adj: 1, se: 0, SSR: SST, SSE: 0, SST,
+      MSR: SST / k, MSE: 0, Fstat: null, pF: 0, yhat, resid: e.zero, resid_std: e.zero, hi: fit.hi.map(h => Math.min(h, 0.9999)), cooks_d: e.zero,
+      vif, df_resid: n - k - 1, t_crit: tQ(0.975, n - k - 1), ym, XtXinv, ...e.tests, perfect: true };
+  }
 
   const SSE = sum(resid.map(r => r ** 2));
   const SST = sum(Y.map(y => (y - ym) ** 2));
@@ -140,4 +163,4 @@ function computeMultiple(Xs, Y) {
   };
 }
 
-module.exports = { compute, computeMultiple, olsFit, constant, DataError };
+module.exports = { compute, computeMultiple, olsFit, constant, DataError, exactFit, exactStats };

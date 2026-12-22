@@ -1,6 +1,7 @@
 'use strict';
 
 const { sum, pinball } = require('./utils');
+const { constant, DataError } = require('./linear');
 
 // Quantil ponderado: menor valor cujo peso acumulado alcança a meta.
 function weightedQuantile(items, target) {
@@ -56,6 +57,7 @@ function computeQuantileCoefs(xs, ys, tau) {
 
 function computeAllQuantiles(xs, ys, taus) {
   const n = xs.length;
+  if (constant(xs)) throw new DataError('X tem o mesmo valor em todas as linhas. Não há reta a estimar.');
   const eps = 1e-9 * (Math.max(...ys) - Math.min(...ys));
   const results = {};
   for (const tau of taus) {

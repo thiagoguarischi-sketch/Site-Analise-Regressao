@@ -10,8 +10,9 @@ export function createROC(canvasId, Y, probs, auc) {
   const nPos = sum(Y), nNeg = Y.length - nPos;
   let tpR = 0, fpR = 0;
   const rocPts = [{ x: 0, y: 0 }];
-  sorted.forEach(({ y }) => {
+  sorted.forEach(({ p, y }, i) => {
     if (y === 1) tpR++; else fpR++;
+    if (i + 1 < sorted.length && sorted[i + 1].p === p) return; // empates formam um só ponto, como no cálculo da AUC
     rocPts.push({ x: fpR / nNeg, y: tpR / nPos });
   });
   rocPts.push({ x: 1, y: 1 });

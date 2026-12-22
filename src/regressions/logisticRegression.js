@@ -1,6 +1,6 @@
 // Regressão logística — gradient descent, deviance, AUC, ROC, calibração e exportações.
 
-import { fmt, fmtP, esc, sigStars } from '../core/utils.js';
+import { mean, fmt, L, hideEl, fmtP, esc, sigStars } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
 import { showToast } from '../ui/notifications.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -120,16 +120,17 @@ function lgGetData() {
   const k = lgVars.length;
   const Xs = Array.from({ length: k }, () => []);
   const Y = [];
+  let skipped = 0; // linhas completas com Y fora de 0/1
   for (const row of rows) {
     const inputs = row.querySelectorAll('input');
     const vals = Array.from(inputs).map(inp => parseFloat(inp.value));
     if (vals.some(isNaN)) continue;
     const yval = vals[k];
-    if (yval !== 0 && yval !== 1) continue;
+    if (yval !== 0 && yval !== 1) { skipped++; continue; }
     vals.slice(0, k).forEach((v, j) => Xs[j].push(v));
     Y.push(yval);
   }
-  return { Xs, Y, k };
+  return { Xs, Y, k, skipped };
 }
 
 export function lgUpdateCount() {
@@ -166,8 +167,9 @@ export function lgLoadExample() {
 
 
 export async function runLogistic() {
-  const { Xs, Y, k } = lgGetData();
+  const { Xs, Y, k, skipped } = lgGetData();
   if (k === 0) { showToast(window.t('toast-add-vars'), 'err'); return; }
+  if (skipped && (Y.length < k + 2 || !Y.includes(0) || !Y.includes(1))) { showToast(window.t('toast-y-binary'), 'err'); return; }
   if (Y.length < k + 2) { showToast(`${window.t('lbl-enter-at-least')} ${k + 2} ${window.t('obs-plural')}.`, 'err'); return; }
   if (!Y.some(y => y === 0) || !Y.some(y => y === 1)) { showToast(window.t('toast-y-binary'), 'err'); return; }
 
@@ -179,6 +181,8 @@ export async function runLogistic() {
   res.labelY = document.getElementById('lg-label-y').value || 'Y';
   res.Xs = Xs; res.Y = Y;
   lgLastResult = res;
+  res.skipped = skipped;
+  hideEl('lg-pred-result');
 
   renderLogisticResults(res);
   document.getElementById('lg-results').style.display = 'block';
@@ -210,6 +214,7 @@ function renderLogisticResults(res) {
       : res.converged === false ? (en ? 'The model did not converge.' : 'O modelo não convergiu.') : '';
 
   document.getElementById('lg-global-tests').innerHTML = `
+    ${res.skipped ? `<div class="alert alert-warn" style="margin-bottom:8px">${L(`${res.skipped} linha(s) ficaram de fora: Y diferente de 0 e 1.`, `${res.skipped} row(s) left out: Y is neither 0 nor 1.`)}</div>` : ''}
     ${fitWarn ? `<div class="alert alert-err" style="margin-bottom:8px">⚠️ ${fitWarn}</div>` : ''}
     <div class="alert ${pChi < 0.05 ? 'alert-ok' : 'alert-err'}">
       <b>${window.t('test-chi2-lr')}:</b> χ²(${k})=${chiStat.toFixed(4)}, p=${fmtP(pChi)}
@@ -223,7 +228,7 @@ function renderLogisticResults(res) {
   const pSig = p => p < 0.001 ? '***' : p < 0.01 ? '**' : p < 0.05 ? '*' : p < 0.1 ? '†' : '';
   const pClass = p => p < 0.05 ? 'sig-high' : p < 0.1 ? 'sig-med' : 'sig-none';
   const coefRows = res.beta.map((b, j) => {
-    const name = j === 0 ? 'β₀ (Intercepto)' : `β${j} (${esc(res.varNames[j - 1])})`;
+    const name = j === 0 ? `β₀ (${L('Intercepto', 'Intercept')})` : `β${j} (${esc(res.varNames[j - 1])})`;
     return `<tr>
       <td>${name}</td>
       <td>${fmt(b)}</td>
@@ -288,7 +293,7 @@ function lgBuildPredInputs(res) {
   el.innerHTML = res.varNames.map((name, i) => `
     <div class="field-group">
       <label class="field-label">X${i + 1}: ${esc(name)}</label>
-      <input class="data-input" type="number" id="lg-px-${i}" placeholder="valor" step="any" style="width:100%">
+      <input class="data-input" type="number" id="lg-px-${i}" placeholder="${L('valor', 'value')}" step="any" style="width:100%">
     </div>`).join('');
 }
 
@@ -306,13 +311,13 @@ export function runLogisticPrediction() {
   box.innerHTML = `
     <div class="pred-result">
       <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">
-        Previsão para: ${res.varNames.map((n, i) => `${esc(n)}=${xVals[i]}`).join(', ')}
+        ${window.t('lbl-forecast-for')}: ${res.varNames.map((n, i) => `${esc(n)}=${xVals[i]}`).join(', ')}
       </div>
       <div class="pred-val" style="color:${pred === 1 ? 'var(--y)' : 'var(--acc)'}">
         ${esc(res.labelY)} = ${pred} (${pred === 1 ? window.t('lbl-class-1') : window.t('lbl-class-0')})
       </div>
       <div class="pred-interval">
-        P(Y=1) = <b>${(prob * 100).toFixed(2)}%</b> &nbsp;|&nbsp; Limiar: ${threshold}<br>
+        P(Y=1) = <b>${(prob * 100).toFixed(2)}%</b> &nbsp;|&nbsp; ${L('Limiar', 'Threshold')}: ${threshold}<br>
         Logit (z) = ${z.toFixed(4)}
       </div>
     </div>`;
@@ -322,7 +327,7 @@ async function lgGenerateAI(res) {
   const box = document.getElementById('lg-ai-box');
   box.innerHTML = aiLoadingHTML();
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const coefSummary = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, OR=${res.or[j].toFixed(4)}, p=${res.pZ[j].toFixed(4)}`).join('\n');
+  const coefSummary = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, OR=${fmt(res.or[j])}, p=${fmtP(res.pZ[j])}`).join('\n');
   const stats = `Y: ${res.labelY} | X: ${res.varNames.map((n, i) => `X${i + 1}=${n}`).join(', ')} | n=${res.n}, k=${res.k}\n${coefSummary}\nR²McF=${res.mcFaddenR2.toFixed(4)}, AUC=${res.auc.toFixed(4)}, χ²=${res.chiStat.toFixed(4)}, p=${res.pChi.toFixed(6)}\nAIC=${res.aic.toFixed(2)}, BIC=${res.bic.toFixed(2)}, Accuracy=${(res.cm.acc * 100).toFixed(1)}%, F1=${(res.cm.f1 * 100).toFixed(1)}%`;
   const prompt = isEn
     ? `You are a statistics expert. Analyze this logistic regression in English (4 short paragraphs):\n\n${stats}\n\nInclude: 1) interpretation of significant ORs 2) fit quality 3) discriminative power (AUC) 4) limitations.`
@@ -330,8 +335,10 @@ async function lgGenerateAI(res) {
 
   try {
     const text = await callAI(prompt);
+    if (lgLastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
+    if (lgLastResult !== res) return;
     box.innerHTML = aiFallbackHTML(`AUC=${res.auc.toFixed(3)}, R²McF=${res.mcFaddenR2.toFixed(3)}, Acurácia=${(res.cm.acc * 100).toFixed(1)}%.`);
   }
 }
@@ -438,7 +445,7 @@ export function lgExportExcel() {
     [cell('🔁 Recall',     S.kpiLabel), cell((res.cm.rec * 100).toFixed(1) + '%',  res.cm.rec >= 0.8 ? S.good : S.warn)],
     [cell('⚖️ F1-Score',   S.kpiLabel), cell((res.cm.f1 * 100).toFixed(1) + '%',   res.cm.f1 >= 0.8 ? S.good : S.warn)],
     [cell('📊 AUC-ROC',   S.kpiLabel), cell(res.auc.toFixed(4), res.auc >= 0.8 ? S.good : res.auc < 0.6 ? S.crit : S.warn)],
-    [cell('🔬 Especific.', S.kpiLabel), cell(res.cm.spec ? (res.cm.spec * 100).toFixed(1) + '%' : 'N/A', S.even)],
+    [cell('🔬 Especific.', S.kpiLabel), cell((res.cm.spec * 100).toFixed(1) + '%', S.even)],
   ], [18, 16, 16]);
   mergeRange(wsCM, 0, 0, 0, 2);
   XLSX.utils.book_append_sheet(wb, wsCM, 'CONFUSION_MATRIX');
@@ -464,18 +471,18 @@ export function lgExportExcel() {
     { label: '❌ Falso Negativo (FN)', value: res.cm.fn, good: res.cm.fn === 0 },
   ], name), 'MODEL_KPIs');
 
-  const sigVarsLg = res.varNames.filter((_, j) => res.pZ[j + 1] < 0.05);
+  const sigVarsLg = res.varNames.filter((_, j) => res.pZ[j + 1] != null && res.pZ[j + 1] < 0.05);
   const coefRows = res.beta.map((b, j) => {
     const pv = res.pZ[j];
     const z = zebra(j);
     const base = z ? S.even : S.odd;
-    const sigS = pv < 0.05 ? S.good : S.warn;
+    const sigS = pv != null && pv < 0.05 ? S.good : S.warn;
     return [
       cell(j === 0 ? '🔢 β₀ (Intercepto)' : `📈 β${j} (${res.varNames[j - 1]})`, z ? S.kpiLabel : { ...S.kpiLabel, fill: { fgColor: { rgb: XC.ROW_BASE }, patternType: 'solid' } }),
-      cell(b, base), cell(res.seBeta[j], base), cell(res.or[j].toFixed(4), base),
-      cell(res.orLo[j].toFixed(4), base), cell(res.orHi[j].toFixed(4), base),
-      cell(res.zStat[j], base), cell(pv < 0.0001 ? '<0.0001' : pv.toFixed(4), sigS),
-      cell(sigStars(pv), sigS),
+      cell(b, base), cell(res.seBeta[j] ?? '', base), cell(fmt(res.or[j]), base),
+      cell(fmt(res.orLo[j]), base), cell(fmt(res.orHi[j]), base),
+      cell(res.zStat[j] ?? '', base), cell(fmtP(pv), sigS),
+      cell(pv == null ? '' : sigStars(pv), sigS),
     ];
   });
   const wsCoef = buildWS([
@@ -517,11 +524,11 @@ export function lgExportExcel() {
     { label: 'Acurácia', value: (res.cm.acc * 100).toFixed(1) + '%', good: res.cm.acc >= 0.8 },
     { section: '📈 VARIÁVEIS SIGNIFICATIVAS' },
     { label: 'Vars p<0.05', value: sigVarsLg.join(', ') || 'nenhuma', good: sigVarsLg.length > 0 },
-    { label: 'Maior OR', value: (() => { let mx = 0, nm = ''; res.varNames.forEach((n, i) => { if (res.or[i + 1] > mx) { mx = res.or[i + 1]; nm = n; } }); return `${nm} (OR=${mx.toFixed(3)})`; })() },
+    { label: 'Maior efeito (OR por desvio padrão)', value: (() => { let mx = -1, nm = '', o = 1; res.varNames.forEach((n, i) => { const m = mean(res.Xs[i]), e = res.beta[i + 1] * Math.sqrt(mean(res.Xs[i].map(x => (x - m) ** 2))); if (Math.abs(e) > mx) { mx = Math.abs(e); nm = n; o = Math.exp(e); } }); return `${nm} (OR=${fmt(o, 3)})`; })() },
     { section: '🔲 ERROS DE CLASSIFICAÇÃO' },
     { label: 'Falsos Positivos', value: res.cm.fp, good: res.cm.fp === 0 },
     { label: 'Falsos Negativos', value: res.cm.fn, good: res.cm.fn === 0 },
-    { label: 'Recomendação threshold', value: res.cm.fp > res.cm.fn ? '⬆️ Aumentar threshold (reduzir FP)' : '⬇️ Diminuir threshold (reduzir FN)' },
+    { label: 'Recomendação threshold', value: res.cm.fp > res.cm.fn ? '⬆️ Aumentar threshold (reduzir FP)' : res.cm.fn > res.cm.fp ? '⬇️ Diminuir threshold (reduzir FN)' : '✅ Erros equilibrados' },
     { section: '💡 RECOMENDAÇÃO' },
     { label: 'Próximo passo', value: res.auc < 0.7 ? '❌ Modelo fraco — adicionar mais features' : res.cm.fp > res.cm.fn * 2 ? '⚠️ Ajustar threshold de classificação' : '✅ Modelo adequado' },
   ], name), 'INSIGHTS');

@@ -1,7 +1,7 @@
 // Regressão linear simples e múltipla — cálculos OLS, render, diagnóstico,
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
-import { mean, sum, fmt, fmtP, esc, rmse, mae, mape, qualLabel, sigStars } from '../core/utils.js';
+import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -18,6 +18,7 @@ import { createScatterWithLine, createObsVsFitChart } from '../charts/scatterPlo
 import {
   createResidualsVsFitted, createHistogram, createQQPlot, createCookDistance,
 } from '../charts/residualPlot.js';
+import { C, axis } from '../charts/baseChart.js';
 import { createPartialEffect } from '../charts/dashboardCharts.js';
 
 // ── Estado ──
@@ -46,6 +47,7 @@ export async function runRegression() {
   try {
     lastResult = await analyze('linear', {}, { xs, ys });
   } catch (e) { showToast(window.t('toast-server-err') + e.message, 'err'); return; }
+  hideEl('pred-result');
   lastResult.labelX = document.getElementById('label-x').value || 'X';
   lastResult.labelY = document.getElementById('label-y').value || 'Y';
 
@@ -85,16 +87,17 @@ function renderPadrao(res) {
   const strengthKey = Math.abs(res.r) > 0.8 ? 'corr-strong' : Math.abs(res.r) > 0.5 ? 'corr-moderate' : 'corr-weak';
   document.getElementById('interp-padrao').innerHTML = `
     <div class="interp-box">
-      ${window.t('corr-equation-lbl')} <b>Ŷ = ${fmt(res.b0)} + ${fmt(res.b1)}·X</b><br>
+      ${window.t('corr-equation-lbl')} <b>Ŷ = ${fmt(res.b0)}${term(res.b1)}·X</b><br>
       ${window.t('corr-prefix')} ${window.t(strengthKey)} ${window.t('corr-and')} ${window.t(dirKey)} (r = ${fmt(res.r)}).
       ${window.t('corr-explains')} <b>${(res.r2 * 100).toFixed(1)}%</b> ${window.t('corr-variance')} ${esc(res.labelY)}.
     </div>
   `;
 
+  const fx = colFmt(res.xs), fy = colFmt(res.ys), fr = colFmt(res.resid);
   const rows = res.xs.map((x, i) => `
     <tr>
-      <td>${i + 1}</td><td>${x.toFixed(3)}</td><td>${res.ys[i].toFixed(3)}</td>
-      <td>${res.yhat[i].toFixed(3)}</td><td>${res.resid[i].toFixed(3)}</td>
+      <td>${i + 1}</td><td>${fx(x)}</td><td>${fy(res.ys[i])}</td>
+      <td>${fy(res.yhat[i])}</td><td>${fr(res.resid[i])}</td>
     </tr>`).join('');
   document.getElementById('resid-tbl-padrao').innerHTML = `
     <table class="data-table">
@@ -150,15 +153,15 @@ function renderAvancado(res) {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: '#9B9AB8', font: { size: 10 } } } },
       scales: {
-        x: { type: 'linear', title: { display: true, text: res.labelX, color: '#7B6FFF' }, ticks: { color: '#9B9AB8' }, grid: { color: '#1E1E2E' } },
-        y: { type: 'linear', title: { display: true, text: res.labelY, color: '#00D4A0' }, ticks: { color: '#9B9AB8' }, grid: { color: '#1E1E2E' } },
+        x: { type: 'linear', ...axis(res.labelX, C.x) },
+        y: { type: 'linear', ...axis(res.labelY, C.y) },
       },
     },
   });
 
   const ciB1Lo = res.b1 - res.t95 * res.se_b1, ciB1Hi = res.b1 + res.t95 * res.se_b1;
   const ciB0Lo = res.b0 - res.t95 * res.se_b0, ciB0Hi = res.b0 + res.t95 * res.se_b0;
-  document.getElementById('tests-avancado').innerHTML = `
+  document.getElementById('tests-avancado').innerHTML = res.perfect ? `<div class="alert alert-warn" style="margin-top:12px">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
       <div class="alert ${res.p_b1 < 0.05 ? 'alert-ok' : 'alert-warn'}">
         <b>β₁:</b> t=${fmt(res.t_b1)}, p=${fmtP(res.p_b1)} ${res.p_b1 < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}<br>
@@ -193,15 +196,17 @@ async function generateAIInsight(res) {
   box.innerHTML = aiLoadingHTML();
 
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const stats = `X: ${res.labelX}, Y: ${res.labelY}, n=${res.n}\nβ₀=${res.b0.toFixed(4)}, β₁=${res.b1.toFixed(4)}, R²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}\nr=${res.r.toFixed(4)}, SE=${res.se.toFixed(4)}, F=${res.Fstat.toFixed(4)}, p(F)=${res.pF.toFixed(6)}\nt(β₁)=${res.t_b1.toFixed(4)}, p=${res.p_b1.toFixed(6)} | t(β₀)=${res.t_b0.toFixed(4)}, p=${res.p_b0.toFixed(6)}`;
+  const stats = `X: ${res.labelX}, Y: ${res.labelY}, n=${res.n}\nβ₀=${res.b0.toFixed(4)}, β₁=${res.b1.toFixed(4)}, R²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}\nr=${res.r.toFixed(4)}, SE=${res.se.toFixed(4)}, F=${fmt(res.Fstat)}, p(F)=${res.pF.toFixed(6)}\nt(β₁)=${fmt(res.t_b1)}, p=${res.p_b1.toFixed(6)} | t(β₀)=${fmt(res.t_b0)}, p=${res.p_b0.toFixed(6)}`;
   const prompt = isEn
     ? `You are a statistics expert. Analyze these simple linear regression results and provide a clear, objective interpretation in English (3-4 short paragraphs):\n\n${stats}\n\nInclude: 1) practical meaning of the equation 2) fit quality (R²) in plain language 3) statistical significance and its implications 4) one important limitation or caveat.\n\nBe direct and use accessible language.`
     : `Você é um especialista em estatística. Analise estes resultados de regressão linear simples e forneça uma interpretação clara e objetiva em português (3-4 parágrafos curtos):\n\n${stats}\n\nInclua: 1) o que a equação significa praticamente 2) qualidade do ajuste (R²) em linguagem simples 3) significância estatística e o que isso implica 4) uma limitação ou ressalva importante.\n\nSeja direto e use linguagem acessível.`;
 
   try {
     const text = await callAI(prompt);
+    if (lastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
+    if (lastResult !== res) return;
     console.warn('generateAIInsight error:', e.message);
     const corrStr = Math.abs(res.r) > 0.8 ? window.t('corr-strong') : Math.abs(res.r) > 0.5 ? window.t('corr-moderate') : window.t('corr-weak');
     box.innerHTML = aiFallbackHTML(
@@ -232,10 +237,10 @@ export function runPrediction() {
   box.innerHTML = `
     <div class="pred-result">
       <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">${window.t('lbl-forecast-for')} ${esc(res.labelX)} = ${xNew}</div>
-      <div class="pred-val">${esc(res.labelY)} ≈ ${yhat.toFixed(4)}</div>
+      <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(yhat)}</div>
       <div class="pred-interval">
-        ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${icLo.toFixed(4)}, ${icHi.toFixed(4)}]<br>
-        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${ipLo.toFixed(4)}, ${ipHi.toFixed(4)}]
+        ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${fmt(icLo)}, ${fmt(icHi)}]<br>
+        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(ipLo)}, ${fmt(ipHi)}]
       </div>
     </div>`;
 }
@@ -245,7 +250,7 @@ function buildDiagnostic(res) {
 
   const { sw, bp, dw } = res;
 
-  document.getElementById('diag-tests').innerHTML = `
+  document.getElementById('diag-tests').innerHTML = res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
     <div class="diag-grid">
       <div class="alert ${sw.p > 0.05 ? 'alert-ok' : 'alert-err'}">
         <b>Shapiro-Wilk:</b> W=${sw.W.toFixed(4)}, p=${fmtP(sw.p)}<br>
@@ -277,11 +282,12 @@ function buildDiagnostic(res) {
   if (chartCook) chartCook.destroy();
   chartCook = createCookDistance('chart-cook', res.cooks_d, res.n);
 
+  const fx = colFmt(res.xs), fy = colFmt(res.ys);
   const rows = res.xs.map((x, i) => {
     const isOut = Math.abs(res.resid_std[i]) > 2.5;
     const isInfl = res.cooks_d[i] > 4 / res.n;
     return `<tr>
-      <td>${i + 1}</td><td>${x.toFixed(3)}</td><td>${res.ys[i].toFixed(3)}</td>
+      <td>${i + 1}</td><td>${fx(x)}</td><td>${fy(res.ys[i])}</td>
       <td>${res.hi[i].toFixed(4)}</td>
       <td style="color:${isOut ? 'var(--acc)' : 'inherit'}">${res.resid_std[i].toFixed(3)}</td>
       <td style="color:${isInfl ? 'var(--acc)' : 'inherit'}">${res.cooks_d[i].toFixed(4)}</td>
@@ -412,19 +418,19 @@ export function exportExcel() {
     { section: '📊 QUALIDADE DO AJUSTE' },
     { label: '📈 R²', value: res.r2.toFixed(6), note: 'Variância explicada (0–1)', good: res.r2 >= 0.7 ? true : res.r2 < 0.4 ? false : null },
     { label: '📉 R² Ajustado', value: res.r2adj.toFixed(6), note: qualLabel(res.r2adj), good: res.r2adj >= 0.7 ? true : res.r2adj < 0.4 ? false : null },
-    { label: '🔗 r de Pearson', value: res.r.toFixed(4), note: Math.abs(res.r) >= 0.8 ? '💪 Correlação forte' : '📊 Correlação moderada' },
+    { label: '🔗 r de Pearson', value: res.r.toFixed(4), note: Math.abs(res.r) >= 0.8 ? '💪 Correlação forte' : Math.abs(res.r) >= 0.5 ? '📊 Correlação moderada' : '⚠️ Correlação fraca' },
     { section: '📏 ERROS' },
     { label: '📐 MAE', value: _mae.toFixed(6), note: 'Erro médio absoluto' },
     { label: '📐 RMSE', value: _rmse.toFixed(6), note: 'Raiz do erro quadrático médio' },
     { label: '📊 MAPE (%)', value: _mape != null ? _mape.toFixed(2) + '%' : 'N/A', note: 'Erro percentual médio' },
     { label: '🔧 Erro Padrão', value: res.se.toFixed(6) },
     { section: '⚗️ SIGNIFICÂNCIA' },
-    { label: '📊 F-estatístico', value: res.Fstat.toFixed(4) },
+    { label: '📊 F-estatístico', value: fmt(res.Fstat) },
     { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), note: 'p < 0.05 = significativo', good: isSignif },
     { label: '✅ Significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
     { section: '📐 COEFICIENTES' },
-    { label: '🔢 β₀ (Intercepto)', value: res.b0.toFixed(6) },
-    { label: '📈 β₁ (Inclinação)', value: res.b1.toFixed(6), note: res.b1 >= 0 ? '↑ Relação positiva' : '↓ Relação negativa' },
+    { label: '🔢 β₀ (Intercepto)', value: fmt(res.b0, 6) },
+    { label: '📈 β₁ (Inclinação)', value: fmt(res.b1, 6), note: res.b1 >= 0 ? '↑ Relação positiva' : '↓ Relação negativa' },
     { section: '🔍 AMOSTRA' },
     { label: '🔢 n (observações)', value: res.n },
     { label: '🚨 Outliers (|std|>2)', value: nOutliers, good: nOutliers === 0 ? true : null },
@@ -466,7 +472,7 @@ export function exportExcel() {
       { label: '🚨 Outliers', value: nOutliers, good: nOutliers === 0 },
     ],
     name, 'Linear Simples',
-    [['📐 Equação', `Ŷ = ${res.b0.toFixed(4)} + ${res.b1.toFixed(4)} × ${res.labelX}`]],
+    [['📐 Equação', `Ŷ = ${fmt(res.b0)}${term(res.b1)} × ${res.labelX}`]],
     [
       '→ PREDICTION_ANALYSIS: selecione Real + Previsto → Inserir → Gráfico de Dispersão',
       '→ MODEL_COMPARISON: Inserir → Tabela Dinâmica → Métrica por Modelo',
@@ -480,7 +486,7 @@ export function exportExcel() {
     { label: 'Ajuste global', value: qualLabel(res.r2adj), note: `R²adj = ${(res.r2adj * 100).toFixed(1)}%`, good: res.r2adj >= 0.7 },
     { label: 'Modelo significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
     { section: '📈 IMPACTO DA VARIÁVEL' },
-    { label: `Efeito de ${res.labelX}`, value: `Para cada +1 unidade → ${res.labelY} ${res.b1 >= 0 ? 'aumenta' : 'diminui'} ${Math.abs(res.b1).toFixed(4)}` },
+    { label: `Efeito de ${res.labelX}`, value: `Para cada +1 unidade → ${res.labelY} ${res.b1 >= 0 ? 'aumenta' : 'diminui'} ${fmt(Math.abs(res.b1))}` },
     { label: 'Força da correlação', value: Math.abs(res.r) >= 0.8 ? '💪 Forte' : Math.abs(res.r) >= 0.5 ? '📊 Moderada' : '⚠️ Fraca', note: `r = ${res.r.toFixed(4)}` },
     { section: '🚨 OUTLIERS & INFLUÊNCIA' },
     { label: 'Outliers detectados', value: nOutliers, good: nOutliers === 0, note: '|resíduo std| > 2' },
@@ -689,6 +695,7 @@ export async function runMultiple() {
   res.Xs = Xs;
   res.Y = Y;
   mLastResult = res;
+  hideEl('m-pred-result');
 
   renderMultipleResults(res);
   document.getElementById('m-results').style.display = 'block';
@@ -702,7 +709,7 @@ function renderMultipleResults(res) {
   const { beta, varNames, labelY, r2, r2adj, se, n, k, Fstat, pF, SSR, SSE, SST, MSR, MSE, df_resid } = res;
 
   let eq = `Ŷ = ${fmt(beta[0])}`;
-  varNames.forEach((name, i) => { eq += ` + ${fmt(beta[i + 1])}·X${i + 1}(${name})`; });
+  varNames.forEach((name, i) => { eq += `${term(beta[i + 1])}·X${i + 1}(${name})`; });
   document.getElementById('m-equation').innerHTML = `<b>${esc(eq)}</b>`;
 
   const _rmseM = rmse(res.resid);
@@ -718,7 +725,7 @@ function renderMultipleResults(res) {
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${k}</div><div class="metric-lab">${window.t('reg-predictors')}</div></div>
   `;
 
-  document.getElementById('m-global-tests').innerHTML = `
+  document.getElementById('m-global-tests').innerHTML = res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
     <div class="alert ${pF < 0.05 ? 'alert-ok' : 'alert-err'}">
       <b>${window.t('test-f-global')}:</b> F(${k}, ${df_resid})=${fmt(Fstat)}, p=${fmtP(pF)}
       — ${window.t('anova-regression')} ${pF < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}
@@ -727,7 +734,7 @@ function renderMultipleResults(res) {
   const pSig = p => p < 0.001 ? '***' : p < 0.01 ? '**' : p < 0.05 ? '*' : p < 0.1 ? '†' : '';
   const pClass = p => p < 0.05 ? 'sig-high' : p < 0.1 ? 'sig-med' : 'sig-none';
   const coefRows = beta.map((b, j) => {
-    const name = j === 0 ? 'β₀ (Intercepto)' : `β${j} (${esc(varNames[j - 1])})`;
+    const name = j === 0 ? `β₀ (${L('Intercepto', 'Intercept')})` : `β${j} (${esc(varNames[j - 1])})`;
     return `<tr>
       <td>${name}</td>
       <td>${fmt(b)}</td>
@@ -784,22 +791,24 @@ function buildMultipleDiagnostic(res) {
 
   // alertas automáticos
   const alerts = [];
-  if (sw.p <= 0.05) alerts.push({ type: 'alert-err', msg: '✗ Normalidade dos resíduos rejeitada (Shapiro-Wilk p=' + fmtP(sw.p) + ')' });
-  if (bp.p <= 0.05) alerts.push({ type: 'alert-warn', msg: '⚠ Possível heterocedasticidade (Breusch-Pagan p=' + fmtP(bp.p) + ')' });
-  if (dw <= 1.5 || dw >= 2.5) alerts.push({ type: 'alert-warn', msg: '⚠ Possível autocorrelação nos resíduos (DW=' + dw.toFixed(3) + ')' });
+  if (sw.p <= 0.05) alerts.push({ type: 'alert-err', msg: L('✗ Normalidade dos resíduos rejeitada', '✗ Residual normality rejected') + ' (Shapiro-Wilk p=' + fmtP(sw.p) + ')' });
+  if (bp.p <= 0.05) alerts.push({ type: 'alert-warn', msg: L('⚠ Possível heterocedasticidade', '⚠ Possible heteroskedasticity') + ' (Breusch-Pagan p=' + fmtP(bp.p) + ')' });
+  if (dw <= 1.5 || dw >= 2.5) alerts.push({ type: 'alert-warn', msg: L('⚠ Possível autocorrelação nos resíduos', '⚠ Possible residual autocorrelation') + ' (DW=' + dw.toFixed(3) + ')' });
   const nOutliers = resid_std.filter(r => Math.abs(r) > 2.5).length;
-  if (nOutliers > 0) alerts.push({ type: 'alert-warn', msg: `⚠ ${nOutliers} outlier(s) detectado(s) (|resíduo std| > 2.5)` });
+  if (nOutliers > 0) alerts.push({ type: 'alert-warn', msg: L(`⚠ ${nOutliers} outlier(s) detectado(s) (|resíduo std| > 2.5)`, `⚠ ${nOutliers} outlier(s) found (|std residual| > 2.5)`) });
   const highVIF = res.vif.filter(v => v > 10).length;
-  if (highVIF > 0) alerts.push({ type: 'alert-err', msg: `✗ ${highVIF} variável(is) com VIF > 10 (multicolinearidade severa)` });
+  if (highVIF > 0) alerts.push({ type: 'alert-err', msg: L(`✗ ${highVIF} variável(is) com VIF > 10 (multicolinearidade severa)`, `✗ ${highVIF} variable(s) with VIF > 10 (severe multicollinearity)`) });
   const alertsEl = document.getElementById('m-diag-alerts');
-  if (alerts.length === 0) {
+  if (res.perfect) {
+    alertsEl.innerHTML = '';
+  } else if (alerts.length === 0) {
     alertsEl.innerHTML = `<div class="alert alert-ok">${window.t('diag-no-violations')}</div>`;
   } else {
     alertsEl.innerHTML = alerts.map(a => `<div class="alert ${a.type}" style="margin-bottom:6px">${a.msg}</div>`).join('');
   }
 
   // testes formais
-  document.getElementById('m-diag-tests').innerHTML = `
+  document.getElementById('m-diag-tests').innerHTML = res.perfect ? '' : `
     <div class="diag-grid">
       <div class="alert ${sw.p > 0.05 ? 'alert-ok' : 'alert-err'}">
         <b>Shapiro-Wilk:</b> W=${sw.W.toFixed(4)}, p=${fmtP(sw.p)}<br>
@@ -821,11 +830,12 @@ function buildMultipleDiagnostic(res) {
 
   // tabela de outliers/influência
   if (!Y || !Y.length) return;
+  const fy = colFmt(Y);
   const rows = Y.map((y, i) => {
     const isOut = Math.abs(resid_std[i]) > 2.5;
     const isInfl = cooks_d[i] > 4 / n;
     return `<tr>
-      <td>${i + 1}</td><td>${y.toFixed(3)}</td><td>${yhat[i].toFixed(3)}</td>
+      <td>${i + 1}</td><td>${fy(y)}</td><td>${fy(yhat[i])}</td>
       <td>${hi[i].toFixed(4)}</td>
       <td style="color:${isOut ? 'var(--acc)' : 'inherit'}">${resid_std[i].toFixed(3)}</td>
       <td style="color:${isInfl ? 'var(--acc)' : 'inherit'}">${cooks_d[i].toFixed(4)}</td>
@@ -849,7 +859,7 @@ function renderMultipleCharts(res) {
   MC['resFit'] = createResidualsVsFitted('m-chart-resfit', yhat, resid, 'rgba(0,212,160,.6)');
 
   destroyMC('hist');
-  MC['hist'] = createHistogram('m-chart-hist', resid, n, { bg: 'rgba(255,179,71,.5)', border: 'var(--acc2)' });
+  MC['hist'] = createHistogram('m-chart-hist', resid, n, { bg: 'rgba(255,179,71,.5)', border: '#FFB347' });
 
   destroyMC('qq');
   MC['qq'] = createQQPlot('m-chart-qq', resid_std, n, { bg: 'rgba(255,107,107,.6)' });
@@ -868,9 +878,7 @@ function renderMultipleCharts(res) {
     div.className = 'diag-card';
     div.innerHTML = `<div class="diag-title">Y vs X${idx + 1}: ${esc(varNames[idx])}</div><div class="diag-chart-wrap"><canvas id="m-partial-${idx}"></canvas></div>`;
     container.appendChild(div);
-    setTimeout(() => {
-      MC[`partial${idx}`] = createPartialEffect(`m-partial-${idx}`, xi, Y, res.beta, idx, Xs, mean, varNames, labelY);
-    }, 80);
+    MC[`partial${idx}`] = createPartialEffect(`m-partial-${idx}`, xi, Y, res.beta, idx, Xs, mean, varNames, labelY);
   });
 }
 
@@ -879,7 +887,7 @@ function buildMultiplePredInputs(res) {
   el.innerHTML = res.varNames.map((name, i) => `
     <div class="field-group">
       <label class="field-label">X${i + 1}: ${esc(name)}</label>
-      <input class="data-input" type="number" id="m-px-${i}" placeholder="valor" step="any" style="width:100%">
+      <input class="data-input" type="number" id="m-px-${i}" placeholder="${L('valor', 'value')}" step="any" style="width:100%">
     </div>`).join('');
 }
 
@@ -902,10 +910,10 @@ export async function runMultiplePrediction() {
       <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">
         ${window.t('lbl-forecast-for')}: ${res.varNames.map((n, i) => `${esc(n)}=${xVals[i]}`).join(', ')}
       </div>
-      <div class="pred-val">${esc(res.labelY)} ≈ ${pred.yhat.toFixed(4)}</div>
+      <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(pred.yhat)}</div>
       <div class="pred-interval">
-        ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${pred.icLo.toFixed(4)}, ${pred.icHi.toFixed(4)}]<br>
-        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${pred.ipLo.toFixed(4)}, ${pred.ipHi.toFixed(4)}]
+        ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${fmt(pred.icLo)}, ${fmt(pred.icHi)}]<br>
+        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}, ${fmt(pred.ipHi)}]
       </div>
     </div>`;
 }
@@ -915,18 +923,20 @@ async function mGenerateAI(res) {
   box.innerHTML = aiLoadingHTML();
 
   const isEnM = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const coefSummaryM = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, t=${res.t_beta[j].toFixed(3)}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
-  const statsM = `Y: ${res.labelY} | X: ${res.varNames.map((n, i) => `X${i + 1}=${n}`).join(', ')} | n=${res.n}, k=${res.k}\n${coefSummaryM}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F=${res.Fstat.toFixed(4)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}\nVIF: ${res.vif.map((v, i) => `${res.varNames[i]}=${v >= 9999 ? '>999' : v.toFixed(2)}`).join(', ')}`;
+  const coefSummaryM = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, t=${fmt(res.t_beta[j])}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
+  const statsM = `Y: ${res.labelY} | X: ${res.varNames.map((n, i) => `X${i + 1}=${n}`).join(', ')} | n=${res.n}, k=${res.k}\n${coefSummaryM}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F=${fmt(res.Fstat)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}\nVIF: ${res.vif.map((v, i) => `${res.varNames[i]}=${v >= 9999 ? '>999' : v.toFixed(2)}`).join(', ')}`;
   const prompt = isEnM
     ? `You are a statistics expert. Analyze this multiple linear regression in English (4 short paragraphs):\n\n${statsM}\n\nInclude: 1) practical interpretation of the equation 2) which predictors are significant 3) fit quality 4) multicollinearity and caveats.`
     : `Você é especialista em estatística. Analise esta regressão linear múltipla em português (4 parágrafos curtos):\n\n${statsM}\n\nInclua: 1) equação na prática 2) quais preditores são significativos 3) qualidade do ajuste 4) multicolinearidade e ressalvas.`;
 
   try {
     const text = await callAI(prompt);
+    if (mLastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
+    if (mLastResult !== res) return;
     console.warn('mGenerateAI error:', e.message);
-    box.innerHTML = aiFallbackHTML(`R²adj=${(res.r2adj * 100).toFixed(1)}% explicado. F=${res.Fstat.toFixed(2)}, p=${fmtP(res.pF)}.`);
+    box.innerHTML = aiFallbackHTML(`R²adj=${(res.r2adj * 100).toFixed(1)}% explicado. F=${fmt(res.Fstat)}, p=${fmtP(res.pF)}.`);
   }
 }
 
@@ -1035,7 +1045,7 @@ export function mExportExcel() {
     { label: '📐 MAE', value: _mae.toFixed(6) }, { label: '📐 RMSE', value: _rmse.toFixed(6) },
     { label: '📊 MAPE %', value: _mape != null ? _mape.toFixed(2) + '%' : 'N/A' },
     { section: '⚗️ SIGNIFICÂNCIA' },
-    { label: '📊 F-stat', value: res.Fstat.toFixed(4) },
+    { label: '📊 F-stat', value: fmt(res.Fstat) },
     { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), good: isSignif },
     { label: '✅ Significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
     { label: '📋 Vars significativas', value: sigVars.join(', ') || 'nenhuma', good: sigVars.length > 0 },
@@ -1099,14 +1109,15 @@ export function mExportExcel() {
     ['→ PREDICTION_ANALYSIS: Real vs Previsto → Dispersão', '→ COEFICIENTES: ordenar p-valor para variáveis-chave', '→ MODEL_COMPARISON: Tabela Dinâmica Métrica por Modelo', '→ Slicer em VIF para identificar multicolinearidade']
   ), 'DASHBOARD');
 
-  const majorVar = (() => { let mx = 0, nm = ''; res.varNames.forEach((n, i) => { if (Math.abs(res.beta[i + 1]) > mx) { mx = Math.abs(res.beta[i + 1]); nm = n; } }); return nm; })();
+  // β cru depende da unidade de X; a comparação usa β × desvio padrão de X
+  const majorVar = (() => { let mx = 0, nm = ''; res.varNames.forEach((n, i) => { const m = mean(res.Xs[i]), v = Math.abs(res.beta[i + 1]) * Math.sqrt(mean(res.Xs[i].map(x => (x - m) ** 2))); if (v > mx) { mx = v; nm = n; } }); return nm; })();
   XLSX.utils.book_append_sheet(wb, buildInsightsSheet([
     { section: '🏆 QUALIDADE GERAL' },
     { label: 'Ajuste', value: qualLabel(res.r2adj), good: res.r2adj >= 0.7, note: `R²adj = ${(res.r2adj * 100).toFixed(1)}%` },
     { label: 'Modelo significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
     { section: '📈 VARIÁVEIS' },
     { label: 'Vars significativas', value: sigVars.join(', ') || 'nenhuma', good: sigVars.length > 0 },
-    { label: 'Maior impacto absoluto |β|', value: majorVar },
+    { label: 'Maior impacto (β padronizado)', value: majorVar },
     { section: '⚠️ DIAGNÓSTICO' },
     { label: 'Multicolinearidade', value: highVIF > 0 ? '❌ VIF crítico em ' + highVIF + ' var(s)' : '✅ VIF OK', good: highVIF === 0 },
     { label: 'Outliers', value: nOutliers, good: nOutliers === 0 },

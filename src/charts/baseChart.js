@@ -19,9 +19,9 @@ export function gridColor() {
     : 'rgba(255,255,255,.1)';
 }
 
-function tickColor() {
+export function tickColor() {
   return document.documentElement.classList.contains('light')
-    ? 'rgba(0,0,0,.35)'
+    ? 'rgba(0,0,0,.6)'
     : C.txt2;
 }
 
@@ -39,5 +39,5 @@ export function smallTicks() {
 }
 
 export function legendStyle(size = 11) {
-  return { labels: { color: C.txt2, font: { size } } };
+  return { labels: { color: tickColor(), font: { size } } };
 }

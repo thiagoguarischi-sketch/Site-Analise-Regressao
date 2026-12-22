@@ -1,6 +1,6 @@
 // Regressão polinomial — Vandermonde + OLS, comparação de graus, diagnóstico residual.
 
-import { fmt, fmtP, esc, rmse, mae, mape, qualLabel } from '../core/utils.js';
+import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
@@ -21,28 +21,30 @@ let poLastResult = null;
 let poDegree = 1;
 const POC = {};
 
-const poHints = {
-  1: 'Grau 1 = regressão linear simples',
-  2: 'Grau 2 = parábola (U ou arco)',
-  3: 'Grau 3 = curva cúbica (inflexão)',
-  4: 'Grau 4 = dois vales/picos',
-  5: 'Grau 5 = curva muito flexível',
-  6: 'Grau 6 = ajuste muito alto (risco de overfitting)',
-};
+const poHints = d => ({
+  1: L('Grau 1 = regressão linear simples', 'Degree 1 = simple linear regression'),
+  2: L('Grau 2 = parábola (U ou arco)', 'Degree 2 = parabola (U or arch)'),
+  3: L('Grau 3 = curva cúbica (inflexão)', 'Degree 3 = cubic curve (inflection)'),
+  4: L('Grau 4 = dois vales/picos', 'Degree 4 = two valleys/peaks'),
+  5: L('Grau 5 = curva muito flexível', 'Degree 5 = very flexible curve'),
+  6: L('Grau 6 = ajuste muito alto (risco de overfitting)', 'Degree 6 = very tight fit (overfitting risk)'),
+}[d] || '');
 
 export function poSetDegree(d, btn) {
   poDegree = d;
   document.querySelectorAll('#po-degree-btns .degree-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
-  document.getElementById('po-degree-hint').textContent = poHints[d] || '';
+  document.getElementById('po-degree-hint').textContent = poHints(d);
 }
 
 async function computePolynomial(xs, ys, degree) {
   return analyze('polynomial', { degree }, { xs, ys });
 }
 
-function poEval(beta, x) {
-  return beta.reduce((s, b, j) => s + b * Math.pow(x, j), 0);
+// Avalia na variável padronizada: potências de x bruto (ex.: ano) perdem precisão
+function poEval(res, x) {
+  const u = (x - res.center) / res.scale;
+  return res.betaU.reduceRight((s, b) => s * u + b, 0);
 }
 
 export async function poAutoSelectDegree() {
@@ -170,6 +172,7 @@ export async function runPolynomial() {
   if (!res) { showToast(window.t('toast-calc-err-poly'), 'err'); return; }
   res.xs = xs; res.ys = ys; res.labelX = lx; res.labelY = ly;
   poLastResult = res;
+  hideEl('po-pred-result');
 
   renderPolynomialResults(res, xs, ys, lx, ly);
   document.getElementById('po-results').style.display = 'block';
@@ -180,7 +183,6 @@ export async function runPolynomial() {
 
 async function renderPolynomialResults(res, xs, ys, lx, ly) {
   const compareEl = document.getElementById('po-degree-compare');
-  compareEl.innerHTML = '';
   let bestDeg = 1, bestR2adj = -Infinity;
   const maxDeg = Math.min(6, xs.length - 2);
   const degResults = [];
@@ -191,6 +193,8 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
       if (r && r.r2adj > bestR2adj) { bestR2adj = r.r2adj; bestDeg = d; }
     } catch (_) {}
   }
+  if (poLastResult !== res) return; // outro cálculo começou enquanto os graus eram comparados
+  compareEl.innerHTML = '';
   for (const { d, r } of degResults) {
     if (!r) continue;
     const isBest = d === bestDeg;
@@ -201,7 +205,7 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
       document.querySelectorAll('#po-degree-btns .degree-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === d));
       runPolynomial();
     };
-    card.innerHTML = `<div class="dc-degree">Grau ${d}${isBest ? ' ★' : ''}</div><div class="dc-r2">${r.r2.toFixed(3)}</div><div class="dc-r2adj">R²adj ${r.r2adj.toFixed(3)}</div>`;
+    card.innerHTML = `<div class="dc-degree">${window.t('reg-degree-lbl')} ${d}${isBest ? ' ★' : ''}</div><div class="dc-r2">${r.r2.toFixed(3)}</div><div class="dc-r2adj">R²adj ${r.r2adj.toFixed(3)}</div>`;
     compareEl.appendChild(card);
   }
   document.getElementById('po-best-degree-alert').innerHTML =
@@ -209,9 +213,8 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
 
   const superscript = ['', '', '²', '³', '⁴', '⁵', '⁶'];
   const eqParts = res.beta.map((b, j) => {
-    if (j === 0) return `${b >= 0 ? '' : '-'}${Math.abs(b).toFixed(4)}`;
-    const sign = b >= 0 ? ' + ' : ' - ';
-    return `${sign}${Math.abs(b).toFixed(4)}·X${superscript[j] ?? '^' + j}`;
+    if (j === 0) return fmt(b);
+    return `${term(b)}·X${superscript[j] ?? '^' + j}`;
   });
   document.getElementById('po-equation').innerHTML = `<b>Ŷ = ${eqParts.join('')}</b>`;
 
@@ -223,7 +226,7 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${res.n}</div><div class="metric-lab">n</div></div>
     <div class="metric"><div class="metric-val" style="color:var(--x)">${res.degree}</div><div class="metric-lab">${window.t('reg-degree-lbl')}</div></div>`;
 
-  document.getElementById('po-global-tests').innerHTML = `
+  document.getElementById('po-global-tests').innerHTML = res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na curva. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the curve. t, F and residual tests do not apply.')}</div>` : `
     <div class="alert ${res.pF < 0.05 ? 'alert-ok' : 'alert-err'}">
       <b>${window.t('test-f-global')}:</b> F(${res.df_reg},${res.df_resid})=${fmt(res.Fstat)}, p=${fmtP(res.pF)}
       — ${window.t('anova-regression')} ${res.pF < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}
@@ -260,21 +263,22 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
   const nPts = 120;
   const step = (xMax - xMin) / nPts;
   const lineXs = Array.from({ length: nPts + 1 }, (_, i) => xMin + i * step);
-  const lineYs = lineXs.map(x => poEval(res.beta, x));
+  const lineYs = lineXs.map(x => poEval(res, x));
 
   Object.keys(POC).forEach(k => { if (POC[k]) { POC[k].destroy(); delete POC[k]; } });
 
   POC.main   = createPolynomialCurve('po-chart-main', xs, ys, lineXs, lineYs, res.degree, lx, ly);
   POC.resfit = createResidualsVsFitted('po-chart-resfit', res.yhat, res.resid, 'rgba(255,179,71,.6)');
-  POC.hist   = createHistogram('po-chart-hist', res.resid, res.n, { bg: 'rgba(255,179,71,.5)', border: 'var(--acc2)' });
+  POC.hist   = createHistogram('po-chart-hist', res.resid, res.n, { bg: 'rgba(255,179,71,.5)', border: '#FFB347' });
   POC.qq     = createQQPlot('po-chart-qq', res.resid_std, res.n, { bg: 'rgba(255,179,71,.6)', lineColor: 'rgba(255,255,255,.2)' });
 
+  const fx = colFmt(xs), fy = colFmt(ys), fr = colFmt(res.resid);
   const rRows = xs.map((x, i) => `<tr>
     <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${i + 1}</td>
-    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${x.toFixed(3)}</td>
-    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${ys[i].toFixed(3)}</td>
-    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${res.yhat[i].toFixed(3)}</td>
-    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px;color:${Math.abs(res.resid_std[i]) > 2 ? 'var(--acc)' : 'inherit'}">${res.resid[i].toFixed(3)}</td>
+    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${fx(x)}</td>
+    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${fy(ys[i])}</td>
+    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px">${fy(res.yhat[i])}</td>
+    <td style="padding:4px 8px;border-bottom:1px solid var(--brd);font-size:11px;color:${Math.abs(res.resid_std[i]) > 2 ? 'var(--acc)' : 'inherit'}">${fr(res.resid[i])}</td>
   </tr>`).join('');
   document.getElementById('po-resid-mini').innerHTML = `
     <table style="width:100%;border-collapse:collapse">
@@ -304,9 +308,9 @@ export async function poRunPrediction() {
   box.innerHTML = `
     <div class="pred-result">
       <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">${window.t('lbl-forecast-for')} ${esc(res.labelX)} = ${xNew}</div>
-      <div class="pred-val">${esc(res.labelY)} ≈ ${pred.yhat.toFixed(4)}</div>
+      <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(pred.yhat)}</div>
       <div class="pred-interval">
-        ${window.t('lbl-ip')} 95% ${window.t('lbl-ind-interval')}: [${pred.ipLo.toFixed(4)}, ${pred.ipHi.toFixed(4)}]<br>
+        ${window.t('lbl-ip')} 95% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}, ${fmt(pred.ipHi)}]<br>
         ${window.t('lbl-degree')} ${res.degree} | R²adj = ${res.r2adj.toFixed(4)}
       </div>
     </div>`;
@@ -317,16 +321,18 @@ async function poGenerateAI(res) {
   box.innerHTML = aiLoadingHTML();
   const superFull = ['β₀', 'β₁·X', 'β₂·X²', 'β₃·X³', 'β₄·X⁴', 'β₅·X⁵', 'β₆·X⁶'];
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const coefSummary = res.beta.map((b, j) => `${superFull[j] || 'β' + j} = ${b.toFixed(6)}, t=${res.t_beta[j].toFixed(3)}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
-  const stats = `X: ${res.labelX}, Y: ${res.labelY}, degree=${res.degree}, n=${res.n}\n${coefSummary}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F(${res.df_reg},${res.df_resid})=${res.Fstat.toFixed(4)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}`;
+  const coefSummary = res.beta.map((b, j) => `${superFull[j] || 'β' + j} = ${fmt(b, 6)}, t=${fmt(res.t_beta[j])}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
+  const stats = `X: ${res.labelX}, Y: ${res.labelY}, degree=${res.degree}, n=${res.n}\n${coefSummary}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F(${res.df_reg},${res.df_resid})=${fmt(res.Fstat)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}`;
   const prompt = isEn
     ? `You are a statistics expert. Analyze this polynomial regression in English (3-4 short paragraphs):\n\n${stats}\n\nInclude: 1) curve interpretation 2) fit quality 3) significance 4) overfitting risk if degree > 3.`
     : `Você é especialista em estatística. Analise esta regressão polinomial em português (3-4 parágrafos curtos):\n\n${stats}\n\nInclua: 1) interpretação da curva 2) qualidade do ajuste 3) significância 4) risco de overfitting se grau > 3.`;
   try {
     const text = await callAI(prompt);
+    if (poLastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
-    box.innerHTML = aiFallbackHTML(`R²=${(res.r2 * 100).toFixed(1)}%, R²adj=${(res.r2adj * 100).toFixed(1)}%. F=${res.Fstat.toFixed(2)}, p=${fmtP(res.pF)}. Grau ${res.degree}.`);
+    if (poLastResult !== res) return;
+    box.innerHTML = aiFallbackHTML(`R²=${(res.r2 * 100).toFixed(1)}%, R²adj=${(res.r2adj * 100).toFixed(1)}%. F=${fmt(res.Fstat)}, p=${fmtP(res.pF)}. Grau ${res.degree}.`);
   }
 }
 
@@ -422,7 +428,7 @@ export async function poExportExcel() {
     { label: '📐 MAE', value: _mae.toFixed(6) }, { label: '📐 RMSE', value: _rmse.toFixed(6) },
     { label: '📊 MAPE %', value: _mape != null ? _mape.toFixed(2) + '%' : 'N/A' },
     { section: '⚗️ SIGNIFICÂNCIA' },
-    { label: '📊 F-stat', value: res.Fstat.toFixed(4) },
+    { label: '📊 F-stat', value: fmt(res.Fstat) },
     { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), good: isSignif },
     { section: '⚠️ OVERFITTING' },
     { label: '⚠️ Risco', value: res.degree >= 5 ? '🔴 ALTO' : res.degree >= 4 ? '🟡 MODERADO' : '🟢 BAIXO', good: res.degree < 4, note: `Grau ${res.degree}` },
@@ -432,7 +438,8 @@ export async function poExportExcel() {
   let bestR2adj = -Infinity, bestDeg = 1;
   const degData = [];
   for (let d = 1; d <= Math.min(6, res.xs.length - 2); d++) {
-    const r = await computePolynomial(res.xs, res.ys, d);
+    let r = null;
+    try { r = await computePolynomial(res.xs, res.ys, d); } catch (_) { continue; } // grau acima do que os valores de X permitem
     if (r && r.r2adj > bestR2adj) { bestR2adj = r.r2adj; bestDeg = d; }
     if (r) degData.push([d, r.r2, r.r2adj]);
   }
@@ -459,7 +466,7 @@ export async function poExportExcel() {
       { label: '⚠️ Overfitting', value: res.degree >= 5 ? '🔴 ALTO' : res.degree >= 4 ? '🟡 MODERADO' : '🟢 BAIXO', good: res.degree < 4 },
     ],
     name, tipo,
-    [['📐 Equação', res.beta.map((b, j) => j === 0 ? b.toFixed(4) : ` + ${b.toFixed(4)}·X^${j}`).join('')]],
+    [['📐 Equação', res.beta.map((b, j) => j === 0 ? fmt(b) : `${term(b)}·X^${j}`).join('')]],
     ['→ DEGREE_COMPARISON: R²adj por grau → escolher o melhor grau', '→ PREDICTION_ANALYSIS: Real vs Previsto → gráfico de linha', '→ MODEL_COMPARISON: Slicer por Grau para comparar']
   ), 'DASHBOARD');
 

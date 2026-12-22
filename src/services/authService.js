@@ -2,7 +2,7 @@
 
 import { db } from './supabaseService.js';
 import { AI_EDGE_URL, SUPABASE_ANON_KEY } from '../config/constants.js';
-import { esc } from '../core/utils.js';
+import { esc, L } from '../core/utils.js';
 
 export async function signUp(email, password, name) {
   const { data, error } = await db.auth.signUp({
@@ -60,7 +60,7 @@ export async function callAI(prompt) {
 
 export function aiLoadingHTML() {
   return `<div class="ai-insight">
-    <div class="ai-insight-title">✦ INTERPRETAÇÃO COM IA</div>
+    <div class="ai-insight-title">✦ ${L("INTERPRETAÇÃO COM IA", "AI INTERPRETATION")}</div>
     <div class="ai-thinking">
       <div class="ai-thinking-dot"></div>
       <div class="ai-thinking-dot"></div>
@@ -77,14 +77,14 @@ export function aiResultHTML(text) {
     .replace(/\n\n/g, '</p><p style="margin-top:8px">')
     .replace(/\n/g, '<br>');
   return `<div class="ai-insight">
-    <div class="ai-insight-title">✦ INTERPRETAÇÃO COM IA</div>
+    <div class="ai-insight-title">✦ ${L("INTERPRETAÇÃO COM IA", "AI INTERPRETATION")}</div>
     <div class="ai-insight-text">${safe}</div>
   </div>`;
 }
 
 export function aiFallbackHTML(fallback) {
   return `<div class="ai-insight">
-    <div class="ai-insight-title">✦ INTERPRETAÇÃO COM IA</div>
+    <div class="ai-insight-title">✦ ${L("INTERPRETAÇÃO COM IA", "AI INTERPRETATION")}</div>
     <div class="ai-insight-text" style="color:var(--txt3)">${fallback}</div>
   </div>`;
 }

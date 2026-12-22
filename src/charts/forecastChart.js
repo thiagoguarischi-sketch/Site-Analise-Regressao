@@ -24,7 +24,7 @@ export function createTimeSeriesMain(canvasId, res, allLabels) {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: legendStyle(11) },
       scales: {
-        x: { type: 'linear', ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[v] || v }, grid: { color: gridColor() } },
+        x: { type: 'linear', ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[v] ?? '' }, grid: { color: gridColor() } },
         y: axis(labelY),
       },
     },
@@ -152,7 +152,7 @@ export function createARIMAMainChart(canvasId, res, allLabels) {
       plugins: { legend: legendStyle(10) },
       scales: {
         x: { type: 'linear',
-          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[Math.round(v)] || v },
+          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[v] ?? '' },
           grid: { color: gridColor() } },
         y: axis(labelY),
       },
@@ -178,7 +178,7 @@ export function createBacktestChart(canvasId, values, labels, bt, names) {
     data: { datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { ...legendStyle(10), labels: { ...legendStyle(10).labels, filter: i => i.text !== 'IC 95% Sup' } } },
+      plugins: { legend: { ...legendStyle(10), labels: { ...legendStyle(10).labels, filter: i => !['IC 95% Sup', '95% CI High'].includes(i.text) } } },
       scales: {
         x: { type: 'linear', min: from, max: values.length - 1, ticks: { color: C.txt2, font: { size: 9 }, callback: v => labels[v] ?? '' }, grid: { color: gridColor() } },
         y: smallTicks(),
@@ -256,7 +256,7 @@ export function createVARMainChart(canvasId, matrix, labels, forecast, futureN, 
       plugins: { legend: legendStyle(10) },
       scales: {
         x: { type: 'linear',
-          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[Math.round(v)] || v },
+          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[v] ?? '' },
           grid: { color: gridColor() } },
         y: smallTicks(),
       },
@@ -333,7 +333,7 @@ export function createGARCHMainChart(canvasId, res, allLabels) {
       plugins: { legend: legendStyle(9) },
       scales: {
         x: { type: 'linear',
-          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[Math.round(v)] || v },
+          ticks: { color: C.txt2, font: { size: 9 }, callback: v => allLabels[v] ?? '' },
           grid: { color: gridColor() } },
         y: axis(labelY),
       },

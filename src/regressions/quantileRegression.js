@@ -1,6 +1,6 @@
 // Regressão quantílica — pinball loss + gradient descent com adaptive lr.
 
-import { fmt, esc } from '../core/utils.js';
+import { fmt, term, L, hideEl, esc } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -140,6 +140,7 @@ export async function runQuantile() {
     const ly = document.getElementById('qr-label-y').value || 'Y';
     const quantileResults = await analyze('quantile', { taus }, { xs, ys });
     qrLastResult = { xs, ys, taus, quantileResults, lx, ly };
+    hideEl('qr-pred-result');
     qrRenderResults(qrLastResult);
     document.getElementById('qr-results').style.display = 'block';
     document.getElementById('qr-btn-save').style.display = 'inline-flex';
@@ -173,8 +174,8 @@ function qrRenderResults(res) {
     return `<tr>
       <td style="color:${color};font-weight:600">τ = ${tau}</td>
       <td>${fmt(qr.b0)}</td><td>${fmt(qr.b1)}</td>
-      <td>${qr.pinballLoss.toFixed(4)}</td>
-      <td>${qr.mae.toFixed(4)}</td>
+      <td>${fmt(qr.pinballLoss)}</td>
+      <td>${fmt(qr.mae)}</td>
       <td>${(qr.coverage * 100).toFixed(1)}%</td>
     </tr>`;
   }).join('');
@@ -217,20 +218,23 @@ export function qrRunPrediction() {
     const color = QR_COLORS[String(tau)]?.line || '#fff';
     return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--brd);font-size:13px">
       <span style="color:${color};font-weight:600">τ = ${tau}</span>
-      <span>${esc(ly)} ≈ <b>${yhat.toFixed(4)}</b></span>
+      <span>${esc(ly)} ≈ <b>${fmt(yhat)}</b></span>
     </div>`;
   }).join('');
 
+  const at = taus.map(t => quantileResults[t].b0 + quantileResults[t].b1 * xNew);
+  const crossed = at.some((v, i) => i && v < at[i - 1] - 1e-9 * Math.abs(at[i - 1]));
   const box = document.getElementById('qr-pred-result');
   box.style.display = 'block';
   const q01 = quantileResults[0.1], q09 = quantileResults[0.9];
   box.innerHTML = `
     <div class="pred-result">
-      <div style="font-size:13px;color:var(--txt2);margin-bottom:10px">Previsões para ${esc(lx)} = ${xNew}</div>
+      <div style="font-size:13px;color:var(--txt2);margin-bottom:10px">${window.t('lbl-forecast-for')} ${esc(lx)} = ${xNew}</div>
       ${rows}
       ${q01 && q09 ? `<div style="margin-top:10px;font-size:12px;color:var(--txt3)">
-        Intervalo 80% (τ0.1–τ0.9): [${(q01.b0 + q01.b1 * xNew).toFixed(4)}, ${(q09.b0 + q09.b1 * xNew).toFixed(4)}]
+        ${L('Intervalo 80%', '80% interval')} (τ0.1–τ0.9): [${fmt(q01.b0 + q01.b1 * xNew)}, ${fmt(q09.b0 + q09.b1 * xNew)}]
       </div>` : ''}
+      ${crossed ? `<div class="alert alert-warn" style="margin-top:8px">${L('Os quantis se cruzam neste X. Leia os valores como aproximação: há poucos dados ou o X está longe deles.', 'Quantiles cross at this X. Treat these values as approximate: there is little data or X is far from it.')}</div>` : ''}
     </div>`;
 }
 
@@ -250,11 +254,13 @@ async function qrGenerateAI(res) {
 
   try {
     const text = await callAI(prompt);
+    if (qrLastResult !== res) return;
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
+    if (qrLastResult !== res) return;
     const med = quantileResults[0.5];
     box.innerHTML = aiFallbackHTML(
-      `Mediana: Ŷ = ${med ? fmt(med.b0) + ' + ' + fmt(med.b1) + '·X' : '—'}. ` +
+      `Mediana: Ŷ = ${med ? fmt(med.b0) + term(med.b1) + '·X' : '—'}. ` +
       `${taus.length} quantis ajustados.`
     );
   }
@@ -362,7 +368,7 @@ export function qrExportExcel() {
         { section: `── τ = ${t} ──` },
         { label: `τ=${t} · β₀`, value: qr.b0.toFixed(4) },
         { label: `τ=${t} · β₁`, value: qr.b1.toFixed(4) },
-        { label: `τ=${t} · Pinball Loss`, value: qr.pinballLoss.toFixed(4), good: qr.pinballLoss < 1 },
+        { label: `τ=${t} · Pinball Loss`, value: fmt(qr.pinballLoss) },
         { label: `τ=${t} · MAE`, value: qr.mae.toFixed(4) },
         { label: `τ=${t} · Cobertura`, value: (qr.coverage * 100).toFixed(1) + '%' },
       ];
@@ -397,7 +403,7 @@ export function qrExportExcel() {
       { label: '🔢 Quantis', value: taus.join(', ') },
       { label: '📊 Mediana β₁ (τ=0.5)', value: med ? med.b1.toFixed(4) : '—' },
       { label: '📏 Spread β₁ (max-min)', value: slopeSpread.toFixed(4), note: slopeSpread > 0.5 * Math.abs(slopes[Math.floor(slopes.length / 2)]) ? '⚠️ Alta heterogeneidade' : '✅ Efeito uniforme' },
-      ...taus.map(t => ({ label: `🎯 τ=${t} Pinball Loss`, value: quantileResults[t].pinballLoss.toFixed(4), good: quantileResults[t].pinballLoss < 1 })),
+      ...taus.map(t => ({ label: `🎯 τ=${t} Pinball Loss`, value: fmt(quantileResults[t].pinballLoss) })),
     ],
     name, 'Quantílica', null,
     ['→ QUANTIL_COMPARISON: β₁ por τ → gráfico de linha para ver heterogeneidade', '→ MODEL_COMPARISON: Slicer por Quantil', '→ PREDICTION_ANALYSIS: múltiplas séries para curvas quantílicas']
@@ -411,7 +417,7 @@ export function qrExportExcel() {
     { label: 'β₁', value: med ? med.b1.toFixed(4) : '—' },
     { label: 'β₀', value: med ? med.b0.toFixed(4) : '—' },
     { section: '💡 RECOMENDAÇÃO' },
-    { label: 'Próximo passo', value: slopeSpread > 0.5 ? '⚠️ Efeito heterogêneo — reportar múltiplos quantis ao invés da média' : '✅ Mediana suficiente para representar o efeito' },
+    { label: 'Próximo passo', value: slopeSpread > 0.5 * Math.abs(slopes[Math.floor(slopes.length / 2)]) ? '⚠️ Efeito heterogêneo — reportar múltiplos quantis ao invés da média' : '✅ Mediana suficiente para representar o efeito' },
   ], name), 'INSIGHTS');
 
   XLSX.writeFile(wb, name.replace(/[^a-zA-Z0-9_-]/g, '_') + '_BI.xlsx');

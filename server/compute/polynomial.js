@@ -3,7 +3,7 @@
 const { mean, sum } = require('./utils');
 const { tQ, tP2, fSF } = require('./statistics');
 const { matMul, matT, matInv } = require('./matrix');
-const { constant, DataError } = require('./linear');
+const { constant, DataError, exactFit, exactStats } = require('./linear');
 
 const binom = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return r; };
 
@@ -30,7 +30,9 @@ function computePolynomial(xs, ys, degree) {
   const XtXinv = matMul(matMul(A, Uinv), matT(A));
 
   const yhat = Xmat.map(row => row.reduce((t, v, j) => t + v * betaU[j], 0));
-  const resid = ys.map((y, i) => y - yhat[i]);
+  let resid = ys.map((y, i) => y - yhat[i]);
+  const perfect = exactFit(resid, ys, 1e-12), exact = perfect ? exactStats(betaU, ys, n) : null;
+  if (perfect) resid = exact.zero;
   const ym = mean(ys);
 
   const SSE = sum(resid.map(r => r ** 2));
@@ -42,13 +44,13 @@ function computePolynomial(xs, ys, degree) {
   const r2adj = 1 - (1 - r2) * (n - 1) / Math.max(1, df_resid);
   const MSE = SSE / Math.max(1, df_resid);
   const MSR = SSR / df_reg;
-  const Fstat = MSR / Math.max(1e-15, MSE);
-  const pF = fSF(Fstat, df_reg, df_resid);
+  const Fstat = perfect ? null : MSR / MSE;
+  const pF = perfect ? 0 : fSF(Fstat, df_reg, df_resid);
   const se = Math.sqrt(MSE);
 
   const se_beta = beta.map((_, j) => se * Math.sqrt(Math.max(0, XtXinv[j][j])));
-  const t_beta  = beta.map((b, j) => b / se_beta[j]);
-  const p_beta  = t_beta.map(t => tP2(t, df_resid));
+  const t_beta  = beta.map((b, j) => (perfect ? null : b / se_beta[j]));
+  const p_beta  = perfect ? exact.p : t_beta.map(t => tP2(t, df_resid));
   const t_crit  = tQ(0.975, df_resid);
   const ci_lo   = beta.map((b, j) => b - t_crit * se_beta[j]);
   const ci_hi   = beta.map((b, j) => b + t_crit * se_beta[j]);
@@ -58,12 +60,12 @@ function computePolynomial(xs, ys, degree) {
     const M  = matMul(matMul(rv, Uinv), matT(rv));
     return Math.min(M[0][0], 0.9999);
   });
-  const resid_std = resid.map((r, i) => r / (se * Math.sqrt(Math.max(1e-10, 1 - hi[i]))));
+  const resid_std = perfect ? exact.zero : resid.map((r, i) => r / (se * Math.sqrt(Math.max(1e-10, 1 - hi[i]))));
 
   return {
     n, degree, beta, se_beta, t_beta, p_beta, ci_lo, ci_hi,
     r2, r2adj, se, SSR, SSE, SST, MSR, MSE, Fstat, pF,
-    yhat, resid, resid_std, hi, df_resid, df_reg, t_crit, ym, XtXinv, center, scale, betaU, Uinv,
+    yhat, resid, resid_std, hi, df_resid, df_reg, t_crit, ym, XtXinv, center, scale, betaU, Uinv, perfect,
   };
 }
 

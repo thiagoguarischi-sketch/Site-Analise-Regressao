@@ -2,6 +2,7 @@
 
 import { C, axis, smallTicks } from './baseChart.js';
 import { normalQ } from '../core/statistics.js';
+import { colFmt } from '../core/utils.js';
 
 export function createResidualsVsFitted(canvasId, fitted, resid, color = C.scatter) {
   return new Chart(document.getElementById(canvasId), {
@@ -25,7 +26,8 @@ export function createHistogram(canvasId, resid, n, options = {}) {
   const bw = (max - min) / nBins || 1;
   const bins = Array(nBins).fill(0);
   resid.forEach(r => { const b = Math.min(Math.floor((r - min) / bw), nBins - 1); bins[b]++; });
-  const labels = bins.map((_, i) => (min + i * bw + bw / 2).toFixed(2));
+  const mid = bins.map((_, i) => min + i * bw + bw / 2), f = colFmt(mid, 2);
+  const labels = mid.map(f);
   return new Chart(document.getElementById(canvasId), {
     type: 'bar',
     data: { labels, datasets: [{

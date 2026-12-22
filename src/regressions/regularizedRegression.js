@@ -1,7 +1,7 @@
 // Regressão regularizada — Ridge e Lasso em forma fechada (um preditor), OLS baseline
 // e sweep de λ. (Adicionado à estrutura para preservar a feature do monolito.)
 
-import { rmse } from '../core/utils.js';
+import { fmt, L, rmse } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -137,9 +137,9 @@ export async function runRegularized() {
   await new Promise(r => setTimeout(r, 30));
 
   try {
-    const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
+    const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
 
-    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, lambda, lx, ly, type: rrType };
+    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, lambda, lx, ly, type: rrType };
     rrRenderResults(rrLastResult);
     document.getElementById('rr-results').style.display = 'block';
     document.getElementById('rr-btn-save').style.display = 'inline-flex';
@@ -152,6 +152,11 @@ export async function runRegularized() {
   btn.textContent = window.t('btn-run');
 }
 
+const CV_KEY = { 'OLS (baseline)': 'ols', Ridge: 'ridge', Lasso: 'lasso' };
+const shrink = (m, ols) => (ols.b1 === 0 ? '—' : ((1 - Math.abs(m.b1 / ols.b1)) * 100).toFixed(1) + '%');
+// Menor erro fora da amostra; empate fica com o modelo mais simples (OLS primeiro)
+const cvBest = (cv, keys) => keys.reduce((b, k) => (cv[k] < cv[b] * (1 - 1e-9) ? k : b), keys[0]);
+
 function rrRenderResults(res) {
   const { xs, ys, ridge, lasso, ols, lambda, lx, ly, type } = res;
 
@@ -163,15 +168,15 @@ function rrRenderResults(res) {
       <div style="font-size:11px;font-weight:700;color:${modelColors[m.method]};margin-bottom:10px">${m.method}</div>
       <div style="display:flex;gap:16px;flex-wrap:wrap">
         <div style="text-align:center">
-          <div style="font-size:18px;font-weight:700;color:var(--y)">${m.r2.toFixed(4)}</div>
+          <div style="font-size:18px;font-weight:700;color:var(--y)">${fmt(m.r2)}</div>
           <div style="font-size:10px;color:var(--txt3);margin-top:2px">R²</div>
         </div>
         <div style="text-align:center">
-          <div style="font-size:18px;font-weight:700;color:var(--x)">${m.b1.toFixed(4)}</div>
+          <div style="font-size:18px;font-weight:700;color:var(--x)">${fmt(m.b1)}</div>
           <div style="font-size:10px;color:var(--txt3);margin-top:2px">β₁</div>
         </div>
         <div style="text-align:center">
-          <div style="font-size:18px;font-weight:700;color:var(--acc2)">${m.b0.toFixed(4)}</div>
+          <div style="font-size:18px;font-weight:700;color:var(--acc2)">${fmt(m.b0)}</div>
           <div style="font-size:10px;color:var(--txt3);margin-top:2px">β₀</div>
         </div>
       </div>
@@ -180,8 +185,8 @@ function rrRenderResults(res) {
 
   document.getElementById('rr-global-tests').innerHTML = `
     <div class="alert alert-ok">
-      λ = ${lambda} | OLS β₁ = ${ols.b1.toFixed(4)} → Ridge β₁ = ${ridge.b1.toFixed(4)} | Lasso β₁ = ${lasso.b1.toFixed(4)}<br>
-      ${window.t('rr-shrinkage-ridge')}: ${((1 - Math.abs(ridge.b1 / ols.b1)) * 100).toFixed(1)}% &nbsp;|&nbsp; ${window.t('rr-shrinkage-lasso')}: ${((1 - Math.abs(lasso.b1 / ols.b1)) * 100).toFixed(1)}%
+      λ = ${lambda} | OLS β₁ = ${fmt(ols.b1)} → Ridge β₁ = ${fmt(ridge.b1)} | Lasso β₁ = ${fmt(lasso.b1)}<br>
+      ${window.t('rr-shrinkage-ridge')}: ${shrink(ridge, ols)} &nbsp;|&nbsp; ${window.t('rr-shrinkage-lasso')}: ${shrink(lasso, ols)}
     </div>`;
 
   const xMin = Math.min(...xs), xMax = Math.max(...xs);
@@ -218,19 +223,22 @@ function rrRenderResults(res) {
     </span>`).join('');
   document.getElementById('rr-legend').innerHTML = legendItems;
 
+  const best = cvBest(res.cv, models.map(m => CV_KEY[m.method]));
   const tableRows = models.map(m => `<tr>
     <td style="color:${modelColors[m.method]};font-weight:600">${m.method}</td>
-    <td>${m.b0.toFixed(6)}</td>
-    <td>${m.b1.toFixed(6)}</td>
-    <td style="color:var(--y);font-weight:600">${m.r2.toFixed(4)}</td>
+    <td>${fmt(m.b0, 6)}</td>
+    <td>${fmt(m.b1, 6)}</td>
+    <td style="color:var(--y);font-weight:600">${fmt(m.r2)}</td>
+    <td${CV_KEY[m.method] === best ? ' style="font-weight:700"' : ''}>${fmt(res.cv[CV_KEY[m.method]])}${CV_KEY[m.method] === best ? ' ✓' : ''}</td>
     <td>${m.method === 'OLS (baseline)' ? '—' : lambda}</td>
-    <td>${m.method === 'OLS (baseline)' ? '—' : ((1 - Math.abs(m.b1 / ols.b1)) * 100).toFixed(1) + '%'}</td>
+    <td>${m.method === 'OLS (baseline)' ? '—' : shrink(m, ols)}</td>
   </tr>`).join('');
   document.getElementById('rr-coef-tbl').innerHTML = `
     <table class="data-table">
-      <thead><tr><th>${window.t('rr-model-col')}</th><th>β₀</th><th>β₁</th><th>R²</th><th>λ</th><th>${window.t('rr-shrinkage-col')}</th></tr></thead>
+      <thead><tr><th>${window.t('rr-model-col')}</th><th>β₀</th><th>β₁</th><th>R²</th><th>${L('Erro fora da amostra', 'Out-of-sample error')}</th><th>λ</th><th>${window.t('rr-shrinkage-col')}</th></tr></thead>
       <tbody>${tableRows}</tbody>
-    </table>`;
+    </table>
+    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${L('Erro fora da amostra: RMSE por validação cruzada. ✓ marca o menor. O R² sempre favorece o OLS e não serve para escolher.', 'Out-of-sample error: cross-validated RMSE. ✓ marks the lowest. R² always favors OLS and should not be used to choose.')}</p>`;
 
   document.getElementById('rr-lambda-hint').innerHTML =
     `<b>λ = ${lambda}</b>: ${window.t('rr-penalty-hint')}`;
@@ -326,7 +334,7 @@ export function rrExportExcel() {
   XLSX.utils.book_append_sheet(wb, predWS, 'PREDICTION_ANALYSIS');
 
   const olsR = rmse(olsResid), ridgeR = rmse(res.ridge.resid), lassoR = rmse(res.lasso.resid);
-  const bestModel = res.ridge.r2 >= res.lasso.r2 && res.ridge.r2 >= res.ols.r2 ? 'Ridge' : res.lasso.r2 >= res.ols.r2 ? 'Lasso' : 'OLS';
+  const bestModel = { ols: 'OLS', ridge: 'Ridge', lasso: 'Lasso' }[cvBest(res.cv, ['ols', 'ridge', 'lasso'])];
   const shrinkR = ((1 - Math.abs(res.ridge.b1 / (res.ols.b1 || 1))) * 100).toFixed(1);
   const shrinkL = ((1 - Math.abs(res.lasso.b1 / (res.ols.b1 || 1))) * 100).toFixed(1);
 
@@ -335,8 +343,9 @@ export function rrExportExcel() {
     [cell('📋 Métrica', S.hDark), cell('📊 OLS', S.hBlue), cell('🟣 Ridge', S.hPurple), cell('🟠 Lasso', S.hOrange)],
     [cell('📈 R²', S.kpiLabel), cell(res.ols.r2.toFixed(4), res.ols.r2 === Math.max(res.ols.r2, res.ridge.r2, res.lasso.r2) ? S.good : S.even), cell(res.ridge.r2.toFixed(4), res.ridge.r2 === Math.max(res.ols.r2, res.ridge.r2, res.lasso.r2) ? S.good : S.odd), cell(res.lasso.r2.toFixed(4), res.lasso.r2 === Math.max(res.ols.r2, res.ridge.r2, res.lasso.r2) ? S.good : S.even)],
     [cell('📐 RMSE', S.kpiLabel), cell(olsR.toFixed(4), olsR === Math.min(olsR, ridgeR, lassoR) ? S.good : S.odd), cell(ridgeR.toFixed(4), ridgeR === Math.min(olsR, ridgeR, lassoR) ? S.good : S.even), cell(lassoR.toFixed(4), lassoR === Math.min(olsR, ridgeR, lassoR) ? S.good : S.odd)],
-    [cell('📈 β₀', S.kpiLabel), cell(res.ols.b0.toFixed(4), S.odd), cell(res.ridge.b0.toFixed(4), S.even), cell(res.lasso.b0.toFixed(4), S.odd)],
-    [cell('📈 β₁', S.kpiLabel), cell(res.ols.b1.toFixed(4), S.even), cell(res.ridge.b1.toFixed(4), S.odd), cell(res.lasso.b1.toFixed(4), S.even)],
+    [cell('🎯 RMSE fora da amostra', S.kpiLabel), cell(fmt(res.cv.ols), bestModel === 'OLS' ? S.good : S.odd), cell(fmt(res.cv.ridge), bestModel === 'Ridge' ? S.good : S.even), cell(fmt(res.cv.lasso), bestModel === 'Lasso' ? S.good : S.odd)],
+    [cell('📈 β₀', S.kpiLabel), cell(fmt(res.ols.b0), S.odd), cell(fmt(res.ridge.b0), S.even), cell(fmt(res.lasso.b0), S.odd)],
+    [cell('📈 β₁', S.kpiLabel), cell(fmt(res.ols.b1), S.even), cell(fmt(res.ridge.b1), S.odd), cell(fmt(res.lasso.b1), S.even)],
     [cell('📉 Shrinkage β₁', S.kpiLabel), cell('0%', S.odd), cell(shrinkR + '%', parseFloat(shrinkR) > 0 ? S.warn : S.even), cell(shrinkL + '%', parseFloat(shrinkL) > 50 ? S.crit : S.odd)],
     [cell('🏆 Melhor?', S.kpiLabel), cell(bestModel === 'OLS' ? '🏆 SIM' : '', bestModel === 'OLS' ? S.good : S.even), cell(bestModel === 'Ridge' ? '🏆 SIM' : '', bestModel === 'Ridge' ? S.good : S.odd), cell(bestModel === 'Lasso' ? '🏆 SIM' : '', bestModel === 'Lasso' ? S.good : S.even)],
     [cell('⚙️ λ', S.kpiLabel), cell('—', S.odd), cell(res.lambda, S.even), cell(res.lambda, S.odd)],
@@ -359,20 +368,20 @@ export function rrExportExcel() {
   XLSX.utils.book_append_sheet(wb, buildKPISheet([
     { section: '📌 MODELO' },
     { label: '🏷️ Nome', value: name }, { label: '⚙️ λ utilizado', value: res.lambda },
-    { label: '🏆 Melhor modelo (R²)', value: bestModel, good: true },
+    { label: '🏆 Melhor modelo (validação cruzada)', value: bestModel, good: true },
     { section: '📊 OLS (sem regularização)' },
     { label: '📈 R²', value: res.ols.r2.toFixed(4), good: res.ols.r2 >= 0.7 },
     { label: '📐 RMSE', value: olsR.toFixed(4) },
-    { label: '📈 β₁', value: res.ols.b1.toFixed(4) },
+    { label: '📈 β₁', value: fmt(res.ols.b1) },
     { section: '🟣 RIDGE' },
     { label: '📈 R²', value: res.ridge.r2.toFixed(4), good: res.ridge.r2 >= 0.7 },
     { label: '📐 RMSE', value: ridgeR.toFixed(4) },
-    { label: '📈 β₁', value: res.ridge.b1.toFixed(4) },
+    { label: '📈 β₁', value: fmt(res.ridge.b1) },
     { label: '📉 Shrinkage', value: shrinkR + '%', note: 'vs OLS' },
     { section: '🟠 LASSO' },
     { label: '📈 R²', value: res.lasso.r2.toFixed(4), good: res.lasso.r2 >= 0.7 },
     { label: '📐 RMSE', value: lassoR.toFixed(4) },
-    { label: '📈 β₁', value: res.lasso.b1.toFixed(4) },
+    { label: '📈 β₁', value: fmt(res.lasso.b1) },
     { label: '📉 Shrinkage', value: shrinkL + '%', note: 'vs OLS' },
     { label: '🎯 Seleção (β₁=0?)', value: res.lasso.b1 === 0 ? '✅ SIM — feature removida' : '❌ NÃO', good: null },
   ], name), 'MODEL_KPIs');
@@ -393,7 +402,7 @@ export function rrExportExcel() {
 
   XLSX.utils.book_append_sheet(wb, buildInsightsSheet([
     { section: '🏆 COMPARAÇÃO' },
-    { label: 'Melhor modelo (R²)', value: bestModel, good: true },
+    { label: 'Melhor modelo (validação cruzada)', value: bestModel, good: true },
     { label: 'OLS R²', value: res.ols.r2.toFixed(4), good: res.ols.r2 >= 0.7 },
     { label: 'Ridge R²', value: res.ridge.r2.toFixed(4), good: res.ridge.r2 >= 0.7 },
     { label: 'Lasso R²', value: res.lasso.r2.toFixed(4), good: res.lasso.r2 >= 0.7 },
@@ -402,8 +411,8 @@ export function rrExportExcel() {
     { label: 'Lasso shrinkage β₁', value: shrinkL + '%', note: 'vs OLS' },
     { label: 'Lasso zerou β₁?', value: res.lasso.b1 === 0 ? '✅ SIM — feature eliminada' : '❌ NÃO', good: null },
     { section: '💡 RECOMENDAÇÃO' },
-    { label: 'λ', value: res.ridge.r2 > res.ols.r2 * 0.99 ? '✅ λ adequado' : '⚠️ Testar λ menor' },
-    { label: 'Próximo passo', value: bestModel !== 'OLS' ? `✅ Usar ${bestModel} para melhor generalização` : '⚠️ Ridge/Lasso não melhoraram — verificar dados' },
+    { label: 'λ', value: Math.min(res.cv.ridge, res.cv.lasso) <= res.cv.ols * 1.01 ? '✅ λ adequado' : '⚠️ Testar λ menor' },
+    { label: 'Próximo passo', value: bestModel !== 'OLS' ? `✅ Usar ${bestModel} para melhor generalização` : '✅ Usar OLS: a penalização não reduziu o erro fora da amostra' },
   ], name), 'INSIGHTS');
 
   XLSX.writeFile(wb, name.replace(/[^a-zA-Z0-9_-]/g, '_') + '_BI.xlsx');

@@ -25,6 +25,7 @@ import { viewAnalysis, closeModal, editAnalysis, deleteAnalysis as deleteAnalysi
 import { loadShareList, shareRerender, copyShareLink, copyShareText, previewShareCard, copyOverlayLink, copyOverlayText, closeShareOverlay, triggerLoadShared, openShareWithFriendModal, closeFriendPickOverlay, sendToFriend, loadReceivedShare, deleteReceivedShare } from './ui/share.js';
 import { loadFriendsPanel, friendsRerender, searchFriends, sendFriendRequest, acceptFriendRequest, rejectFriendRequest, removeFriend, openChat, closeChat, sendMessage } from './ui/friends.js';
 import { loadHistory, updateProfileStats } from './ui/tables.js';
+import { rethemeCharts } from './charts/tema.js';
 import { yfSearchInput, yfAddTicker, yfRemoveTicker, yfLoadAll, yfSwitchView, yfToggleNormalize, yfImportOne, yfOnModelChange, yfImportPair, yfRerender } from './ui/yahooFinance.js';
 import { bcbSearchInput, bcbAddSerie, bcbRemoveSerie, bcbLoadAll, bcbSwitchView, bcbToggleNormalize, bcbImportOne, bcbOnModelChange, bcbImportPair, bcbRerender } from './ui/bcbFinance.js';
 import { crossRefresh, crossUpdateSeries, crossImportPair, crossSTModelChange, crossSTSrcChange, crossVarSrcChange, crossAddVarSeries, crossRemoveVarSeries, crossImportST } from './ui/crossImport.js';
@@ -74,6 +75,7 @@ function toggleTheme() {
   const btn = document.getElementById('theme-toggle');
   if (btn) btn.textContent = isLight ? '☀' : '🌙';
   localStorage.setItem('slope-theme', isLight ? 'light' : 'dark');
+  rethemeCharts();
 }
 
 function confirmImportWrapper() {

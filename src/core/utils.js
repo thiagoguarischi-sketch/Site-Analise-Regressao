@@ -10,7 +10,21 @@ export function arimaName(m) {
   return `${seas ? 'SARIMA' : 'ARIMA'}(${m?.p ?? '?'},${m?.d ?? '?'},${m?.q ?? '?'})${seas ? `(${g('P')},${g('D')},${g('Q')})[${m.s}]` : ''}${m?.drift ? (en ? ' + trend' : ' + tendência') : ''}${m?.log ? (en ? ' in logs' : ' em log') : ''}`;
 }
 
-export const fmt = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(4);
+// Casas fixas, salvo valores que sumiriam ("0.0000") ou ficariam ilegíveis: esses vão em notação científica
+export const fmt = (v, d = 4) => {
+  if (v == null || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  return a > 0 && a < 10 ** (1 - d) ? v.toExponential(3) : a >= 1e9 ? v.toExponential(4) : v.toFixed(d);
+};
+// Formatador de uma coluna: todas as linhas com as mesmas casas, conforme o maior valor
+export const colFmt = (values, d = 3) => {
+  const m = values.reduce((t, v) => Math.max(t, Math.abs(v) || 0), 0), dig = m > 0 && m < 1 ? d + Math.ceil(-Math.log10(m)) : d;
+  return v => (v == null || !isFinite(v) ? '—' : dig > 9 || m >= 1e9 ? v.toExponential(3) : v.toFixed(dig));
+};
+// Termo de equação com sinal: " + 2.0000" ou " − 2.0000"
+export const term = v => (v < 0 ? ` − ${fmt(-v)}` : ` + ${fmt(v)}`);
+export const L = (pt, en) => (localStorage.getItem('slope-lang') === 'en' ? en : pt);
+export const hideEl = id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; };
 export const fmtP = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
 
 // Escapa para uso seguro em HTML — inclui aspas, cobrindo também
