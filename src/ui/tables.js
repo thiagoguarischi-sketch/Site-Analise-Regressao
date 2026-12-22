@@ -2,6 +2,8 @@
 
 import { fetchAnalyses } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
+import { en } from '../core/en.js';
+import { savedKind } from './conta.js';
 import { arimaName, esc, L, fmt, fmtDate, safeId } from '../core/utils.js';
 
 export async function loadHistory() {
@@ -46,6 +48,7 @@ export async function loadHistory() {
       const isRegularizada = a.tipo === 'regularizada';
       const isCredito = a.tipo === 'risco_credito';
       const isReport = a.tipo === 'relatorio';
+      const isBuilt = a.tipo === 'construtor', built = isBuilt ? savedKind(a.dados) : [];
 
       const serieModelo = isSerie ? (a.dados?.modelo ?? 'classic') : null;
 
@@ -73,7 +76,7 @@ export async function loadHistory() {
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
-      const badgeClass = isReport ? 'history-badge-serie' : isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
+      const badgeClass = isReport || isBuilt ? 'history-badge-serie' : isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
                        : isLogistica ? 'history-badge-logistica'
                        : isPolinomial ? 'history-badge-polinomial'
                        : isSerie ? 'history-badge-serie'
@@ -81,7 +84,7 @@ export async function loadHistory() {
                        : isRegularizada ? 'history-badge-regularizada'
                        : 'history-badge-multipla';
 
-      const tipoLabel = isReport ? L('Relatório', 'Report') : isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
+      const tipoLabel = isBuilt ? L('Construtor', 'Builder') : isReport ? L('Relatório', 'Report') : isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
                       : isLogistica ? window.t('hist-tipo-logistica')
                       : isPolinomial ? `${window.t('hist-tipo-polinomial')} ${a.dados?.degree ?? '?'}`
                       : isSerie
@@ -102,7 +105,7 @@ export async function loadHistory() {
       card.innerHTML = `
         <span class="history-badge ${badgeClass}">${tipoLabel}</span>
         <div class="history-title">${esc(a.nome)}</div>
-        <div class="history-desc">${isReport ? `${Array.isArray(_dd.items) ? _dd.items.length : 0} ${L('resultado(s)', 'result(s)')}` : `${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}`}</div>
+        <div class="history-desc">${isBuilt ? `${esc(en(built[0]))} &nbsp;•&nbsp; Y: ${esc(built[1])}${built[2] === '–' ? '' : ` &nbsp;•&nbsp; n = ${esc(built[2])}`}` : isReport ? `${Array.isArray(_dd.items) ? _dd.items.length : 0} ${L('resultado(s)', 'result(s)')}` : `${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}`}</div>
         <div class="history-date">${window.t('hist-saved-on')} ${dataFormatada}</div>
         <div class="history-actions">
           <button class="btn-primary" style="font-size:12px;padding:6px 14px" onclick="viewAnalysis('${safeId(a.id)}')">🔍 ${window.t('hist-btn-view')}</button>

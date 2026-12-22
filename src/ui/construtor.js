@@ -10,7 +10,8 @@ const GROUP = /^[A-Za-z_]\w*(:[A-Za-z_]\w*)*$/;
 const lang = () => document.documentElement.lang || 'pt-BR';
 
 // se: escolha entre clássico e robusto; byCluster: a linha de cluster está aberta
-export const B = { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '', gmm: { system: true, steps: 2, collapse: true, min: '2', max: '', role: {} } };
+const fresh = () => ({ dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '', gmm: { system: true, steps: 2, collapse: true, min: '2', max: '', role: {} } });
+export const B = fresh();
 // Tipos de modelo: [código, nome na lista, nome curto, leitura do coeficiente]
 export const FAMILIES = {
   ols: ['Linear (MQO)', 'Linear', ''],
@@ -31,7 +32,7 @@ const S = () => C.getS();
 /* ───────── estado ───────── */
 export function resetBuilder() {
   const { cols, types } = S();
-  Object.assign(B, { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '', gmm: { system: true, steps: 2, collapse: true, min: '2', max: '', role: {} } });
+  Object.assign(B, fresh());
   query = '';
   if (!cols.length) return;
   const nums = cols.filter((c) => types[c] === 'num');
@@ -65,6 +66,32 @@ export function renameInBuilder(old, nn) {
   ['dep', 'filter', 'weight', 'id', 'time', 'exposure'].forEach((k) => { B[k] = f(B[k]); });
   ['terms', 'fe', 'cluster'].forEach((k) => { B[k] = B[k].map(f); });
   (S().gen || []).forEach((g) => { if (g.name === old) g.name = nn; g.expr = f(g.expr); });
+}
+
+/* ───────── modelo salvo na conta ───────── */
+// Especificação do modelo: estado da equação, variáveis criadas que ele usa e colunas de origem (só os nomes)
+export function exportSpec(formula) {
+  const { cols, gen = [] } = S(), { active, ...st } = B, need = new Set(specCols(formula)), used = [];
+  for (let i = gen.length - 1; i >= 0; i--) if (need.has(gen[i].name)) { used.unshift({ name: gen[i].name, expr: gen[i].expr }); identsOf(gen[i].expr).forEach((x) => { if (cols.includes(x)) need.add(x); }); }
+  return JSON.parse(JSON.stringify({ ...st, gen: used, cols: cols.filter((c) => need.has(c) && !gen.some((g) => g.name === c)) }));
+}
+const specGen = (sp) => (Array.isArray(sp.gen) ? sp.gen : []).filter((g) => g && IDENT.test(g.name) && typeof g.expr === 'string');
+export const missingCols = (sp) => (Array.isArray(sp.cols) ? sp.cols : []).filter((c) => typeof c === 'string' && !S().cols.includes(c));
+export async function applySpec(sp) {
+  const s = S(), gen = s.gen || [], add = [], f = fresh();
+  for (const g of specGen(sp)) {
+    const e = gen.find((x) => x.name === g.name);
+    if (e ? e.expr !== g.expr : s.cols.includes(g.name)) throw new Error(`Já existe uma coluna "${g.name}" com outra conta. Renomeie a coluna na base.`);
+    if (!e) add.push({ name: g.name, expr: g.expr });
+  }
+  // só entram campos conhecidos e do mesmo tipo
+  const take = (to, from) => Object.keys(to).forEach((k) => { const v = from && from[k]; if (Array.isArray(to[k])) { if (Array.isArray(v)) to[k] = v.filter((x) => typeof x === 'string'); } else if (k === 'role') { if (v && typeof v === 'object') to.role = Object.fromEntries(Object.entries(v).filter(([, r]) => ROLES[r])); } else if (typeof to[k] === 'object') take(to[k], v); else if (typeof v === typeof to[k] || (k === 'tau' && Number(v) > 0)) to[k] = v; });
+  take(f, sp); f.active = 'terms'; if (!FAMILIES[f.family]) f.family = 'ols';
+  if (add.length) {
+    const keep = [B.id, B.time]; B.id = f.id; B.time = f.time; // defasagens das variáveis criadas usam o painel do modelo
+    try { const all = [...gen, ...add]; store(await compute(all)); s.gen = all; } catch (e) { [B.id, B.time] = keep; throw e; }
+  }
+  Object.assign(B, f); C.onVars();
 }
 
 function parseFormulaClient(str) {

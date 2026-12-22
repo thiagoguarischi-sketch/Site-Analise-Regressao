@@ -71,7 +71,7 @@ export async function loadShareList() {
   container.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('share-loading')}</p>`;
 
   try {
-    _analyses = (await fetchAnalyses()).filter(a => a.tipo !== 'relatorio'); // relatório se envia como arquivo
+    _analyses = (await fetchAnalyses()).filter(a => !['relatorio', 'construtor'].includes(a.tipo)); // relatório e tabela se enviam como arquivo
     if (!_analyses.length) {
       container.innerHTML = `
         <div style="text-align:center;padding:40px 20px;color:var(--txt3)">

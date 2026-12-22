@@ -17,9 +17,10 @@ import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
 import { mountValidacao } from './validacao.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 import { identsOf, readIV, splitTop } from '../core/expr.js';
-import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
+import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, exportSpec, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
 import { CAUSAL_CSS, clearCausal, mountCausal } from './causal.js';
+import { checkSaved, dataLoaded, drawOpened, isOpened, listBox, onContaClick, saveModel, saveTable, setupConta, updateModel, watchLists } from './conta.js';
 import { POST_CSS, mountPost, onPostChange, onPostClick, onPostKey, setupPost } from './leitura.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
@@ -78,7 +79,7 @@ function toast(msg, kind = 'ok') {
 /* ───────────────────────── estado ───────────────────────── */
 const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), calc: new Set(), gen: [], base: '' }; // typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
 let models = loadModels();
-let lastRegReq = null, lastReg = null, lastDid = null, chartMain = null, subtab = 'dados';
+let lastRegReq = null, lastReg = null, lastSpec = null, lastDid = null, chartMain = null, subtab = 'dados';
 
 function loadModels() { try { return JSON.parse(localStorage.getItem('slope_eco_models_v1') || '[]'); } catch (_) { return []; } }
 function saveModels() { try { localStorage.setItem('slope_eco_models_v1', JSON.stringify(models)); } catch (_) { /* opcional */ } }
@@ -150,6 +151,7 @@ function setTable(rows) {
   clearOutputs();
   resetBuilder();
   renderAll();
+  dataLoaded();
 }
 
 // Identifica a base carregada (FNV-1a): o mesmo arquivo dá o mesmo código; editar células não muda a base
@@ -322,9 +324,11 @@ function skeleton() {
   </section>
 
   <section class="eco-sec" data-sec="reg">
+    <div id="eco-saved"></div>
 ${builderHTML()}
     <div id="eco-regout"></div>
     <div id="eco-postout"></div>
+    <div class="card" id="eco-acc">${listBox()}</div>
   </section>
 
   <section class="eco-sec" data-sec="did">
@@ -551,19 +555,21 @@ async function runReg() {
     await varsReady(); // variáveis criadas em dia com a grade
     const rhs = splitTop(splitTop(formula, '|')[0], '~').slice(1).join('~');
     const isIV = splitTop(rhs, '+').some(readIV);
-    const idents = specCols(formula), params = { formula, se: B.byCluster ? 'iid' : B.se, ...specParams() };
+    const idents = specCols(formula), params = { formula, se: B.byCluster ? 'iid' : B.se, ...specParams() }, spec = exportSpec(formula);
     const glm = !!params.family, re = params.family === 're', res = await api(glm ? '/glm' : isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
-    lastReg = res; lastRegReq = { idents, params, isIV };
+    lastReg = res; lastRegReq = { idents, params, isIV }; lastSpec = spec;
     const endoSet = new Set(res.endogenous || []);
     out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span${glm ? ` data-fam="${res.family}"` : ''}>${glm ? `<span>${famName(res)}</span>` : isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
       ${params.family === 'gmm' ? gmmHTML(res) : glm && !re ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${re ? reHTML(res) : isIV ? ivDiagHTML(res) : ''}`}
       <div class="eco-row" style="margin-top:12px">
         <input type="text" id="eco-modelname" value="(${models.length + 1})" style="width:160px" aria-label="Nome do modelo">
         <button class="btn-primary" data-act="addmodel">Adicionar à tabela comparativa</button>
+        <button class="btn-ghost" data-act="acc-save">Salvar na conta</button>${isOpened() ? '<button class="btn-ghost" data-act="acc-update">Atualizar o salvo</button>' : ''}
         <button class="btn-ghost" data-act="script-stata-last">Script Stata</button>
         <button class="btn-ghost" data-act="script-r-last">Script R</button></div>
+      <div class="eco-note">Na conta ficam o modelo e os resultados. As linhas da base não são enviadas.</div>
       ${glm ? '' : robustBlockHTML(res, isIV)}</div>`;
-    mountPost($('#eco-postout'), lastRegReq, res);
+    mountPost($('#eco-postout'), lastRegReq, res); checkSaved(modelRecord(res, ''), spec);
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
 
@@ -904,8 +910,8 @@ function tablePNG(t) {
 
 function renderCompare() {
   const badge = $('#eco-cmp-count'); if (badge) badge.textContent = models.length ? `(${models.length})` : '';
-  const body = $('#eco-cmp-body'); if (!body) return;
-  if (!models.length) { body.innerHTML = '<div class="eco-note">Nenhum modelo salvo ainda. Estime um modelo e clique em "Adicionar à tabela comparativa". Modelos ficam salvos neste navegador.</div>'; return; }
+  const body = $('#eco-cmp-body'); if (!body) return; const accName = $('#eco-tabname')?.value ?? '';
+  if (!models.length) { body.innerHTML = '<div class="eco-note">Nenhum modelo salvo ainda. Estime um modelo e clique em "Adicionar à tabela comparativa". Modelos ficam salvos neste navegador.</div>' + `<div style="margin-top:10px">${listBox()}</div>`; return; }
   const d = Number($('#eco-dec')?.value || 3);
   const t = enDeep(buildCompareTable({ decimals: d }));
   body.innerHTML = `<div class="eco-row" style="margin-bottom:10px">${models.map((m, i) => `<div class="eco-modelrow"><span>${i + 1}</span><input type="text" data-mname="${i}" value="${esc(m.name)}" aria-label="Nome do modelo ${i + 1}">${S.cols.length && m.base !== S.base ? '<span class="eco-badge cat">outra base</span>' : ''}<button class="x" data-act="rm-model" data-i="${i}" title="Remover">×</button></div>`).join('')}</div>
@@ -923,6 +929,11 @@ function renderCompare() {
       <button class="btn-ghost" data-act="script-stata">Script Stata (.do)</button>
       <button class="btn-ghost" data-act="script-r">Script R (.R)</button>
       <button class="btn-ghost" data-act="data-csv">Dados (.csv)</button></div>
+    <div class="eco-row" style="margin-top:8px"><span class="eco-note" style="margin:0">Conta:</span>
+      <input type="text" id="eco-tabname" value="${esc(accName)}" placeholder="Tabela de modelos" style="width:200px" aria-label="Nome da tabela na conta">
+      <button class="btn-ghost" data-act="acc-table">Salvar na conta</button>
+      <span class="eco-note" style="margin:0">Sem salvar, a tabela fica só neste navegador.</span></div>
+    ${listBox()}
     <details><summary>Pré-visualizar código LaTeX</summary><pre>${esc(enLines(toLatex(t)))}</pre></details>`;
 }
 
@@ -1009,6 +1020,10 @@ function onClick(e) {
     case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); dataEdited(); break;
     case 'addcol': { const nm = sanitizeName('col' + (S.cols.length + 1), S.cols.length, new Set(S.cols)); S.cols.push(nm); S.data[nm] = new Array(S.n).fill(null); S.types[nm] = 'num'; renderAll(); break; }
     case 'estimate': runReg(); break;
+    case 'acc-save': if (lastReg) saveModel(btn, modelRecord(lastReg, $('#eco-modelname').value), lastSpec); break;
+    case 'acc-update': if (lastReg) updateModel(btn, modelRecord(lastReg, ''), lastSpec); break;
+    case 'acc-table': saveTable(btn, $('#eco-tabname').value); break;
+    case 'acc-open': case 'acc-del': case 'acc-close': case 'acc-tocmp': onContaClick(act, btn); break;
     case 'addmodel': if (lastReg) addModel(lastReg, $('#eco-modelname').value.trim()); break;
     case 'did': runDid(); break;
     case 'did-add': if (lastDid) { addModel(lastDid.did, `DiD (${models.length + 1})`, { formula: 'did', coefs: lastDid.did.coefs.map((c) => ({ name: c.name === 'did' ? 'DiD (tratado × pós)' : c.name, coef: c.coef, se: c.se, p: c.p })) }); } break;
@@ -1074,6 +1089,16 @@ function init() {
   });
   setupPost({ getS: () => S, api, toast, columnsPayload, t: (s, ...a) => a.reduce((x, v, i) => x.replace(`{${i}}`, v), en(s)), addColumns });
   setupBuilder(host, { getS: () => S, api, toast, columnsPayload, onVars: () => { renderData(); renderBuilder(); fillDidSelects(); } });
+  setupConta({
+    getS: () => S, toast, famName, showSub, t: en, getModels: () => models, tableHTML: (ms) => compareHTML(buildCompareTable({ models: ms })), clear: () => { lastReg = lastRegReq = null; $('#eco-regout').innerHTML = ''; mountPost($('#eco-postout'), null, null); },
+    redraw: () => { const b = $('[data-act="acc-update"]'); if (b) b.remove(); },
+    addModels: (ms) => {
+      const add = ms.filter((m) => !models.some((x) => x.id === m.id));
+      models.push(...add); saveModels(); renderCompare();
+      toast(add.length ? `${add.length} modelo(s) na tabela comparativa.` : 'Estes modelos já estão na tabela.');
+    },
+  });
+  watchLists(host);
   initHelp(host);
   showSub('dados');
   setMode(ecoMode);
