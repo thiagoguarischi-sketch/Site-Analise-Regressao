@@ -4,6 +4,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
 const { fitPD } = require('../compute/credit');
+const { fitScorecard } = require('../compute/scorecard');
 const { PanelError } = require('../compute/panel');
 
 const router = express.Router();
@@ -21,15 +22,18 @@ const limiter = rateLimit({
   message: { error: 'Muitas requisições. Tente novamente em instantes.' },
 });
 
-router.post('/pd', limiter, authUnlessLocal, (req, res) => {
+const handle = fn => (req, res) => {
   try {
     const { dados, params } = req.body || {};
-    res.json({ result: fitPD(dados, params || {}) });
+    res.json({ result: fn(dados, params || {}) });
   } catch (err) {
     if (err instanceof PanelError) return res.status(400).json({ error: err.message });
     console.error('[CREDITO]', err);
     res.status(500).json({ error: 'Erro interno no cálculo.' });
   }
-});
+};
+
+router.post('/pd', limiter, authUnlessLocal, handle(fitPD));
+router.post('/scorecard', limiter, authUnlessLocal, handle(fitScorecard));
 
 module.exports = router;

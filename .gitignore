@@ -73,3 +73,7 @@ coverage/
 # ==========================
 
 .claude/
+
+# Saídas dos scripts de validação de crédito
+validacao/cred_js.json
+validacao/score_js.json

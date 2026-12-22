@@ -98,6 +98,17 @@ function evaluate(Y, P, external) {
     brier: brier / n, brierRef: rate * (1 - rate), logloss: ll / n, hl: hosmerLemeshow(bs, external), bands: bs, curve: c.points };
 }
 
+// Sorteio estratificado: mantém a taxa de inadimplência nas duas amostras. Mesma semente, mesma divisão.
+function stratifiedSplit(Y, frac, seed) {
+  const r = rng(seed), isTest = new Array(Y.length).fill(false);
+  if (frac > 0) for (const cls of [0, 1]) {
+    const idx = []; Y.forEach((y, i) => { if (y === cls) idx.push(i); });
+    for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    idx.slice(0, Math.round(idx.length * frac)).forEach(i => { isTest[i] = true; });
+  }
+  return isTest;
+}
+
 /**
  * dados:  { columns: [{ name, type: 'num'|'cat', values: [] }] }
  * params: { target, event, vars: [nomes], testFrac: 0..0.5, seed }
@@ -132,12 +143,7 @@ function fitPD(dados, params = {}) {
   if (ev < 10 || nonEv < 10) fail(`São necessários ao menos 10 inadimplentes e 10 adimplentes com dados completos (há ${ev} e ${nonEv}).`);
 
   // separação treino/teste estratificada
-  const r = rng(seed), isTest = new Array(rows.length).fill(false);
-  if (tf > 0) for (const cls of [0, 1]) {
-    const idx = []; Yall.forEach((y, i) => { if (y === cls) idx.push(i); });
-    for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-    idx.slice(0, Math.round(idx.length * tf)).forEach(i => { isTest[i] = true; });
-  }
+  const isTest = stratifiedSplit(Yall, tf, seed);
   const tr = [], te = []; isTest.forEach((t, i) => (t ? te : tr).push(i));
   const evTr = tr.reduce((s, i) => s + Yall[i], 0), evTe = ev - evTr;
   if (te.length && (evTe < 5 || te.length - evTe < 5)) fail('A amostra de teste ficou com menos de 5 casos de uma das classes. Aumente a base ou use 0% de teste.');
@@ -200,4 +206,4 @@ function fitPD(dados, params = {}) {
   };
 }
 
-module.exports = { fitPD, evaluate, _internals: { aucDeLong, curves, bands, hosmerLemeshow } };
+module.exports = { fitPD, evaluate, stratifiedSplit, isMiss, LIMITS, _internals: { aucDeLong, curves, bands, hosmerLemeshow } };
