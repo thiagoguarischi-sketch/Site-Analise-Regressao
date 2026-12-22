@@ -3,7 +3,7 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const { getAnalyses, saveAnalysis, deleteAnalysis } = require('../services/analysesService');
 
-const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie','quantilica','regularizada'];
+const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie','quantilica','regularizada','risco_credito'];
 
 // GET /api/analyses
 router.get('/analyses', requireAuth, async (req, res) => {

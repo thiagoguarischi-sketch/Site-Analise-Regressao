@@ -1,0 +1,428 @@
+// Aba Risco de Crédito: probabilidade de inadimplência (PD) e validação do modelo.
+// O cálculo roda no servidor (/api/credito/pd). Salvamento via BFF (tipo 'risco_credito').
+
+import { API_BASE } from '../config/constants.js';
+import { db, apiRequest } from '../services/supabaseService.js';
+import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
+import { showToast } from './notifications.js';
+import { esc } from '../core/utils.js';
+import { gridColor } from '../charts/baseChart.js';
+import { parseDelimited, isMiss, toNum, download } from './econometria.js';
+
+const root = () => document.getElementById('credito-root');
+const $ = (s) => root().querySelector(s);
+const $$ = (s) => [...root().querySelectorAll(s)];
+const ok = Number.isFinite;
+const nf = (x, d = 3) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+// Efeitos pequenos (ex.: renda em reais) precisam de mais casas para não virarem 1,000
+const orf = (x) => nf(x, ok(x) && Math.abs(x - 1) < 0.01 ? 5 : 3);
+const bf = (x) => nf(x, ok(x) && x !== 0 && Math.abs(x) < 0.01 ? 6 : 4);
+const int = (x) => (ok(x) ? x.toLocaleString('pt-BR') : '–');
+const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
+const pf = (p) => (!ok(p) ? '–' : p < 0.001 ? '<0,001' : nf(p, 3));
+const sig = (p) => (!ok(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '');
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+const MAX_ROWS = 50000, MAX_LEVELS = 30, SAVE_LIMIT = 900000, LIST = 50;
+const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, name: '' };
+let charts = {}, runId = 0;
+
+/* ───────── dados ───────── */
+function setTable(rows, demo = false) {
+  rows = rows.filter((r) => r && r.some((v) => !isMiss(v)));
+  if (rows.length < 2) throw new Error('A tabela precisa de cabeçalho e linhas.');
+  if (rows.length - 1 > MAX_ROWS) throw new Error(`Máximo de ${int(MAX_ROWS)} clientes.`);
+  const body = rows.slice(1), used = new Set();
+  const cols = rows[0].map((h, j) => {
+    const base = String(h ?? '').trim().slice(0, 60) || `coluna ${j + 1}`;
+    let name = base, k = 2; while (used.has(name)) name = `${base} (${k++})`; used.add(name);
+    const raw = body.map((r) => (isMiss(r[j]) ? null : r[j]));
+    const num = raw.some((v) => v !== null) && raw.every((v) => v === null || ok(toNum(v)));
+    return { name, type: num ? 'num' : 'cat', values: raw.map((v) => (v === null ? null : num ? toNum(v) : String(v).trim())) };
+  }).filter((c) => c.values.some((v) => v !== null));
+  S.cols = cols; S.n = body.length; S.demo = demo; S.res = null;
+  autoConfig(); renderData(); clearResults();
+}
+const levelsOf = (c) => [...new Set(c.values.filter((v) => v !== null).map(String))];
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const isId = (c) => /^(id|cod|codigo|cpf|cnpj|nome|cliente|contrato|matricula)([^a-z]|$)/.test(plain(c.name));
+const cfg = { target: '', event: '', id: '', vars: new Set(), testFrac: 0.3, seed: 42 };
+
+function autoConfig() {
+  const bin = S.cols.filter((c) => levelsOf(c).length === 2);
+  const t = bin.find((c) => /inadimpl|default|calote|target|mau|bad|atraso_?90/.test(plain(c.name))) || bin[bin.length - 1];
+  cfg.target = t ? t.name : ''; cfg.event = guessEvent(t);
+  cfg.id = (S.cols.find((c) => c !== t && isId(c)) || {}).name || '';
+  cfg.vars = new Set(S.cols.filter((c) => c !== t && !isId(c) && (c.type === 'num' || levelsOf(c).length <= MAX_LEVELS)).map((c) => c.name));
+}
+function guessEvent(c) {
+  if (!c) return '';
+  const lv = levelsOf(c);
+  return lv.find((v) => /^(1|sim|s|yes|y|true|inadimplente|mau|bad|default)$/i.test(v)) || lv[1] || '';
+}
+async function importFile(file) {
+  if (/\.(xlsx|xls)$/i.test(file.name)) {
+    if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    setTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true }));
+  } else setTable(parseDelimited(await file.text()));
+}
+// Base fictícia, gerada por um modelo logístico conhecido.
+function exampleRows() {
+  let s = 20261222; const u = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const g = () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+  const rows = [['cliente', 'idade', 'renda_mensal', 'meses_emprego', 'comprometimento_renda', 'uso_limite', 'atrasos_12m', 'moradia', 'inadimplente']];
+  for (let i = 1; i <= 2000; i++) {
+    const idade = Math.round(Math.min(75, Math.max(18, 40 + 12 * g())));
+    const renda = Math.round(Math.exp(8.2 + 0.5 * g() + 0.006 * (idade - 40)) / 10) * 10;
+    const emprego = Math.round(Math.min((idade - 17) * 12, Math.exp(3.4 + 0.9 * g())));
+    const comp = +Math.min(80, Math.max(2, 28 + 12 * g() - 4 * Math.log(renda / 3600))).toFixed(1);
+    const uso = +Math.min(100, Math.max(0, 45 + 22 * g() + 0.3 * (comp - 28))).toFixed(1);
+    const lam = Math.exp(-0.9 + 0.012 * (uso - 45)); let atr = 0, p = u(); const L = Math.exp(-lam); while (p > L) { atr++; p *= u(); }
+    const q = u(), mor = q < 0.55 ? 'própria' : q < 0.88 ? 'alugada' : 'familiar';
+    const z = -3.0 + 0.045 * (comp - 28) + 0.018 * (uso - 45) + 0.65 * atr - 0.55 * Math.log(renda / 3600) - 0.006 * (emprego - 30) - 0.012 * (idade - 40) + (mor === 'alugada' ? 0.35 : 0);
+    rows.push([`C${String(i).padStart(4, '0')}`, idade, renda, emprego, comp, uso, atr, mor, u() < 1 / (1 + Math.exp(-z)) ? 1 : 0]);
+  }
+  return rows;
+}
+
+/* ───────── interface ───────── */
+const kpi = (b, v, note = '') => `<div class="eco-kpi"><b>${b}</b><span>${v}</span>${note ? `<div class="eco-note" style="margin-top:3px">${note}</div>` : ''}</div>`;
+const card = (icon, title, body) => `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(63,143,208,.15)">${icon}</div><span>${title}</span></div>${body}</div>`;
+const empty = '<div class="card"><div class="eco-note" style="font-size:13px">Nenhum modelo estimado. Comece em <b>1 · Dados</b>.</div></div>';
+
+function skeleton() {
+  return `
+<style>
+#credito-root .cr-vars{display:flex;flex-wrap:wrap;gap:8px}
+#credito-root .cr-vars label{display:inline-flex;gap:7px;align-items:center;padding:6px 11px;border:1px solid var(--brd2);border-radius:999px;background:var(--bg3);font-size:12.5px;cursor:pointer}
+#credito-root .cr-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px}
+#credito-root .cr-chart{position:relative;height:290px}
+#credito-root .eco-note{color:var(--txt2)}
+html.light #credito-root .eco-warn{color:#8A5A00}
+#credito-root .cr-read{margin:0;padding-left:18px;font-size:13px;line-height:1.75}
+#credito-root input[type=range]{width:100%;accent-color:var(--x)}
+#credito-root .eco-tbl td{white-space:nowrap}
+</style>
+<div class="eco-sub" id="cr-sub">
+  <button data-sub="dados">1 · Dados</button><button data-sub="pd">2 · Modelo de PD</button><button data-sub="val">3 · Validação</button>
+</div>
+<div class="eco-sec" data-sec="dados">
+  ${card('🏦', 'Base de clientes', `
+    <div class="eco-note" style="margin:0 0 10px;font-size:12.5px">Uma linha por cliente ou contrato. Uma coluna indica se houve inadimplência.</div>
+    <div class="eco-row">
+      <button class="btn-primary" data-act="file">Importar Excel ou CSV</button>
+      <button class="btn-ghost" data-act="example">Usar base fictícia</button>
+      <input type="file" id="cr-file" accept=".xlsx,.xls,.csv,.txt" style="display:none">
+    </div>
+    <div id="cr-info"></div>`)}
+  <div id="cr-config"></div>
+</div>
+<div class="eco-sec" data-sec="pd"><div id="cr-pd">${empty}</div></div>
+<div class="eco-sec" data-sec="val"><div id="cr-val">${empty}</div></div>`;
+}
+
+function showSub(name) {
+  S.sub = name;
+  $$('#cr-sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
+  $$('.eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
+  if (name === 'val') drawCharts();
+}
+function clearResults() { runId++; S.res = null; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; killCharts(); }
+
+function renderData() {
+  $('#cr-info').innerHTML = `
+    <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}</div>
+    <div class="eco-scroll" style="max-height:220px"><table class="eco-tbl"><thead><tr>${S.cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead>
+    <tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${S.cols.map((c) => `<td>${c.values[i] === null ? '–' : esc(c.type === 'num' ? c.values[i].toLocaleString('pt-BR') : c.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  renderConfig();
+}
+function renderConfig() {
+  const bin = S.cols.filter((c) => levelsOf(c).length === 2), t = S.cols.find((c) => c.name === cfg.target);
+  if (!bin.length) { $('#cr-config').innerHTML = '<div class="eco-err">Nenhuma coluna tem exatamente 2 valores. A inadimplência precisa ser 0/1 ou sim/não.</div>'; return; }
+  const opt = (v, cur, txt = v) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(txt)}</option>`;
+  const events = t ? t.values.filter((v) => v !== null && String(v) === cfg.event).length : 0, valid = t ? t.values.filter((v) => v !== null).length : 0;
+  $('#cr-config').innerHTML = card('⚙️', 'Configuração', `
+    <div class="eco-grid2">
+      <label class="f">Coluna de inadimplência<select data-cfg="target">${bin.map((c) => opt(c.name, cfg.target)).join('')}</select></label>
+      <label class="f">Valor que indica inadimplência<select data-cfg="event">${(t ? levelsOf(t) : []).map((v) => opt(v, cfg.event)).join('')}</select></label>
+      <label class="f">Identificação do cliente<select data-cfg="id">${opt('', cfg.id, 'número da linha')}${S.cols.filter((c) => c.name !== cfg.target).map((c) => opt(c.name, cfg.id)).join('')}</select></label>
+      <label class="f">Amostra de teste<select data-cfg="testFrac">${[[0, 'sem teste'], [0.2, '20%'], [0.3, '30%'], [0.4, '40%']].map(([v, l]) => opt(String(v), String(cfg.testFrac), l)).join('')}</select></label>
+    </div>
+    <div class="eco-note" style="margin:8px 0 0">Taxa de inadimplência: <b>${pc(events / valid)}</b> (${int(events)} de ${int(valid)}).</div>
+    <h4 class="eco-h">Variáveis explicativas</h4>
+    <div class="cr-vars">${S.cols.filter((c) => c.name !== cfg.target && c.name !== cfg.id).map((c) => { const many = c.type === 'cat' && levelsOf(c).length > MAX_LEVELS;
+      return `<label${many ? ' style="opacity:.5" title="Categorias demais"' : ''}><input type="checkbox" data-var="${esc(c.name)}"${cfg.vars.has(c.name) ? ' checked' : ''}${many ? ' disabled' : ''}>${esc(c.name)}<span class="eco-badge ${c.type}">${c.type === 'num' ? 'número' : 'categoria'}</span></label>`; }).join('')}</div>
+    <div class="eco-warn">Use só variáveis conhecidas <b>antes</b> da concessão. Informação posterior infla o resultado.</div>
+    <div class="eco-row" style="margin-top:14px"><button class="btn-primary" data-act="run">Estimar PD</button><span class="eco-msg" id="cr-msg" role="status"></span></div>`);
+}
+
+/* ───────── estimação ───────── */
+async function run() {
+  const btn = $('[data-act="run"]'), msg = $('#cr-msg'), id = ++runId;
+  const vars = S.cols.filter((c) => cfg.vars.has(c.name) && c.name !== cfg.target && c.name !== cfg.id).map((c) => c.name);
+  btn.disabled = true; msg.className = 'eco-msg'; msg.textContent = 'Estimando…';
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    try { const { data: { session } } = await db.auth.getSession(); if (session) headers.Authorization = `Bearer ${session.access_token}`; } catch (_) { /* modo demo */ }
+    const params = { target: cfg.target, event: cfg.event, vars, testFrac: Number(cfg.testFrac), seed: cfg.seed };
+    let r;
+    try {
+      r = await fetch(`${API_BASE}/credito/pd`, { method: 'POST', headers, body: JSON.stringify({ dados: { columns: S.cols.filter((c) => c.name === cfg.target || vars.includes(c.name)) }, params }) });
+    } catch (_) { throw new Error('O servidor local não respondeu. Abra o iniciar-slope.bat e recarregue.'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Erro HTTP ${r.status}`);
+    if (id !== runId) return;
+    S.res = j.result; S.res.demo = S.demo;
+    msg.textContent = '';
+    renderResults(); showSub('pd');
+  } catch (e) { if (id === runId) { msg.className = 'eco-msg err'; msg.textContent = e.message; } } finally { btn.disabled = false; }
+}
+
+const main = (r) => r.test || r.train || {};
+const aucWord = (a) => (a >= 0.8 ? 'forte' : a >= 0.7 ? 'boa' : a >= 0.6 ? 'moderada' : 'fraca');
+
+function reading(r) {
+  const out = [];
+  arr(r.coef).slice(1).filter((c) => c.p < 0.05).sort((a, b) => a.p - b.p).slice(0, 8).forEach((c) => {
+    const spec = arr(r.spec).find((s) => s.name === c.var) || {};
+    const v = c.level !== undefined ? c.or : c.orSd;
+    if (!ok(v)) return;
+    const dir = v > 1 ? 'aumenta' : 'reduz', q = v > 10 ? `multiplica por ${nf(v, 1)}` : `${dir} ${pc(Math.abs(v - 1), 0)}`;
+    out.push(c.level !== undefined
+      ? `<b>${esc(c.label)}</b>: ${v > 10 ? q : `${dir} em ${pc(Math.abs(v - 1), 0)}`} a chance de inadimplência, frente a "${esc(spec.ref)}".`
+      : `<b>${esc(c.label)}</b>: 1 desvio-padrão a mais (${nf(spec.sd, 2)}) ${v > 10 ? q : `${dir} em ${pc(Math.abs(v - 1), 0)}`} a chance de inadimplência.`);
+  });
+  const no = arr(r.coef).slice(1).filter((c) => !(c.p < 0.05)).map((c) => esc(c.label));
+  if (no.length) out.push(`Sem efeito significativo a 5%: ${no.join(', ')}.`);
+  return out;
+}
+
+function renderResults() {
+  const r = S.res, f = r.fit || {}, m = main(r);
+  $('#cr-pd').innerHTML = `
+  ${card('📉', `Modelo de PD${r.demo ? ' <span class="eco-badge cat">dados fictícios</span>' : ''}`, `
+    <div class="eco-kpis">
+      ${kpi('Clientes usados', int(r.n), `${int((r.train || {}).n)} estimação, ${int((r.test || {}).n || 0)} teste`)}
+      ${kpi('Inadimplência observada', pc(r.rate), `${int(r.events)} casos`)}
+      ${kpi(r.test ? 'AUC no teste' : 'AUC (estimação)', nf(m.auc), `discriminação ${aucWord(m.auc)}`)}
+      ${kpi('R² de McFadden', nf(f.mcFadden))}
+      ${kpi('Teste global', `p ${pf(f.p).startsWith('<') ? pf(f.p) : `= ${pf(f.p)}`}`, `χ²(${int(f.df)}) = ${nf(f.chi2, 1)}`)}
+    </div>
+    ${arr(r.warnings).map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('')}
+    <h4 class="eco-h">Coeficientes</h4>
+    <div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Variável</th><th>β</th><th>Erro-padrão</th><th>z</th><th>p-valor</th><th>Razão de chances</th><th>IC 95%</th><th>VIF</th></tr></thead><tbody>
+    ${arr(r.coef).map((c) => `<tr><td>${esc(c.label)}</td><td>${bf(c.b)}<i class="st">${sig(c.p)}</i></td><td>${bf(c.se)}</td><td>${nf(c.z, 2)}</td><td>${pf(c.p)}</td><td>${c.var ? orf(c.or) : '–'}</td><td>${c.var ? `${orf(c.orLo)} a ${orf(c.orHi)}` : '–'}</td><td>${nf(c.vif, 2)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="eco-note">*** p&lt;0,01; ** p&lt;0,05; * p&lt;0,1. Razão de chances: efeito de 1 unidade a mais. ${r.method === 'firth' ? 'Estimação de Firth.' : 'Máxima verossimilhança.'}</div>`)}
+  ${card('🧭', 'Leitura', `<ul class="cr-read">${reading(r).map((t) => `<li>${t}</li>`).join('')}</ul>
+    <div class="eco-note">Associação estatística, não causa. Chance = PD ÷ (1 − PD).</div>
+    <div class="eco-row" style="margin-top:12px"><button class="btn-ghost" data-act="ai">Interpretar com IA</button><span class="eco-note" style="margin:0">Envia só o resumo do modelo, sem clientes.</span></div><div id="cr-ai" style="margin-top:10px"></div>`)}
+  ${card('🧮', 'Simular um cliente', `<div class="eco-grid2" id="cr-sim">${arr(r.spec).map((s, i) => `<label class="f">${esc(s.name)}${s.type === 'cat'
+    ? `<select data-sim="${i}">${arr(s.levels).map((l) => `<option>${esc(l)}</option>`).join('')}</select>`
+    : `<input type="text" inputmode="decimal" data-sim="${i}" value="${esc(String(+Number(s.median).toPrecision(6)).replace('.', ','))}">`}</label>`).join('')}</div>
+    <div id="cr-sim-out" style="margin-top:12px" aria-live="polite"></div>`)}
+  ${Array.isArray(r.pd) ? card('👥', 'PD por cliente', '<div id="cr-list"></div>') : ''}
+  ${card('💾', 'Salvar e exportar', `
+    <div class="eco-row"><input type="text" id="cr-name" maxlength="120" aria-label="Nome da análise" value="${esc(S.name || 'Modelo de PD')}" style="min-width:220px">
+      <button class="btn-primary" data-act="save">Salvar no histórico</button><button class="btn-ghost" data-act="xlsx">Excel</button>${Array.isArray(r.pd) ? '<button class="btn-ghost" data-act="csv">CSV com PDs</button>' : ''}</div>
+    <div class="eco-note">Salva no Supabase o modelo e as colunas usadas. A identificação do cliente não é enviada.</div>`)}`;
+  renderVal(); renderList(); simulate();
+}
+
+function simulate() {
+  const r = S.res; let z = arr(r.coef)[0].b; const out = [];
+  for (const el of $$('[data-sim]')) {
+    const s = r.spec[el.dataset.sim];
+    if (s.type === 'cat') { const c = r.coef.find((q) => q.var === s.name && q.level === el.value); if (c) z += c.b; } else {
+      const v = toNum(/^\s*-?\d{1,3}(\.\d{3})+\s*$/.test(el.value) ? el.value.replace(/\./g, '') : el.value); if (!ok(v)) { $('#cr-sim-out').innerHTML = `<div class="eco-err">Valor inválido em ${esc(s.name)}.</div>`; return; }
+      z += r.coef.find((q) => q.var === s.name).b * v; if (v < s.min || v > s.max) out.push(s.name);
+    }
+  }
+  const p = 1 / (1 + Math.exp(-z));
+  $('#cr-sim-out').innerHTML = `<div class="eco-kpis" style="margin:0">${kpi('PD estimada', `<b style="display:inline;font-size:22px;color:var(--txt)">${pc(p, 2)}</b>`)}${kpi('Frente à média da base', `${nf(p / r.rate, 2)}×`)}</div>${out.length ? `<div class="eco-warn">Fora da faixa observada: ${out.map(esc).join(', ')}. Extrapolação.</div>` : ''}`;
+}
+
+const idOf = (i) => { const c = S.cols.find((q) => q.name === cfg.id); const row = S.res.rows[i]; return c && c.values[row] !== null ? String(c.values[row]) : `linha ${row + 1}`; };
+function renderList() {
+  const r = S.res, el = $('#cr-list'); if (!el) return;
+  const ord = r.pd.map((_, i) => i).sort((a, b) => r.pd[b] - r.pd[a]).slice(0, LIST);
+  el.innerHTML = `<div class="eco-scroll" style="max-height:320px"><table class="eco-tbl"><thead><tr><th>Cliente</th><th>PD</th><th>Observado</th><th>Amostra</th></tr></thead><tbody>
+    ${ord.map((i) => `<tr><td>${esc(idOf(i))}</td><td>${pc(r.pd[i], 2)}</td><td>${r.y[i] ? 'inadimplente' : 'adimplente'}</td><td>${r.isTest[i] ? 'teste' : 'estimação'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="eco-note">${ord.length} maiores PDs. A lista completa sai no Excel ou CSV.</div>`;
+}
+
+/* ───────── validação ───────── */
+function renderVal() {
+  const r = S.res, m = main(r), a = r.train || {}, t = r.test;
+  const row = (l, fn, note) => `<tr><td>${l}</td><td>${fn(a)}</td>${t ? `<td>${fn(t)}</td>` : ''}<td style="white-space:normal;text-align:left;min-width:190px;color:var(--txt2)">${note}</td></tr>`;
+  const hl = m.hl || {}, drop = t ? a.auc - t.auc : NaN;
+  const read = [
+    `Discriminação <b>${aucWord(m.auc)}</b>: em ${pc(m.auc, 0)} dos pares, o inadimplente recebe PD maior.`,
+    t ? (drop > 0.05 ? `AUC cai ${nf(drop, 3)} no teste. <b>Sinal de sobreajuste.</b>` : 'AUC parecida nas duas amostras. Sem sinal de sobreajuste.') : 'Sem amostra de teste. Desempenho futuro não avaliado.',
+    ok(hl.p) ? (hl.p < 0.05 ? 'Hosmer-Lemeshow rejeita a calibração a 5%. <b>Confira o gráfico de calibração.</b>' : 'Hosmer-Lemeshow não rejeita a calibração a 5%.') : '',
+    `PD média de ${pc(m.pdMean, 2)}, contra ${pc(m.rate, 2)} observados${t ? ' no teste' : ''}.`,
+  ].filter(Boolean);
+  $('#cr-val').innerHTML = `
+  ${card('✅', 'Desempenho', `
+    <ul class="cr-read" style="margin-bottom:12px">${read.map((x) => `<li>${x}</li>`).join('')}</ul>
+    <div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Métrica</th><th>Estimação</th>${t ? '<th>Teste</th>' : ''}<th style="text-align:left">Como ler</th></tr></thead><tbody>
+      ${row('Clientes (inadimplentes)', (e) => `${int(e.n)} (${int(e.events)})`, '')}
+      ${row('AUC', (e) => nf(e.auc), '0,5 = sorteio; 1 = perfeito')}
+      ${row('IC 95% da AUC', (e) => `${nf(e.aucLo)} a ${nf(e.aucHi)}`, 'Método de DeLong')}
+      ${row('Gini', (e) => nf(e.gini), '2 × AUC − 1')}
+      ${row('KS', (e) => pc(e.ks), `Maior distância entre bons e maus`)}
+      ${row('Brier', (e) => nf(e.brier, 4), 'Erro quadrático. Menor é melhor')}
+      ${row('Brier sem modelo', (e) => nf(e.brierRef, 4), 'Usando só a taxa média')}
+      ${row('Hosmer-Lemeshow (p)', (e) => pf((e.hl || {}).p), 'p baixo indica má calibração')}
+    </tbody></table></div>
+    ${hl.minExpected < 5 ? '<div class="eco-warn">Alguma faixa tem menos de 5 inadimplentes esperados. O teste de Hosmer-Lemeshow perde confiabilidade.</div>' : ''}
+    <div class="eco-note">Forte ≥ 0,80; boa ≥ 0,70; moderada ≥ 0,60. Convenção usual, não norma.</div>`)}
+  ${card('📈', 'Gráficos', `<div class="cr-charts">
+    <div><h4 class="eco-h">Curva ROC</h4><div class="cr-chart"><canvas id="cr-roc" role="img" aria-label="Curva ROC"></canvas></div></div>
+    <div><h4 class="eco-h">KS: separação entre bons e maus${t ? ' (teste)' : ''}</h4><div class="cr-chart"><canvas id="cr-ks" role="img" aria-label="Curva KS"></canvas></div></div>
+    <div><h4 class="eco-h">Calibração por faixa${t ? ' (teste)' : ''}</h4><div class="cr-chart"><canvas id="cr-cal" role="img" aria-label="PD prevista e inadimplência observada por faixa"></canvas></div></div>
+  </div>`)}
+  ${card('🪜', `Faixas de risco${t ? ' (teste)' : ''}`, `
+    <div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Faixa</th><th>Clientes</th><th>PD (mín. a máx.)</th><th>PD média</th><th>Observada</th><th>Inadimplentes</th><th>Captura acum.</th><th>Lift</th></tr></thead><tbody>
+    ${arr(m.bands).map((b) => `<tr><td>${int(b.band)}${b.band === 1 ? ' (maior risco)' : ''}</td><td>${int(b.n)}</td><td>${pc(b.pdMin)} a ${pc(b.pdMax)}</td><td>${pc(b.pdMean)}</td><td>${pc(b.rate)}</td><td>${int(b.events)}</td><td>${pc(b.capture, 0)}</td><td>${nf(b.lift, 2)}</td></tr>`).join('')}
+    </tbody></table></div><div class="eco-note">Lift: inadimplência da faixa ÷ inadimplência média.</div>`)}
+  ${Array.isArray(r.pd) ? card('🚦', `Ponto de corte${t ? ' (teste)' : ''}`, `
+    <label class="f">PD máxima para aprovar: <b id="cr-cut-v" style="font-size:15px;color:var(--txt)"></b><input type="range" id="cr-cut" min="0" max="1000" value="700"></label>
+    <div id="cr-cut-out" aria-live="polite"></div>
+    <div class="eco-note">Não considera margem, LGD nem exposição. A decisão econômica exige esses dados.</div>`) : ''}
+  ${card('🛡️', 'Validação numérica e limites', `<ul class="cr-read">
+    <li>Conferido contra statsmodels, scikit-learn e scipy, em 4 bases simuladas.</li>
+    <li>Coeficientes, erros-padrão, AUC, KS e Brier coincidem com as referências.</li>
+    <li>Teste aleatório não substitui teste em período posterior.</li>
+    <li>Base só com aprovados gera viés de seleção.</li>
+    <li>Não é modelo regulatório (Basileia/IRB ou IFRS 9).</li></ul>`)}`;
+  updateCut();
+  if (S.sub === 'val') drawCharts();
+}
+
+function updateCut() {
+  const el = $('#cr-cut'); if (!el) return;
+  const r = S.res, idx = r.pd.map((_, i) => i).filter((i) => !r.test || r.isTest[i]);
+  const sorted = idx.map((i) => r.pd[i]).sort((a, b) => a - b);
+  const cut = sorted[Math.round((Number(el.value) / 1000) * (sorted.length - 1))]; // controle em percentis da PD
+  let ap = 0, apBad = 0, bad = 0;
+  idx.forEach((i) => { bad += r.y[i]; if (r.pd[i] <= cut) { ap++; apBad += r.y[i]; } });
+  const good = idx.length - bad;
+  $('#cr-cut-v').textContent = pc(cut, 2);
+  $('#cr-cut-out').innerHTML = `<div class="eco-kpis">${kpi('Aprovados', pc(ap / idx.length), `${int(ap)} de ${int(idx.length)}`)}${kpi('Inadimplência dos aprovados', pc(apBad / ap), `sem corte: ${pc(bad / idx.length)}`)}${kpi('Maus recusados', pc((bad - apBad) / bad))}${kpi('Bons recusados', pc((good - (ap - apBad)) / good))}</div>`;
+}
+
+function killCharts() { Object.values(charts).forEach((c) => c.destroy()); charts = {}; }
+function drawCharts() {
+  killCharts();
+  if (!S.res || !$('#cr-roc') || typeof Chart === 'undefined') return;
+  const r = S.res, m = main(r), light = document.documentElement.classList.contains('light');
+  const C = light ? { a: '#5A62F0', t: '#00916D', bad: '#D13A62', good: '#2F7DBD', ink: '#55536B' } : { a: '#7C83FD', t: '#00A87F', bad: '#E8557A', good: '#3F8FD0', ink: '#A5A3C2' };
+  const ax = (title, o = {}) => ({ type: 'linear', min: 0, max: 1, title: { display: true, text: title, color: C.ink, font: { size: 11 } }, ticks: { color: C.ink, font: { size: 10 }, callback: (v) => pc(v, 0) }, grid: { color: gridColor() }, ...o });
+  const opts = (x, y, label, title) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, scales: { x, y },
+    plugins: { legend: { position: 'bottom', labels: { color: C.ink, boxWidth: 18, boxHeight: 2, font: { size: 11 } } }, tooltip: { callbacks: { label, title: title || (() => '') } } } });
+  const line = (label, data, color, dash) => ({ type: 'line', label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, borderDash: dash || [], tension: 0 });
+  const roc = (e) => arr(e.curve).map((p) => ({ x: p.good, y: p.bad }));
+  charts.roc = new Chart($('#cr-roc'), { type: 'line', data: { datasets: [
+    ...(r.test ? [line(`Teste (AUC ${nf(r.test.auc)})`, roc(r.test), C.t)] : []), line(`Estimação (AUC ${nf(r.train.auc)})`, roc(r.train), C.a), line('Sorteio', [{ x: 0, y: 0 }, { x: 1, y: 1 }], C.ink, [4, 4])] },
+    options: opts(ax('Bons classificados como maus'), ax('Maus identificados'), (c) => `${c.dataset.label.split(' (')[0]}: ${pc(c.parsed.y)} dos maus, ${pc(c.parsed.x)} dos bons`) });
+  const pts = arr(m.curve), share = (p) => (p.bad * m.events + p.good * (m.n - m.events)) / m.n;
+  const best = pts.reduce((b, p) => (p.bad - p.good > b.bad - b.good ? p : b), pts[0]), bx = share(best);
+  charts.ks = new Chart($('#cr-ks'), { type: 'line', data: { datasets: [line('Maus acumulados', pts.map((p) => ({ x: share(p), y: p.bad })), C.bad), line('Bons acumulados', pts.map((p) => ({ x: share(p), y: p.good })), C.good), line(`KS = ${pc(m.ks)}`, [{ x: bx, y: best.good }, { x: bx, y: best.bad }], C.ink, [4, 4])] },
+    options: opts(ax('Clientes, da maior para a menor PD'), ax('Proporção acumulada'), (c) => `${c.dataset.label}: ${pc(c.parsed.y)}`, (it) => (it.length ? `${pc(it[0].parsed.x)} dos clientes` : '')) });
+  const bs = arr(m.bands), top = Math.max(...bs.map((b) => Math.max(b.rate, b.pdMean)));
+  charts.cal = new Chart($('#cr-cal'), { data: { labels: bs.map((b) => b.band), datasets: [{ ...line('PD prevista', bs.map((b) => b.pdMean), C.ink), pointRadius: 4, order: 0 },
+    { type: 'bar', label: 'Inadimplência observada', data: bs.map((b) => b.rate), backgroundColor: r.test ? C.t : C.a, borderRadius: 4, maxBarThickness: 24, order: 1 }] },
+    options: opts({ title: { display: true, text: 'Faixa (1 = maior risco)', color: C.ink, font: { size: 11 } }, ticks: { color: C.ink, font: { size: 10 } }, grid: { display: false } }, ax('Taxa', { max: undefined, suggestedMax: top * 1.1 }), (c) => `${c.dataset.label}: ${pc(c.parsed.y)}`, (it) => (it.length ? `Faixa ${it[0].label}` : '')) });
+  charts.cal.options.interaction = { mode: 'index', intersect: false }; charts.cal.update();
+}
+
+/* ───────── IA, salvar, exportar ───────── */
+async function runAI() {
+  const r = S.res, m = main(r), box = $('#cr-ai'); box.innerHTML = aiLoadingHTML();
+  const prompt = `Você é especialista em risco de crédito. Interprete este modelo logístico de probabilidade de inadimplência em português, em 4 parágrafos curtos.\n\nn=${r.n}, inadimplência=${pc(r.rate)}\nCoeficientes (β | razão de chances | p):\n${r.coef.map((c) => `${c.label}: ${bf(c.b)} | ${orf(c.or)} | ${pf(c.p)}`).join('\n')}\n\n${r.test ? 'Amostra de teste' : 'Amostra de estimação'}: AUC=${nf(m.auc)}, Gini=${nf(m.gini)}, KS=${pc(m.ks)}, Brier=${nf(m.brier, 4)}, Hosmer-Lemeshow p=${pf((m.hl || {}).p)}\nAUC na estimação=${nf(r.train.auc)}\nAvisos: ${r.warnings.join(' ') || 'nenhum'}\n\nInclua: 1) fatores de risco relevantes 2) discriminação 3) calibração 4) limitações. Não afirme causalidade.`;
+  let html; try { html = aiResultHTML(await callAI(prompt)); } catch (_) { html = aiFallbackHTML(`AUC ${nf(m.auc)}, Gini ${nf(m.gini)}, KS ${pc(m.ks)}.`); }
+  if (S.res === r && box.isConnected) box.innerHTML = html;
+}
+
+const summaryOf = (r) => { const { rows, y, pd, isTest, columns, ...rest } = r; return rest; }; // só agregados
+async function save() {
+  const btn = $('[data-act="save"]'), r = S.res; S.name = $('#cr-name').value.trim() || 'Modelo de PD'; btn.disabled = true;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) throw new Error('entre com sua conta (o modo demo não salva).');
+    const dados = { ...summaryOf(r), k: r.fit.df };
+    let full = true;
+    if (Array.isArray(r.pd)) {
+      const columns = S.cols.filter((c) => c.name === r.target || r.vars.includes(c.name));
+      if (new Blob([JSON.stringify({ ...dados, columns })]).size < SAVE_LIMIT) dados.columns = columns; else full = false;
+    } else full = null;
+    await apiRequest('/save-analysis', 'POST', { nome: S.name, tipo: 'risco_credito', label_y: r.target, dados });
+    showToast(full === false ? 'Modelo salvo. Base grande demais: dados não incluídos.' : 'Modelo de PD salvo.', 'ok');
+    window.loadHistory?.(); window.updateProfileStats?.();
+  } catch (e) { showToast(`Erro ao salvar: ${e.message}`, 'err'); } finally { btn.disabled = false; }
+}
+const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+const clientRows = () => [['Cliente', 'PD', 'Inadimplente', 'Amostra'], ...S.res.pd.map((p, i) => [safeCell(idOf(i)), p, S.res.y[i], S.res.isTest[i] ? 'teste' : 'estimação'])];
+function exportXlsx() {
+  if (typeof XLSX === 'undefined') { showToast('Exportador Excel indisponível.', 'err'); return; }
+  const r = S.res, wb = XLSX.utils.book_new();
+  const add = (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa.map((l) => l.map((v) => (v === undefined || (typeof v === 'number' && !ok(v)) ? null : v)))); ws['!cols'] = aoa[0].map((_, i) => ({ wch: i ? w : 30 })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  const e = [r.train, r.test].filter(Boolean), g = (l, fn) => [l, ...e.map(fn)];
+  add('Validação', [['Métrica', 'Estimação', 'Teste'].slice(0, e.length + 1), g('Clientes', (q) => q.n), g('Inadimplentes', (q) => q.events), g('AUC', (q) => q.auc), g('AUC IC 95% inferior', (q) => q.aucLo), g('AUC IC 95% superior', (q) => q.aucHi), g('Gini', (q) => q.gini), g('KS', (q) => q.ks), g('Brier', (q) => q.brier), g('Log-loss', (q) => q.logloss), g('Hosmer-Lemeshow', (q) => (q.hl || {}).stat), g('Hosmer-Lemeshow p', (q) => (q.hl || {}).p)], 14);
+  add('Coeficientes', [['Variável', 'Beta', 'Erro-padrão', 'z', 'p-valor', 'Razão de chances', 'IC 95% inf.', 'IC 95% sup.', 'VIF'], ...r.coef.map((c) => [safeCell(c.label), c.b, c.se, c.z, c.p, c.or, c.orLo, c.orHi, c.vif])], 14);
+  add('Faixas', [['Faixa (1 = maior risco)', 'Clientes', 'PD mín.', 'PD máx.', 'PD média', 'Observada', 'Inadimplentes', 'Captura acum.', 'Lift'], ...main(r).bands.map((b) => [b.band, b.n, b.pdMin, b.pdMax, b.pdMean, b.rate, b.events, b.capture, b.lift])], 13);
+  if (Array.isArray(r.pd)) add('PD por cliente', clientRows(), 14);
+  XLSX.writeFile(wb, 'risco_credito_pd.xlsx');
+}
+function exportCsv() {
+  const q = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v).replace(/"/g, '""')}"`);
+  download('risco_credito_pd.csv', `\uFEFF${clientRows().map((l) => l.map(q).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
+}
+
+/* ───────── histórico ───────── */
+export function creditSummary(d) {
+  const m = main(d || {});
+  return [['Clientes', int(d.n)], ['Inadimplência', pc(d.rate)], ['AUC', nf(m.auc)], ['Gini', nf(m.gini)], ['KS', pc(m.ks)], ['Amostra das métricas', d.test ? 'teste' : 'estimação'],
+    ...arr(d.coef).slice(0, 40).map((c) => [String(c?.label ?? ''), `β = ${bf(c?.b)}`])];
+}
+export function loadCreditAnalysis(a) {
+  const d = a.dados || {}; mount();
+  window.segGo('credito'); S.name = a.nome || '';
+  const cols = arr(d.columns).filter((c) => c && typeof c.name === 'string' && Array.isArray(c.values));
+  if (cols.length > 1) {
+    S.cols = cols.map((c) => ({ name: c.name, type: c.type === 'cat' ? 'cat' : 'num', values: c.values.map((v) => (v === null || v === undefined ? null : c.type === 'cat' ? String(v) : Number(v))) }));
+    S.n = S.cols[0].values.length; S.demo = d.demo === true;
+    Object.assign(cfg, { target: String(d.target), event: String(d.event), id: '', vars: new Set(arr(d.vars)), testFrac: Number(d.testFrac) || 0, seed: Number.isInteger(d.seed) ? d.seed : 42 });
+    clearResults(); renderData(); run();
+  } else if (d.train && arr(d.coef).length && arr(d.spec).length) {
+    S.cols = []; S.n = 0; $('#cr-info').innerHTML = '<div class="eco-note">Modelo salvo sem a base de clientes.</div>'; $('#cr-config').innerHTML = '';
+    clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; renderResults(); showSub('pd');
+  } else throw new Error('Análise de crédito incompleta.');
+}
+
+/* ───────── eventos ───────── */
+function mount() {
+  const h = root(); if (!h || h.dataset.ready) return; h.dataset.ready = '1';
+  h.innerHTML = skeleton(); showSub('dados');
+  const load = async (fn) => { try { S.name = ''; await fn(); showToast(`${int(S.n)} clientes carregados.`, 'ok'); } catch (e) { showToast(e.message, 'err'); } };
+  h.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sub) showSub(b.dataset.sub);
+    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), run, ai: runAI, save, xlsx: exportXlsx, csv: exportCsv }[b.dataset.act] || (() => {}))();
+  });
+  h.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'cr-file') { const f = t.files[0]; t.value = ''; if (f) load(() => importFile(f)); }
+    if (t.dataset.var) { if (t.checked) cfg.vars.add(t.dataset.var); else cfg.vars.delete(t.dataset.var); clearResults(); }
+    if (t.dataset.cfg) {
+      cfg[t.dataset.cfg] = t.dataset.cfg === 'testFrac' ? Number(t.value) : t.value;
+      if (t.dataset.cfg === 'target') { cfg.event = guessEvent(S.cols.find((c) => c.name === t.value)); if (cfg.id === t.value) cfg.id = ''; }
+      clearResults(); renderConfig();
+    }
+  });
+  h.addEventListener('input', (e) => { if (e.target.id === 'cr-cut') updateCut(); if (e.target.dataset.sim) simulate(); });
+  new MutationObserver(() => { if (S.sub === 'val') drawCharts(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

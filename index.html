@@ -16,7 +16,17 @@
 <!-- Scripts de CDN com versão fixa + Subresource Integrity (SRI): se o
      arquivo servido divergir do hash, o browser bloqueia a execução —
      protege contra CDN comprometido ou adulteração via MITM. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1/dist/umd/supabase.min.js" integrity="sha384-dzQgxMPp/h+N0t5qDf6Bp516wKZr3pXgGMpA7/ZM6tiWkqYo90N060L03dxnZ8Tf" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1/dist/umd/supabase.min.js"></script>
+<script src="env-config.js"></script>
+<script>
+window.supabaseClient = null;
+if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
+  window.supabaseClient = window.supabase.createClient(
+    window.__RL_CONFIG__.SUPABASE_URL,
+    window.__RL_CONFIG__.SUPABASE_ANON_KEY
+  );
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
 <script src="vendor/xlsx-bundle.js"></script>
 <style>
@@ -538,6 +548,34 @@
   html.light .topbar-nav {
     background:rgba(255,255,255,0.35);
     border-color:rgba(255,255,255,0.6);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.8);
+  }
+  /* Topbar em 2 segmentos + sub-barra Modelos */
+  .seg-btn {
+    padding:8px 26px; background:transparent; border:none;
+    color:var(--txt2); font-size:13.5px; font-weight:500;
+    border-radius:8px; cursor:pointer; transition:.15s; white-space:nowrap;
+  }
+  .seg-btn:hover { background:var(--bg3); color:var(--txt); }
+  .seg-btn.on { color:var(--x); background:rgba(124,131,253,.15); font-weight:700; }
+  @media (max-width:640px) {
+    .topbar-nav#topbar-seg { position:static; transform:none; margin-left:auto; margin-right:8px; }
+    .seg-btn { padding:7px 9px; font-size:12px; }
+    .topbar .user-name { display:none; }
+    .topbar-logo { left:8px; font-size:18px; padding-left:10px; padding-right:10px; }
+    .topbar-nav#topbar-seg { margin-left:84px; margin-right:auto; padding:3px; }
+    .topbar .user-area { margin-left:0; }
+  }
+  .subbar { display:none; justify-content:center; padding:8px 12px 0; position:relative; z-index:90; }
+  .subbar.show { display:flex; }
+  .subbar-nav {
+    display:flex; gap:2px; max-width:100%; overflow-x:auto; scrollbar-width:none;
+    background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.10);
+    border-radius:12px; padding:4px; box-shadow:inset 0 1px 0 rgba(255,255,255,0.10);
+  }
+  .subbar-nav::-webkit-scrollbar { display:none; }
+  html.light .subbar-nav {
+    background:rgba(255,255,255,0.35); border-color:rgba(255,255,255,0.6);
     box-shadow:inset 0 1px 0 rgba(255,255,255,0.8);
   }
   .tab-btn {
@@ -1139,6 +1177,7 @@
 .history-badge-polinomial { background:rgba(255,179,71,.12); color:var(--acc2); border:1px solid rgba(255,179,71,.3); }
 .history-badge-serie { background:rgba(0,200,255,.12); color:#00C8FF; border:1px solid rgba(0,200,255,.3); }
 .history-badge-quantilica { background:rgba(200,100,255,.12); color:#C864FF; border:1px solid rgba(200,100,255,.3); }
+.history-badge-credito { background:rgba(63,143,208,.12); color:#5AA9E6; border:1px solid rgba(63,143,208,.35); }
 .history-badge-regularizada { background:rgba(255,107,138,.10); color:#FF8C55; border:1px solid rgba(255,140,85,.3); }
 
 /* ====== QUANTILE ====== */
@@ -2377,7 +2416,7 @@
       <div class="auth-link" onclick="showAuthTab('forgot')" data-i18n="auth-forgot-link">Esqueci minha senha</div>
       <button class="btn-primary" type="submit" id="btn-login" data-i18n="btn-login">Entrar na conta</button>
       <div class="auth-divider" data-i18n="auth-divider">ou</div>
-      <button type="button" class="btn-demo" onclick="doDemo()" data-i18n="btn-demo">
+      <button type="button" class="btn-demo" onclick="doDemo()" data-i18n="btn-demo"></button>
         ⚡ Entrar como Demo (sem cadastro)
       </button>
     </form>
@@ -2471,7 +2510,23 @@
     <a href="../landing.html" class="topbar-logo" title="Voltar à página inicial" style="text-decoration:none;cursor:pointer;">
       <span class="topbar-logo-text">Slope</span>
     </a>
-    <nav class="topbar-nav">
+    <nav class="topbar-nav" id="topbar-seg">
+      <button class="seg-btn" id="seg-modelos" onclick="segGo('modelos')">Modelos</button>
+      <button class="seg-btn" id="seg-econometria" onclick="segGo('econometria')">Construtor</button>
+      <button class="seg-btn" id="seg-antitruste" onclick="segGo('antitruste')">Antitruste</button>
+      <button class="seg-btn" id="seg-credito" onclick="segGo('credito')">Risco de Crédito</button>
+    </nav>
+    <div class="user-area">
+      <button id="lang-toggle" onclick="toggleLang()" title="Switch language / Trocar idioma" aria-label="Switch language"></button>
+      <button class="theme-toggle-btn" id="theme-toggle" onclick="toggleTheme()" title="Alternar tema">🌙</button>
+      <div class="user-name" id="topbar-name" onclick="goProfile()" style="cursor:pointer"></div>
+      <div class="user-avatar" id="topbar-avatar" onclick="goProfile()" style="cursor:pointer"></div>
+    </div>
+  </div>
+
+  <!-- Sub-barra Modelos -->
+  <div class="subbar" id="models-subbar">
+    <nav class="subbar-nav">
       <button class="tab-btn" onclick="switchTab('nova',this)" data-i18n="tab-linear">Regressão Linear</button>
       <button class="tab-btn" onclick="switchTab('multipla',this)" data-i18n="tab-multipla">Regressão Múltipla</button>
       <button class="tab-btn" onclick="switchTab('logistica',this)" data-i18n="tab-logistica">Regressão Logística</button>
@@ -2480,12 +2535,6 @@
       <button class="tab-btn" onclick="switchTab('quantilica',this)" data-i18n="tab-quantilica">Reg. Quantílica</button>
       <button class="tab-btn" onclick="switchTab('regularizada',this)" data-i18n="tab-regularizada">Reg. Regularizada</button>
     </nav>
-    <div class="user-area">
-      <button id="lang-toggle" onclick="toggleLang()" title="Switch language / Trocar idioma" aria-label="Switch language"></button>
-      <button class="theme-toggle-btn" id="theme-toggle" onclick="toggleTheme()" title="Alternar tema">🌙</button>
-      <div class="user-name" id="topbar-name" onclick="goProfile()" style="cursor:pointer"></div>
-      <div class="user-avatar" id="topbar-avatar" onclick="goProfile()" style="cursor:pointer"></div>
-    </div>
   </div>
 
   <!-- App body: sidebar + content -->
@@ -2704,6 +2753,15 @@
     </div>
 
     <!-- PANEL: Regressão Múltipla -->
+    <div class="panel" id="panel-econometria">
+      <div id="eco-root"></div>
+    </div>
+
+    <!-- PANEL: Risco de Crédito -->
+    <div class="panel" id="panel-credito">
+      <div id="credito-root" class="eco"></div>
+    </div>
+
     <div class="panel" id="panel-multipla">
 
       <!-- Configuração -->
@@ -4967,8 +5025,16 @@ CREATE POLICY "Partes podem remover" ON public.friendships FOR DELETE
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') closeAbout();
   });
+  function doDemo() {
+    if (!window.supabaseClient) {
+      alert('Supabase não carregou. Tente novamente em alguns segundos.');
+      return;
+    }
+    document.getElementById('auth-overlay').classList.add('hidden');
+  }
   window.openAbout = openAbout;
   window.closeAbout = closeAbout;
+  window.doDemo = doDemo;
 </script>
 <script>
 /* =====================================================================
@@ -8055,6 +8121,53 @@ window.openCurso = openCurso;
   };
 
   applyLang(lang);
+})();
+</script>
+<script>
+/* Topbar 2 segmentos: Modelos / Econometria */
+(function(){
+  var MODELS=['nova','multipla','logistica','polinomial','serie','quantilica','regularizada'];
+  var last='nova';
+  function sync(panel){
+    var isM=MODELS.indexOf(panel)>=0, isE=panel==='econometria';
+    if(isM) last=panel;
+    var sb=document.getElementById('models-subbar');
+    if(sb) sb.classList.toggle('show',isM);
+    var a=document.getElementById('seg-modelos'), b=document.getElementById('seg-econometria');
+    if(a) a.classList.toggle('on',isM);
+    if(b) b.classList.toggle('on',isE&&mode==='m');
+    var c=document.getElementById('seg-antitruste');
+    if(c) c.classList.toggle('on',isE&&mode==='a');
+    var d=document.getElementById('seg-credito');
+    if(d) d.classList.toggle('on',panel==='credito');
+  }
+  var mode='m';
+  window.addEventListener('eco-mode',function(ev){ mode=ev.detail; var p=document.querySelector('.panel.active'); if(p&&p.id) sync(p.id.replace('panel-','')); });
+  window.segGo=function(seg){
+    if(seg==='econometria'||seg==='antitruste'){
+      window.switchTab('econometria',null);
+      if(window.ecoSetMode) window.ecoSetMode(seg==='antitruste'?'a':'m');
+    } else if(seg==='credito'){
+      window.switchTab('credito',null);
+    } else {
+      var btn=document.querySelector('#models-subbar .tab-btn[onclick*="\''+last+'\'"]');
+      window.switchTab(last,btn);
+    }
+  };
+  window.addEventListener('load',function(){
+    var orig=window.switchTab;
+    if(!orig) return;
+    window.switchTab=function(panel,btn){
+      var r=orig.apply(this,arguments);
+      sync(panel);
+      if(panel==='econometria'){
+        document.querySelectorAll('#models-subbar .tab-btn').forEach(function(x){x.classList.remove('active');});
+      }
+      return r;
+    };
+    var p=document.querySelector('.panel.active');
+    if(p&&p.id) sync(p.id.replace('panel-',''));
+  });
 })();
 </script>
 </body>

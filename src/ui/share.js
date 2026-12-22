@@ -1,5 +1,6 @@
 // Compartilhamento de análises: gera links, resumos em texto e pré-visualização.
 
+import { loadCreditAnalysis, creditSummary } from './credito.js';
 import { fetchAnalyses } from '../services/analysisService.js';
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
 import { showToast } from './notifications.js';
@@ -20,7 +21,14 @@ let _receivedCache = null;
 
 // Tipos de análise aceitos — qualquer payload externo (link #share=,
 // friend_shares) é validado contra esta allowlist antes de ser usado.
-const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 'quantilica', 'regularizada'];
+const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 'quantilica', 'regularizada', 'risco_credito'];
+
+// Crédito: compartilha só o modelo agregado, nunca os dados dos clientes.
+function _shareDados(a) {
+  if (a.tipo !== 'risco_credito' || !a.dados) return a.dados;
+  const { columns, ...rest } = a.dados;
+  return rest;
+}
 
 // Saneia um objeto de análise vindo de fonte NÃO confiável (URL de terceiro,
 // friend_shares). Retorna null se inválido. `tipo` é checado por allowlist e
@@ -221,7 +229,7 @@ export async function sendToFriend(analysisId, receiverId) {
   const receiverName = friend ? (friend.full_name || friend.email || 'Usuário') : 'Usuário';
   try {
     await postShare(receiverId, {
-      nome: a.nome, tipo: a.tipo, dados: a.dados,
+      nome: a.nome, tipo: a.tipo, dados: _shareDados(a),
       label_x: a.label_x || null, label_y: a.label_y || null,
     });
   } catch (e) {
@@ -261,8 +269,9 @@ function _renderReceivedList(container, shares) {
       serie:       window.t('share-tipo-serie'),
       quantilica:  window.t('share-tipo-quantilica'),
       regularizada:window.t('share-tipo-regularizada'),
+      risco_credito:'Risco de Crédito (PD)',
     }[s.analysis_tipo] || esc(s.analysis_tipo);
-    const icon = { simples:'📈', multipla:'📊', logistica:'🎯', polinomial:'〰️', serie:'📅', quantilica:'🎻', regularizada:'⚖️' }[s.analysis_tipo] || '📊';
+    const icon = { simples:'📈', multipla:'📊', logistica:'🎯', polinomial:'〰️', serie:'📅', quantilica:'🎻', regularizada:'⚖️', risco_credito:'🏦' }[s.analysis_tipo] || '📊';
     const date = new Date(s.created_at).toLocaleString(_locale());
     return `
       <div class="share-card">
@@ -332,7 +341,7 @@ function _buildShareUrl(a) {
   const payload = {
     nome: a.nome,
     tipo: a.tipo,
-    dados: a.dados,
+    dados: _shareDados(a),
     label_x: a.label_x,
     label_y: a.label_y,
     created_at: a.created_at,
@@ -373,6 +382,8 @@ function _buildTextSummary(a) {
   } else if (a.tipo === 'regularizada') {
     lines.push(`Ridge R² = ${fmt(d.ridge?.r2)}  |  Lasso R² = ${fmt(d.lasso?.r2)}`);
     lines.push(`λ = ${fmt(d.lambda)}  |  n = ${d.n}`);
+  } else if (a.tipo === 'risco_credito') {
+    creditSummary(d).slice(0, 6).forEach(([k, v]) => lines.push(`${k}: ${v}`));
   }
 
   lines.push(div, `${window.t('share-summary-saved')} ${date}`, window.t('share-summary-footer'));
@@ -497,6 +508,7 @@ async function _doLoadAnalysis(a) {
   else if (a.tipo === 'logistica')  await loadLogisticAnalysis(a);
   else if (a.tipo === 'polinomial') await loadPolynomialAnalysis(a);
   else if (a.tipo === 'serie')      await loadSerieAnalysis(a);
+  else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
   else {
     const tab = a.tipo;
     const btn = document.querySelector(`[onclick*="'${tab}'"]`);
@@ -512,7 +524,7 @@ function _showReadonlyShared(a) {
   const date = new Date(a.created_at).toLocaleString(_locale());
   const text = _buildTextSummary(a);
   const hasRawData = !!(a.dados?.xs?.length || a.dados?.ys?.length
-    || a.dados?.labels?.length || a.dados?.matrix?.length);
+    || a.dados?.labels?.length || a.dados?.matrix?.length || (a.tipo === 'risco_credito' && a.dados?.coef?.length));
 
   const overlay = document.createElement('div');
   overlay.className = 'shared-readonly-overlay';
@@ -572,11 +584,12 @@ function _tipoLabel(a) {
     serie:       window.t('share-tipo-serie'),
     quantilica:  window.t('share-tipo-quantilica'),
     regularizada:window.t('share-tipo-regularizada'),
+    risco_credito:'Risco de Crédito (PD)',
   }[a.tipo] || esc(a.tipo);
 }
 
 function _tipoIcon(tipo) {
-  return { simples:'📈', multipla:'📊', logistica:'🎯', polinomial:'〰️', serie:'📅', quantilica:'🎻', regularizada:'⚖️' }[tipo] || '📊';
+  return { simples:'📈', multipla:'📊', logistica:'🎯', polinomial:'〰️', serie:'📅', quantilica:'🎻', regularizada:'⚖️', risco_credito:'🏦' }[tipo] || '📊';
 }
 
 function _badgeClass(a) {
@@ -588,6 +601,7 @@ function _badgeClass(a) {
     serie:       'history-badge-serie',
     quantilica:  'history-badge-quantilica',
     regularizada:'history-badge-regularizada',
+    risco_credito:'history-badge-credito',
   }[a.tipo] || 'history-badge-simples';
 }
 
@@ -597,6 +611,7 @@ function _keyMetric(a) {
   if (a.tipo === 'logistica')    return { label: 'AUC',       val: fmt(d.auc) };
   if (a.tipo === 'serie')        return { label: 'CV',        val: (d.cv?.toFixed(1) ?? '—') + '%' };
   if (a.tipo === 'quantilica')   return { label: 'PB(0.5)',   val: fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5]) };
+  if (a.tipo === 'risco_credito') return { label: 'AUC', val: fmt((d.test || d.train)?.auc) };
   if (a.tipo === 'regularizada') return { label: 'R²(Ridge)', val: fmt(d.ridge?.r2) };
   return { label: 'R² adj', val: fmt(d.r2adj) };
 }

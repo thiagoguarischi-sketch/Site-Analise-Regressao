@@ -1,5 +1,6 @@
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -10,14 +11,33 @@ const computeRoutes  = require('./routes/compute');
 const yahooRoutes    = require('./routes/yahoo');
 const bcbRoutes      = require('./routes/bcb');
 const socialRoutes   = require('./routes/social');
+const econometriaRoutes = require('./routes/econometria');
+const creditoRoutes  = require('./routes/credito');
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3000;
 
 // Middlewares
 // Cabeçalhos de segurança (HSTS, noSniff, frameguard, etc.).
 // CORP cross-origin para a API poder ser consumida pelo frontend.
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  // CSP ajustada para o site local: scripts inline, handlers onclick e CDN jsdelivr.
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc:  ["'self'"],
+      scriptSrc:   ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+      scriptSrcAttr: ["'unsafe-inline'"],
+      styleSrc:    ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc:     ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc:      ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc:  ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'],
+      workerSrc:   ["'self'", 'blob:'],
+      objectSrc:   ["'none'"],
+      upgradeInsecureRequests: null,
+    },
+  },
+}));
 
 // CORS — allowlist explícita (NUNCA '*' numa API autenticada).
 // Produção: defina ALLOWED_ORIGIN no .env (lista separada por vírgula).
@@ -35,6 +55,11 @@ app.use(cors({
   },
 }));
 
+// Econometria (painel/DiD): corpo maior (tabelas de dados) — registrado antes do parser global de 1 MB.
+app.use('/api/econometria', express.json({ limit: '15mb' }), econometriaRoutes);
+// Risco de crédito (PD): mesma razão.
+app.use('/api/credito', express.json({ limit: '15mb' }), creditoRoutes);
+
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limit global
@@ -42,6 +67,14 @@ const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
   max: 100,
   message: { error: 'Muitas requisições. Tente novamente.' },
+});
+// Frontend
+const frontendPath = path.join(__dirname, '..', 'Site RL');
+
+app.use(express.static(frontendPath, { index: false }));
+
+app.get('/', (_, res) => {
+  res.sendFile(path.join(frontendPath, 'landing.html'));
 });
 app.use('/api/', limiter);
 

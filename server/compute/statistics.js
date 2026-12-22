@@ -64,10 +64,13 @@ function fCDF(f, d1, d2) {
   return incompleteBeta(x, d2 / 2, d1 / 2);
 }
 
+// erf por série de termos positivos (precisão de máquina); satura em |x| >= 6.
 function erf(x) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t * 0.254829592 * Math.exp(-x * x);
-  return Math.sign(x) * y;
+  const a = Math.abs(x);
+  if (a >= 6) return Math.sign(x);
+  let term = a, s = a;
+  for (let n = 1; n < 300 && term > s * 1e-17; n++) { term *= 2 * a * a / (2 * n + 1); s += term; }
+  return Math.sign(x) * Math.min(1, 2 / Math.sqrt(Math.PI) * Math.exp(-a * a) * s);
 }
 
 function normalQ(p) {
@@ -82,10 +85,27 @@ function normalQ(p) {
   return x;
 }
 
+// Gama incompleta regularizada P(a, x): série para x < a + 1; fração contínua (Lentz) acima disso.
 function regularizedGamma(a, x) {
-  let s = 1 / a, t = s;
-  for (let n = 1; n < 200; n++) { t *= x / (a + n); s += t; if (Math.abs(t) < 1e-10) break; }
-  return s * Math.exp(-x + a * Math.log(x) - lgamma(a));
+  if (!(x > 0)) return Number.isNaN(x) ? NaN : 0;
+  if (x === Infinity) return 1;
+  const front = Math.exp(-x + a * Math.log(x) - lgamma(a));
+  if (x < a + 1) {
+    let s = 1 / a, t = s;
+    for (let n = 1; n < 10000; n++) { t *= x / (a + n); s += t; if (t < s * 1e-16) break; }
+    return Math.min(1, s * front);
+  }
+  const tiny = 1e-300;
+  let b = x + 1 - a, c = 1 / tiny, d = 1 / b, h = d;
+  for (let i = 1; i < 10000; i++) {
+    const an = -i * (i - a); b += 2;
+    d = an * d + b; if (Math.abs(d) < tiny) d = tiny;
+    c = b + an / c; if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-15) break;
+  }
+  return Math.max(0, 1 - front * h);
 }
 
 function chiCDF(x, k) {
@@ -96,23 +116,53 @@ function sigmoid(z) {
   return 1 / (1 + Math.exp(-Math.max(-500, Math.min(500, z))));
 }
 
+// Shapiro-Wilk pelo algoritmo AS R94 (Royston, 1995), o mesmo de R e scipy. Válido para 3 <= n <= 5000.
 function shapiroWilk(x) {
   const n = x.length;
   if (n < 3) return { W: 1, p: 1 };
   const xs = [...x].sort((a, b) => a - b);
   const xm = mean(xs);
   const SS = sum(xs.map(v => (v - xm) ** 2));
-  const m = xs.map((_, i) => normalQ((i + 1 - 0.375) / (n + 0.25)));
-  const c = Math.sqrt(sum(m.map(v => v ** 2)));
-  const mn = m.map(v => v / c);
-  let num = 0;
-  for (let i = 0; i < Math.floor(n / 2); i++) num += mn[n - 1 - i] * (xs[n - 1 - i] - xs[i]);
-  const W = num ** 2 / SS;
-  const mu = -1.2725 + 1.0521 * Math.log(n);
-  const sigma = 1.0308 - 0.26763 * Math.log(n);
-  const z = (Math.log(1 - Math.min(W, 0.9999)) - mu) / sigma;
-  const p = 1 - 0.5 * (1 + erf(z / Math.sqrt(2)));
-  return { W: Math.max(0, Math.min(1, W)), p: Math.max(0, Math.min(1, p)) };
+  if (!(SS > 0)) return { W: 1, p: 1 };
+  const poly = (c, v) => c.reduceRight((s, k) => s * v + k, 0);
+
+  let a;
+  if (n === 3) a = [-Math.SQRT1_2, 0, Math.SQRT1_2];
+  else {
+    const m = xs.map((_, i) => normalQ((i + 1 - 0.375) / (n + 0.25)));
+    const mm = sum(m.map(v => v * v)), rs = Math.sqrt(mm), u = 1 / Math.sqrt(n);
+    const an = poly([m[n - 1] / rs, 0.221157, -0.147981, -2.07119, 4.434685, -2.706056], u);
+    if (n > 5) {
+      const an1 = poly([m[n - 2] / rs, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633], u);
+      const phi = (mm - 2 * m[n - 1] ** 2 - 2 * m[n - 2] ** 2) / (1 - 2 * an ** 2 - 2 * an1 ** 2);
+      a = m.map(v => v / Math.sqrt(phi));
+      a[1] = -an1; a[n - 2] = an1;
+    } else {
+      const phi = (mm - 2 * m[n - 1] ** 2) / (1 - 2 * an ** 2);
+      a = m.map(v => v / Math.sqrt(phi));
+    }
+    a[0] = -an; a[n - 1] = an;
+  }
+
+  const W = Math.min(1, sum(a.map((v, i) => v * (xs[i] - xm))) ** 2 / SS);
+  if (n === 3) {
+    const p3 = 6 / Math.PI * (Math.asin(Math.sqrt(W)) - Math.asin(Math.sqrt(0.75)));
+    return { W, p: Math.max(0, Math.min(1, p3)) };
+  }
+  let y = Math.log(1 - W), mu, sigma;
+  const L = Math.log(n);
+  if (n <= 11) {
+    const g = -2.273 + 0.459 * n;
+    if (y >= g) return { W, p: 0 };
+    y = -Math.log(g - y);
+    mu = poly([0.544, -0.39978, 0.025054, -6.714e-4], n);
+    sigma = Math.exp(poly([1.3822, -0.77857, 0.062767, -0.0020322], n));
+  } else {
+    mu = poly([-1.5861, -0.31082, -0.083751, 0.0038915], L);
+    sigma = Math.exp(poly([-0.4803, -0.082676, 0.0030302], L));
+  }
+  const z = (y - mu) / sigma;
+  return { W, p: Math.max(0, Math.min(1, 0.5 * (1 - erf(z / Math.SQRT2)))) };
 }
 
 function breuschPagan(xs, resids) {

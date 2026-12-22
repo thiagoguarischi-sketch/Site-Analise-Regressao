@@ -1,8 +1,9 @@
 'use strict';
 
 const { mean, sum } = require('./utils');
-const { sigmoid, erf, chiCDF } = require('./statistics');
-const { matInv } = require('./matrix');
+const { sigmoid } = require('./statistics');
+const { matInv, matLogDet } = require('./matrix');
+const { chi2Pvalue } = require('./panel')._internals; // alta precisão, sem limite de magnitude
 
 function confMatrix(Y, predY) {
   let tp = 0, tn = 0, fp = 0, fn = 0;
@@ -20,16 +21,76 @@ function confMatrix(Y, predY) {
   return { tp, tn, fp, fn, acc, prec, rec, f1, spec };
 }
 
+// AUC por postos (Mann-Whitney); empates valem 1/2.
 function computeAUC(Y, probs) {
-  const sorted = probs.map((p, i) => ({ p, y: Y[i] })).sort((a, b) => b.p - a.p);
   const nPos = sum(Y), nNeg = Y.length - nPos;
   if (!nPos || !nNeg) return 0.5;
-  let tpCount = 0, fpCount = 0, auc = 0, prevFp = 0, prevTp = 0;
-  sorted.forEach(({ y }) => {
-    if (y === 1) tpCount++;
-    else { fpCount++; auc += (tpCount + prevTp) / 2 * (fpCount - prevFp); prevFp = fpCount; prevTp = tpCount; }
-  });
-  return auc / (nPos * nNeg);
+  const ord = probs.map((p, i) => i).sort((a, b) => probs[a] - probs[b]);
+  let rankPos = 0;
+  for (let i = 0; i < ord.length;) {
+    let j = i, pos = 0;
+    while (j < ord.length && probs[ord[j]] === probs[ord[i]]) { pos += Y[ord[j]]; j++; }
+    rankPos += pos * (i + 1 + j) / 2; // posto médio do grupo empatado
+    i = j;
+  }
+  return (rankPos - nPos * (nPos + 1) / 2) / (nPos * nNeg);
+}
+
+// Newton-Raphson (IRLS) com passo reduzido. firth=true usa a verossimilhança penalizada de
+// Firth (1993), que tem solução finita mesmo quando os dados separam as classes.
+function fitNewton(X, Y, firth) {
+  const n = Y.length, p = X[0].length;
+  const evalAt = beta => {
+    const P = new Float64Array(n), eta = new Float64Array(n);
+    const info = Array.from({ length: p }, () => new Array(p).fill(0));
+    let ll = 0;
+    for (let i = 0; i < n; i++) {
+      const x = X[i];
+      let z = 0;
+      for (let j = 0; j < p; j++) z += x[j] * beta[j];
+      eta[i] = z; P[i] = sigmoid(z);
+      ll -= z > 0 ? (1 - Y[i]) * z + Math.log1p(Math.exp(-z)) : -Y[i] * z + Math.log1p(Math.exp(z));
+      const w = P[i] * (1 - P[i]);
+      for (let a = 0; a < p; a++) { const xa = w * x[a]; for (let b = 0; b <= a; b++) info[a][b] += xa * x[b]; }
+    }
+    for (let a = 0; a < p; a++) for (let b = 0; b < a; b++) info[b][a] = info[a][b];
+    let obj = ll;
+    if (firth) { const ld = matLogDet(info); obj = Number.isFinite(ld) ? ll + 0.5 * ld : -Infinity; }
+    return { P, info, ll, obj };
+  };
+
+  let beta = new Array(p).fill(0), cur = evalAt(beta);
+  // Firth converge linearmente: mais iterações, com teto de custo para bases grandes.
+  const maxIter = firth ? Math.min(1000, Math.max(60, Math.round(2e9 / (n * p * p)))) : 40;
+  const tol = firth ? 1e-7 : 1e-9;
+  for (let iter = 1; iter <= maxIter; iter++) {
+    const cov = matInv(cur.info);
+    if (!cov) return { beta, cov: null, converged: false, iterations: iter, singular: true };
+    const g = new Array(p).fill(0);
+    for (let i = 0; i < n; i++) {
+      const x = X[i], pi = cur.P[i];
+      let r = Y[i] - pi;
+      if (firth) {
+        let h = 0;
+        for (let a = 0; a < p; a++) { let s = 0; for (let b = 0; b < p; b++) s += cov[a][b] * x[b]; h += x[a] * s; }
+        r += h * pi * (1 - pi) * (0.5 - pi);
+      }
+      for (let j = 0; j < p; j++) g[j] += r * x[j];
+    }
+    let step = cov.map(row => row.reduce((s, v, j) => s + v * g[j], 0));
+    const big = Math.max(...step.map(Math.abs));
+    if (big > 5) step = step.map(v => v * 5 / big);
+    let next = beta.map((b, j) => b + step[j]), ev = evalAt(next);
+    for (let h = 0; h < 30 && !(ev.obj >= cur.obj - 1e-10 * (1 + Math.abs(cur.obj))); h++) {
+      step = step.map(v => v / 2);
+      next = beta.map((b, j) => b + step[j]); ev = evalAt(next);
+    }
+    beta = next; cur = ev;
+    if (Math.max(...step.map(Math.abs)) < tol) {
+      return { beta, cov: matInv(cur.info), converged: true, iterations: iter, singular: false };
+    }
+  }
+  return { beta, cov: matInv(cur.info), converged: false, iterations: maxIter, singular: false };
 }
 
 function computeLogistic(Xs, Y) {
@@ -38,27 +99,28 @@ function computeLogistic(Xs, Y) {
   const Xmat = Y.map((_, i) => [1, ...Xs.map(x => x[i])]);
   const p = k + 1;
 
+  // Estima na escala padronizada (estável) e devolve na escala original.
   const means = Xs.map(xi => mean(xi));
   const stds  = Xs.map(xi => { const m = mean(xi); return Math.sqrt(sum(xi.map(v => (v - m) ** 2)) / (xi.length - 1)) || 1; });
   const Xstd  = Y.map((_, i) => [1, ...Xs.map((xi, j) => (xi[i] - means[j]) / stds[j])]);
 
-  let beta = new Array(p).fill(0);
-  const lr = 0.1, maxIter = 2000, tol = 1e-7;
+  // Colinearidade: (X'X/n) sem inversa ou com VIF explosivo
+  const gram = Array.from({ length: p }, (_, a) => Array.from({ length: p }, (_, b) => {
+    let s = 0; for (let i = 0; i < n; i++) s += Xstd[i][a] * Xstd[i][b]; return s / n;
+  }));
+  const gramInv = matInv(gram);
+  const vif = gramInv ? Xs.map((_, j) => gramInv[j + 1][j + 1] * gram[j + 1][j + 1]) : new Array(k).fill(null);
+  const collinear = !gramInv || vif.some(v => v > 1e8);
 
-  for (let iter = 0; iter < maxIter; iter++) {
-    const grad = new Array(p).fill(0);
-    let loss = 0;
-    for (let i = 0; i < n; i++) {
-      const z = Xstd[i].reduce((s, v, j) => s + v * beta[j], 0);
-      const phat = sigmoid(z);
-      const err = phat - Y[i];
-      loss -= Y[i] * Math.log(phat + 1e-15) + (1 - Y[i]) * Math.log(1 - phat + 1e-15);
-      for (let j = 0; j < p; j++) grad[j] += err * Xstd[i][j];
-    }
-    const maxGrad = Math.max(...grad.map(Math.abs));
-    if (maxGrad < tol) break;
-    for (let j = 0; j < p; j++) beta[j] -= lr * grad[j] / n;
+  // Sem colinearidade, não convergir significa separação (o estimador usual tende a infinito).
+  let method = 'mle', separation = false, fitRes = fitNewton(Xstd, Y, false);
+  if (!collinear && !fitRes.converged) {
+    separation = true;
+    method = 'firth';
+    fitRes = fitNewton(Xstd, Y, true);
   }
+  const beta = fitRes.beta;
+  const converged = fitRes.converged && !collinear;
 
   const betaOrig = new Array(p).fill(0);
   betaOrig[0] = beta[0];
@@ -84,17 +146,18 @@ function computeLogistic(Xs, Y) {
   const nullDeviance = 2 * llNull;
   const mcFaddenR2 = 1 - llFull / llNull;
   const chiStat = 2 * (llNull - llFull);
-  const pChi = 1 - chiCDF(chiStat, k);
+  const pChi = chi2Pvalue(chiStat, k);
 
-  const W = probs.map(p => p * (1 - p));
-  const XtWX = Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) =>
-    sum(Xmat.map((row, r) => row[i] * W[r] * row[j]))));
-  const invXtWX = matInv(XtWX);
-  const seBeta = invXtWX
-    ? betaOrig.map((_, j) => Math.sqrt(Math.max(0, invXtWX[j][j])))
-    : new Array(p).fill(NaN);
-  const zStat = betaOrig.map((b, j) => b / (seBeta[j] || 1));
-  const pZ = zStat.map(z => 2 * (1 - 0.5 * (1 + erf(Math.abs(z) / Math.sqrt(2)))));
+  const cov = collinear ? null : fitRes.cov;
+  let seBeta = new Array(p).fill(NaN);
+  if (cov) {
+    const a = [1, ...means.map((m, j) => -m / stds[j])]; // intercepto na escala original
+    let v0 = 0;
+    for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) v0 += a[i] * cov[i][j] * a[j];
+    seBeta = betaOrig.map((_, j) => Math.sqrt(Math.max(0, j === 0 ? v0 : cov[j][j] / stds[j - 1] ** 2)));
+  }
+  const zStat = betaOrig.map((b, j) => b / seBeta[j]);
+  const pZ = zStat.map(z => (z === 0 ? 1 : chi2Pvalue(z * z, 1)));
   const z95 = 1.959964;
   const ciLo = betaOrig.map((b, j) => b - z95 * seBeta[j]);
   const ciHi = betaOrig.map((b, j) => b + z95 * seBeta[j]);
@@ -113,7 +176,8 @@ function computeLogistic(Xs, Y) {
     or, orLo, orHi, probs, predY, devResid,
     llFull, llNull, deviance, nullDeviance,
     mcFaddenR2, chiStat, pChi, aic, bic,
-    cm, auc,
+    cm, auc, vif,
+    method, converged, separation, collinear, iterations: fitRes.iterations,
   };
 }
 

@@ -218,7 +218,7 @@ async function markRead(userId, friendId) {
 
 // ── Compartilhamentos ───────────────────────────────────────────────────────
 
-const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 'quantilica', 'regularizada'];
+const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 'quantilica', 'regularizada', 'risco_credito'];
 
 async function listShares(userId) {
   const { data: rows, error } = await supabase
