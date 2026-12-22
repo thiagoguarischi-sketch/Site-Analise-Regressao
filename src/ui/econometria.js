@@ -20,7 +20,7 @@ import { identsOf, readIV, splitTop } from '../core/expr.js';
 import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, exportSpec, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
 import { CAUSAL_CSS, clearCausal, mountCausal } from './causal.js';
-import { checkSaved, dataLoaded, drawOpened, isOpened, listBox, onContaClick, saveModel, saveTable, setupConta, updateModel, watchLists } from './conta.js';
+import { checkSaved, dataLoaded, forgetSame, isOpened, listBox, onContaClick, saveModel, saveTable, setupConta, updateModel, watchLists } from './conta.js';
 import { POST_CSS, mountPost, onPostChange, onPostClick, onPostKey, setupPost } from './leitura.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
@@ -77,7 +77,7 @@ function toast(msg, kind = 'ok') {
 }
 
 /* ───────────────────────── estado ───────────────────────── */
-const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), calc: new Set(), gen: [], base: '' }; // typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
+const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), calc: new Set(), gen: [], base: '', epoch: 0, rev: 0 }; // epoch: troca de base; rev: edição de valores; typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
 let models = loadModels();
 let lastRegReq = null, lastReg = null, lastSpec = null, lastDid = null, chartMain = null, subtab = 'dados';
 
@@ -86,6 +86,7 @@ function saveModels() { try { localStorage.setItem('slope_eco_models_v1', JSON.s
 
 /* ───────────────────────── API (BFF local) ───────────────────────── */
 async function api(path, body) {
+  const sent = JSON.stringify(body), { epoch, rev } = S;
   const headers = { 'Content-Type': 'application/json' };
   try {
     const { data: { session } } = await db.auth.getSession();
@@ -93,13 +94,15 @@ async function api(path, body) {
   } catch (_) { /* sem sessão (demo): servidor local aceita */ }
   let res;
   try {
-    res = await fetch(`${API_BASE}/econometria${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    res = await fetch(`${API_BASE}/econometria${path}`, { method: 'POST', headers, body: sent });
   } catch (_) {
     logRun(path, body, false, 'servidor local não respondeu');
     throw new Error('O servidor local não respondeu. Abra o iniciar-slope.bat e recarregue a página.');
   }
   const json = await res.json().catch(() => ({}));
   logRun(path, body, res.ok, res.ok ? '' : (json.error || `HTTP ${res.status}`));
+  // a base mudou enquanto o servidor calculava: o resultado é dos dados antigos e não pode aparecer
+  if (path !== '/import-url' && (epoch !== S.epoch || (path !== '/transform' && rev !== S.rev))) throw Object.assign(new Error('Os dados mudaram durante o cálculo. Estime de novo.'), { stale: true });
   if (!res.ok) throw new Error(json.error || `Erro HTTP ${res.status}`);
   return json.result;
 }
@@ -147,7 +150,7 @@ function setTable(rows) {
     if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : read(v))); types[name] = 'num'; }
     else { data[name] = raw.map((v) => (isMiss(v) ? null : String(v).trim())); types[name] = 'cat'; }
   }
-  S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set(); S.gen = []; S.base = baseId();
+  S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set(); S.gen = []; S.base = baseId(); S.epoch++;
   clearOutputs();
   resetBuilder();
   renderAll();
@@ -161,11 +164,19 @@ function baseId() {
   return (h >>> 0).toString(16) + s.length.toString(36);
 }
 // Resultados na tela são dos dados anteriores: saem, para o relatório não os associar aos dados novos (SHA-256)
+const OUTS = ['eco-regout', 'eco-didout', 'at-mk-out', 'dm-out', 'md-did-out', 'md-sc-out', 'ca-out', 'geo-out', 'mk-out'];
+// Valor ou nome de coluna alterado: o que está na tela deixou de corresponder à base
+function dataChanged() {
+  S.rev++;
+  if (![...OUTS, 'ca-rd-out', 'ca-pm-out'].some((id) => document.getElementById(id)?.childElementCount)) return;
+  const calc = [...S.calc]; clearOutputs(); calc.forEach((c) => S.calc.add(c)); forgetSame();
+  toast('Dados alterados: os resultados anteriores saíram da tela. Estime de novo.');
+}
 function clearOutputs() {
   S.calc.clear(); clearCausal();
   lastReg = lastRegReq = lastDid = null; if (chartMain) { chartMain.destroy(); chartMain = null; }
   mountPost($('#eco-postout'), null, null);
-  ['eco-regout', 'eco-didout', 'at-mk-out', 'dm-out', 'md-did-out', 'md-sc-out', 'ca-out', 'geo-out', 'mk-out'].forEach((id) => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
+  OUTS.forEach((id) => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
 }
 // CSV salvo pelo Excel em português costuma vir em Windows-1252, não em UTF-8
 async function readText(file) {
@@ -211,7 +222,7 @@ function blankTable() {
   S.cols = rows[0].slice(); S.data = {}; S.types = {};
   S.cols.forEach((c) => { S.data[c] = new Array(20).fill(null); S.types[c] = 'num'; });
   S.types.grupo = 'cat';
-  S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; clearOutputs();
+  S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; S.epoch++; clearOutputs();
   resetBuilder(); renderAll();
 }
 
@@ -436,7 +447,7 @@ function onGridPaste(e) {
       setCell(r, c, rows[i][j]);
     }
   }
-  renderAll(); dataEdited();
+  renderAll(); dataEdited(); dataChanged();
 }
 
 // Colunas calculadas (previsão e resíduo). Refazer o cálculo atualiza as que já vieram daqui
@@ -1017,7 +1028,7 @@ function onClick(e) {
     case 'example': setTable(exampleData()); toast('Exemplo carregado: 60 unidades × 10 anos; tratamento em 2013.'); break;
     case 'blank': blankTable(); break;
     case 'usepaste': try { setTable(parseDelimited($('#eco-paste').value)); toast(`${S.n} linhas carregadas.`); } catch (er) { toast(er.message, 'err'); } break;
-    case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); dataEdited(); break;
+    case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); dataEdited(); dataChanged(); break;
     case 'addcol': { const nm = sanitizeName('col' + (S.cols.length + 1), S.cols.length, new Set(S.cols)); S.cols.push(nm); S.data[nm] = new Array(S.n).fill(null); S.types[nm] = 'num'; renderAll(); break; }
     case 'estimate': runReg(); break;
     case 'acc-save': if (lastReg) saveModel(btn, modelRecord(lastReg, $('#eco-modelname').value), lastSpec); break;
@@ -1055,15 +1066,16 @@ function onChange(e) {
   const t = e.target; onPostChange(e);
   if (t.id === 'eco-imp-kind') { const u = t.value === 'url'; document.querySelectorAll('.imp-sgs').forEach((x) => { x.style.display = u ? 'none' : ''; }); document.querySelectorAll('.imp-url').forEach((x) => { x.style.display = u ? '' : 'none'; }); return; }
   if (t.id === 'eco-file' && t.files[0]) { importFile(t.files[0]); t.value = ''; return; }
-  if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); dataEdited(); return; }
+  if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); dataEdited(); dataChanged(); return; }
   if (t.dataset && t.dataset.hc !== undefined) {
     const j = +t.dataset.hc, old = S.cols[j];
     const used = new Set(S.cols.filter((_, i) => i !== j));
     const nn = sanitizeName(t.value, j, used);
     if (nn !== old) {
       S.cols[j] = nn; S.data[nn] = S.data[old]; S.types[nn] = S.types[old]; delete S.data[old]; delete S.types[old];
+      if (S.calc.delete(old)) S.calc.add(nn);
       renameInBuilder(old, nn);
-      renderAll();
+      renderAll(); dataChanged();
     } else t.value = old;
     return;
   }

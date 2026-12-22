@@ -16,6 +16,7 @@ const creditoRoutes  = require('./routes/credito');
 
 const app = express();
 if (rateLimit.proxied) app.set('trust proxy', 1);
+app.set('query parser', 'simple'); // só texto na URL: dispensa o pacote qs
 const PORT = process.env.PORT || 3000;
 
 // Middlewares

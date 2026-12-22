@@ -72,7 +72,11 @@ export function renameInBuilder(old, nn) {
 // Especificação do modelo: estado da equação, variáveis criadas que ele usa e colunas de origem (só os nomes)
 export function exportSpec(formula) {
   const { cols, gen = [] } = S(), { active, ...st } = B, need = new Set(specCols(formula)), used = [];
+  // unidade e tempo são sugeridos pelo nome da coluna: só são exigidos se o modelo os usa
+  const byName = new Set([...identsOf(formula), ...identsOf(B.filter), ...identsOf(B.weight)]), panel = ['re', 'gmm'].includes(B.family) || hac();
   for (let i = gen.length - 1; i >= 0; i--) if (need.has(gen[i].name)) { used.unshift({ name: gen[i].name, expr: gen[i].expr }); identsOf(gen[i].expr).forEach((x) => { if (cols.includes(x)) need.add(x); }); }
+  used.forEach((g) => identsOf(g.expr).forEach((x) => byName.add(x)));
+  if (!panel && !/(^|[^\w.])[LDFS]\d*(\(\d+\/\d+\))?\./.test([formula, B.filter, ...used.map((g) => g.expr)].join(' '))) [B.id, B.time].forEach((c) => { if (!byName.has(c)) need.delete(c); });
   return JSON.parse(JSON.stringify({ ...st, gen: used, cols: cols.filter((c) => need.has(c) && !gen.some((g) => g.name === c)) }));
 }
 const specGen = (sp) => (Array.isArray(sp.gen) ? sp.gen : []).filter((g) => g && IDENT.test(g.name) && typeof g.expr === 'string');
@@ -86,7 +90,7 @@ export async function applySpec(sp) {
   }
   // só entram campos conhecidos e do mesmo tipo
   const take = (to, from) => Object.keys(to).forEach((k) => { const v = from && from[k]; if (Array.isArray(to[k])) { if (Array.isArray(v)) to[k] = v.filter((x) => typeof x === 'string'); } else if (k === 'role') { if (v && typeof v === 'object') to.role = Object.fromEntries(Object.entries(v).filter(([, r]) => ROLES[r])); } else if (typeof to[k] === 'object') take(to[k], v); else if (typeof v === typeof to[k] || (k === 'tau' && Number(v) > 0)) to[k] = v; });
-  take(f, sp); f.active = 'terms'; if (!FAMILIES[f.family]) f.family = 'ols';
+  take(f, sp); ['id', 'time'].forEach((k) => { if (!s.cols.includes(f[k]) && !add.some((g) => g.name === f[k])) f[k] = ''; }); f.active = 'terms'; if (!Object.hasOwn(FAMILIES, f.family)) f.family = 'ols';
   if (add.length) {
     const keep = [B.id, B.time]; B.id = f.id; B.time = f.time; // defasagens das variáveis criadas usam o painel do modelo
     try { const all = [...gen, ...add]; store(await compute(all)); s.gen = all; } catch (e) { [B.id, B.time] = keep; throw e; }
@@ -420,7 +424,7 @@ export function dataEdited() { if (!(S().gen || []).length) return; clearTimeout
 export function refreshVars() {
   clearTimeout(timer); timer = null;
   const s = S(); if (!(s.gen || []).length) return regen;
-  regen = compute(s.gen).then((r) => { store(r); C.onVars(); }).catch((e) => C.toast(`Variável criada desatualizada. ${e.message}`, 'err'));
+  regen = compute(s.gen).then((r) => { store(r); C.onVars(); }).catch((e) => !e.stale && C.toast(`Variável criada desatualizada. ${e.message}`, 'err'));
   return regen;
 }
 export const varsReady = () => (timer ? refreshVars() : regen);

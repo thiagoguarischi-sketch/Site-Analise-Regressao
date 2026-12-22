@@ -81,7 +81,8 @@ export async function dataLoaded(now = false) {
   if (o.state === 'ok') { try { await applySpec(o.spec); if (now) C.clear(); } catch (e) { o.state = 'err'; o.err = e.message; } }
   drawOpened();
 }
-const cmpKey = (s) => JSON.stringify({ ...s, cols: 0 });
+// unidade e tempo só contam quando o modelo os usa
+const cmpKey = (s) => { const on = (c) => ((s.cols || []).includes(c) ? c : ''); return JSON.stringify({ ...s, cols: 0, id: on(s.id), time: on(s.time) }); };
 // Depois de estimar a mesma especificação, diz se o resultado bate com o salvo
 export function checkSaved(rec, spec) {
   if (!opened) return;
@@ -89,6 +90,7 @@ export function checkSaved(rec, spec) {
   opened.same = cmpKey(spec) !== cmpKey(opened.spec) ? null : a.n === rec.n && a.coefs.length === rec.coefs.length && a.coefs.every((c, i) => c.name === rec.coefs[i].name && near(c.coef, rec.coefs[i].coef) && near(c.se, rec.coefs[i].se));
   drawOpened();
 }
+export function forgetSame() { if (opened) { opened.same = null; drawOpened(); } }
 export const isOpened = () => !!opened;
 export function drawOpened() {
   const el = $('#eco-saved'); if (!el) return;

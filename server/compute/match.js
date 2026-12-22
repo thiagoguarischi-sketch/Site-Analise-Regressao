@@ -123,6 +123,7 @@ function balance(S, w) {
 function estimateMatch(dados, params = {}) {
   const method = params.method || 'nn'; if (!['nn', 'ps', 'ipw', 'aipw'].includes(method)) throw new PanelError('Método desconhecido.');
   const S = setup(dados, params), att = params.effect !== 'ate', k = Number(params.k ?? 1), warnings = [];
+  if (S.y.every(v => v === S.y[0])) throw new PanelError(`"${params.y}" tem o mesmo valor em todas as linhas.`);
   if (!Number.isInteger(k) || k < 1 || k > 20) throw new PanelError('O número de vizinhos vai de 1 a 20.');
   if (method === 'nn' && S.n > 20000) throw new PanelError(`O pareamento por características aceita até 20.000 linhas (há ${S.n}). Use o escore de propensão ou a ponderação.`);
   let e = null; try { e = score(S); } catch (x) { if (!(x instanceof PanelError)) throw x; if (method !== 'nn') throw new PanelError(/Separação/.test(x.message) ? 'As características separam perfeitamente tratados e não tratados: não há com quem comparar. Retire alguma característica.' : x.message); }
