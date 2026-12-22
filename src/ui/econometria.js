@@ -19,6 +19,8 @@ import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 import { identsOf, readIV, splitTop } from '../core/expr.js';
 import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
+import { POST_CSS, mountPost, onPostChange, onPostClick, onPostKey, setupPost } from './leitura.js';
+
 /* ───────────────────────── utilidades ───────────────────────── */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -73,7 +75,7 @@ function toast(msg, kind = 'ok') {
 }
 
 /* ───────────────────────── estado ───────────────────────── */
-const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), gen: [], base: '' }; // typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
+const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), calc: new Set(), gen: [], base: '' }; // typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
 let models = loadModels();
 let lastRegReq = null, lastReg = null, lastDid = null, chartMain = null, subtab = 'dados';
 
@@ -157,7 +159,9 @@ function baseId() {
 }
 // Resultados na tela são dos dados anteriores: saem, para o relatório não os associar aos dados novos (SHA-256)
 function clearOutputs() {
+  S.calc.clear();
   lastReg = lastRegReq = lastDid = null; if (chartMain) { chartMain.destroy(); chartMain = null; }
+  mountPost($('#eco-postout'), null, null);
   ['eco-regout', 'eco-didout', 'at-mk-out', 'dm-out', 'md-did-out', 'md-sc-out', 'ca-out', 'geo-out', 'mk-out'].forEach((id) => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
 }
 // CSV salvo pelo Excel em português costuma vir em Windows-1252, não em UTF-8
@@ -249,6 +253,7 @@ const CSS = `
 .eco-kpi{background:var(--bg3);border:1px solid var(--brd);border-radius:var(--r-md);padding:10px 12px}
 .eco .st{font-style:normal;font-weight:700;color:var(--y);margin-left:2px}
 .eco-kpi b{display:block;font-size:11px;color:var(--txt2);font-weight:500;margin-bottom:3px}.eco-kpi span{font-size:15px;font-variant-numeric:tabular-nums}
+html.light .eco-warn{color:#7a4f00!important}
 .eco-warn{background:rgba(255,194,84,.1);border:1px solid rgba(255,194,84,.35);color:var(--acc2);border-radius:var(--r-md);padding:8px 12px;font-size:12px;margin-top:8px}
 .eco-err{background:rgba(255,107,138,.1);border:1px solid rgba(255,107,138,.4);color:var(--acc);border-radius:var(--r-md);padding:10px 12px;font-size:13px;margin-top:10px}
 .eco-note{font-size:11px;color:var(--txt3);margin-top:6px}
@@ -317,6 +322,7 @@ function skeleton() {
   <section class="eco-sec" data-sec="reg">
 ${builderHTML()}
     <div id="eco-regout"></div>
+    <div id="eco-postout"></div>
   </section>
 
   <section class="eco-sec" data-sec="did">
@@ -426,6 +432,14 @@ function onGridPaste(e) {
   renderAll(); dataEdited();
 }
 
+// Colunas calculadas (previsão e resíduo). Refazer o cálculo atualiza as que já vieram daqui
+function addColumns(list) {
+  if (S.cols.length + list.length > MAX_COLS) throw new Error(`Máximo de ${MAX_COLS} colunas.`);
+  const names = list.map(([nm, v]) => { const n = S.calc.has(nm) && S.data[nm] ? nm : sanitizeName(nm, S.cols.length, new Set(S.cols)); if (!S.data[n]) S.cols.push(n); S.data[n] = v; S.types[n] = 'num'; S.calc.add(n); return n; });
+  renderAll(); dataEdited();
+  return names;
+}
+
 /* ───────────────────────── estimação: regressão em painel ───────────────────────── */
 function modelSummaryHTML(res) {
   const seLbl = { iid: 'homocedásticos', hc1: 'robustos HC1', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type] || res.se_type;
@@ -500,7 +514,7 @@ async function runReg() {
   if (!S.cols.length) { toast('Carregue dados primeiro.', 'err'); return; }
   if (!formula) { toast('Monte o modelo ou escreva a fórmula.', 'err'); return; }
   if (B.byCluster && !B.cluster.length) { toast('Escolha a variável do cluster.', 'err'); return; }
-  out.innerHTML = '<div class="eco-note">Estimando…</div>';
+  out.innerHTML = '<div class="eco-note">Estimando…</div>'; mountPost($('#eco-postout'), null, null);
   try {
     // (log(p) ~ z) também é IV: procura um "~" dentro de parênteses nos termos
     await varsReady(); // variáveis criadas em dia com a grade
@@ -518,6 +532,7 @@ async function runReg() {
         <button class="btn-ghost" data-act="script-stata-last">Script Stata</button>
         <button class="btn-ghost" data-act="script-r-last">Script R</button></div>
       ${glm ? '' : robustBlockHTML(res, isIV)}</div>`;
+    mountPost($('#eco-postout'), lastRegReq, res);
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
 
@@ -952,6 +967,7 @@ function exportScript(lang, list) {
 
 function onClick(e) {
   const sub = e.target.closest('[data-sub]'); if (sub) { showSub(sub.dataset.sub); return; }
+  if (onPostClick(e)) return;
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const act = btn.dataset.act;
   switch (act) {
@@ -989,7 +1005,7 @@ function onClick(e) {
 }
 
 function onChange(e) {
-  const t = e.target;
+  const t = e.target; onPostChange(e);
   if (t.id === 'eco-imp-kind') { const u = t.value === 'url'; document.querySelectorAll('.imp-sgs').forEach((x) => { x.style.display = u ? 'none' : ''; }); document.querySelectorAll('.imp-url').forEach((x) => { x.style.display = u ? '' : 'none'; }); return; }
   if (t.id === 'eco-file' && t.files[0]) { importFile(t.files[0]); t.value = ''; return; }
   if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); dataEdited(); return; }
@@ -1015,14 +1031,16 @@ function init() {
   const host = document.getElementById('eco-root');
   if (!host || host.dataset.ready) return;
   host.dataset.ready = '1';
-  const st = document.createElement('style'); st.id = 'eco-style'; st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.id = 'eco-style'; st.textContent = CSS + POST_CSS; document.head.appendChild(st);
   host.innerHTML = skeleton();
   host.addEventListener('click', onClick);
   host.addEventListener('change', onChange);
   host.addEventListener('paste', onGridPaste);
   host.addEventListener('keydown', (e) => {
+    onPostKey(e);
     if (e.key === 'Enter' && e.target.id === 'eco-formula') { e.preventDefault(); runReg(); }
   });
+  setupPost({ getS: () => S, api, toast, columnsPayload, t: (s, ...a) => a.reduce((x, v, i) => x.replace(`{${i}}`, v), en(s)), addColumns });
   setupBuilder(host, { getS: () => S, api, toast, columnsPayload, onVars: () => { renderData(); renderBuilder(); fillDidSelects(); } });
   initHelp(host);
   showSub('dados');

@@ -6,6 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const { estimate, transform, estimateDiD, PanelError } = require('../compute/panel');
 const { estimateIV } = require('../compute/iv');
 const { estimateGLM } = require('../compute/glm');
+const { postEstimate } = require('../compute/posest');
 const { estimateDemand } = require('../compute/demand');
 const { estimateCS, estimateSA } = require('../compute/didmodern');
 const { estimateSynth } = require('../compute/synth');
@@ -45,6 +46,7 @@ function handle(fn) {
 
 router.post('/estimate', limiter, authUnlessLocal, handle(estimate));
 router.post('/glm', limiter, authUnlessLocal, handle(estimateGLM));
+router.post('/post', limiter, authUnlessLocal, handle(postEstimate));
 router.post('/transform', limiter, authUnlessLocal, handle(transform));
 router.post('/did', limiter, authUnlessLocal, handle(estimateDiD));
 router.post('/iv', limiter, authUnlessLocal, handle(estimateIV));

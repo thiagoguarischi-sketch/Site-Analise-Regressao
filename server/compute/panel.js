@@ -251,7 +251,7 @@ function sortedLevels(col, keep) {
 // full: inclui também a 1ª categoria (no fim, para ser ela a descartada se houver colinearidade)
 function dummyColumns(ds, name, full = false) {
   const col = needCol(ds, name);
-  const levels = sortedLevels(col, ds.keep);
+  const levels = col.levels || sortedLevels(col, ds.keep);
   if (levels.length > LIMITS.MAX_LEVELS + 1) throw new PanelError(`"${name}" tem ${levels.length} categorias; use-a como efeito fixo (parte | da fórmula) em vez de dummies.`);
   const out = [];
   for (const lv of full && levels.length > 1 ? [...levels.slice(1), levels[0]] : levels.slice(1)) {
@@ -667,7 +667,7 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
   };
   const scaleM = (M, f) => M.map(r => r.map(x => x * f));
 
-  let V, seType = se, dfInf = dfResid, clusterInfo = [], psdFixed = false, nestedFE = [];
+  let adjUsed = n / (n - K), V, seType = se, dfInf = dfResid, clusterInfo = [], psdFixed = false, nestedFE = [];
   if (clusterKeys.length) {
     seType = clusterKeys.length === 1 ? 'cluster' : 'cluster2';
     const cl = clusterKeys.map(c => ({ name: c.name, keys: c.keys, ...encode(c.keys) }));
@@ -683,6 +683,7 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
     if (n - Kc <= 0) throw new PanelError('Graus de liberdade insuficientes para o ajuste de cluster.');
     const Gmin = Math.min(...cl.map(c => c.G)); // duas vias: menor número de grupos nas três parcelas (reghdfe, fixest)
     const adj = () => (Gmin / (Gmin - 1)) * ((n - 1) / (n - Kc));
+    adjUsed = adj();
     clusterInfo = cl.map(c => ({ name: c.name, groups: c.G }));
     if (cl.length === 1) {
       V = sandwich(scaleM(meatCluster(cl[0].codes, cl[0].G), adj(cl[0].G)));
@@ -762,7 +763,7 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
     rss, sigma: Math.sqrt(rss / dfResid),
     missing_dropped: nMissingDropped, psd_corrected: psdFixed, fe_converged: converged,
     bp_test: bp,
-    _names: keptNames, _b: b, _V: V, _e: w ? e.map((v, i) => v / sw[i]) : e,
+    _names: keptNames, _b: b, _V: V, _Xk: Xk, _B: B, _adj: adjUsed, _e: w ? e.map((v, i) => v / sw[i]) : e,
   };
 }
 
@@ -856,7 +857,9 @@ function transform(dados, params = {}) {
   };
 }
 
-function estimate(dados, params = {}) {
+const estimate = (dados, params) => stripPrivate(estimateFull(dados, params));
+// Com as peças internas (_…) que posest.js usa; nunca vai direto para a resposta
+function estimateFull(dados, params = {}) {
   const ds = prepare(dados, params);
   const f = parseFormula(params.formula);
 
@@ -877,16 +880,18 @@ function estimate(dados, params = {}) {
   const clKeys = clFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
 
   let se = params.se === 'hc1' ? 'hc1' : 'iid';
+  const w = ds.w ? unitMean(compress([ds.w], mask)[0]) : null;
   const res = fit({
     depName: f.lhs, y, xNames: xs.map(c => c.name), xCols: xc, noint: f.noint,
-    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.kept - mask.count, w: ds.w ? unitMean(compress([ds.w], mask)[0]) : null,
+    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.kept - mask.count, w,
   });
+  Object.assign(res, { _ds: ds, _f: f, _mask: mask, _terms: f.terms, _y: y, _w: w, _feKeys: feKeys, _clKeys: clKeys, _yFull: yFull });
   res.sample = ds.sample(mask.count);
   if (ds.cuts) res.cuts = ds.cuts;
   res.formula = f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
     (f.fe.length || f.cluster.length ? ' | ' + (f.fe.length ? f.fe.join(' + ') : '0') : '') +
     (f.cluster.length ? ' | ' + f.cluster.join(' + ') : '');
-  return stripPrivate(res);
+  return res;
 }
 
 /* ───────────────────────── DiD e Event Study ───────────────────────── */
@@ -1056,7 +1061,7 @@ function estimateDiD(dados, params = {}) {
 }
 
 module.exports = {
-  PanelError, estimate, transform, estimateDiD, parseFormula, buildDataset,
+  PanelError, estimate, estimateFull, transform, estimateDiD, parseFormula, buildDataset,
   // exportados para testes
-  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean },
+  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean, gammaQ },
 };

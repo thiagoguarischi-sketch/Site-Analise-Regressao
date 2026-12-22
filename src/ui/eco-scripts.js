@@ -167,7 +167,9 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     } else if (hasFE) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, absorb(${fe.join(' ')}) keepsingletons${vce}`;
     else if (cl.length === 2) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, noabsorb${vce}`;
     else cmd = `regress ${dep} ${exog.join(' ')}${sample}${vce || nocons ? ',' : ''}${vce}${nocons}`;
-    L.push(cmd, `estimates store m${k + 1}`, ''); stored.push(`m${k + 1}`);
+    L.push(cmd, `estimates store m${k + 1}`);
+    if (md.family && md.family !== 'qreg') L.push('* efeitos marginais médios (variáveis 0/1 entram como contínuas; escreva i.x para a mudança de 0 para 1)', `margins, dydx(*)${md.family === 'tobit' ? ` predict(ystar(${md.lower === null ? '.' : md.lower},${md.upper === null ? '.' : md.upper}))` : ''}`);
+    L.push(''); stored.push(`m${k + 1}`);
   });
   if (stored.length > 1) L.push(`esttab ${stored.join(' ')}, se star(* 0.10 ** 0.05 *** 0.01) b(4) se(4) r2 ar2 obslast`);
   return L.join('\r\n') + '\r\n';
@@ -249,6 +251,7 @@ export function rCode(models, types, dataFile = 'dados.csv') {
       else if (md.family === 'nbreg') body.push(w ? '# fenegbin não aceita pesos' : fx('fenegbin', base));
       else if (md.family === 'tobit') body.push('library(survival)', `d_t <- ${D}; y_t <- with(d_t, ${dep})`, `lo_t <- ${md.lower === null ? 'y_t' : `ifelse(y_t <= ${md.lower}, NA, y_t)`}; hi_t <- ${md.upper === null ? 'y_t' : `ifelse(y_t >= ${md.upper}, NA, y_t)`}`, `${md.lower === null ? '' : `hi_t[y_t <= ${md.lower}] <- ${md.lower}; `}${md.upper === null ? '' : `lo_t[y_t >= ${md.upper}] <- ${md.upper}`}`, `m${k + 1} <- survreg(Surv(lo_t, hi_t, type = "interval2") ~ ${base.split(' ~ ')[1]}, data = d_t, dist = "gaussian"${w ? `, weights = ${w}` : ''}${spec.cluster.length ? `, cluster = ${spec.cluster[0]}` : md.se_type === 'iid' ? '' : ', robust = TRUE'})`, `summary(m${k + 1})`);
       else body.push('library(quantreg)', `m${k + 1} <- rq(${base}, tau = ${md.tau}, data = ${D}${w ? `, weights = ${w}` : ''})`, `summary(m${k + 1}, se = "${md.se_type === 'iid' ? 'iid' : 'ker'}")${spec.cluster.length ? '  # sem cluster: veja summary(..., se = "boot", cluster = ...)' : ''}`);
+      if (['logit', 'probit', 'poisson', 'nbreg'].includes(md.family) && !(md.family === 'nbreg' && w)) body.push(`# efeitos marginais médios: marginaleffects::avg_slopes(m${k + 1})`);
       body.push(''); if (!['tobit', 'qreg'].includes(md.family) && !(md.family === 'nbreg' && w)) names.push(`m${k + 1}`);
       return;
     }

@@ -45,7 +45,7 @@ export function htmlToBlocks(html) {
       if (c.nodeType === 3) { const t = c.nodeValue.replace(/\s+/g, ' '); if (t.trim()) buf.push({ t }); return; }
       if (c.nodeType !== 1) return;
       const tg = c.tagName.toUpperCase(); // svg vem em minúsculas
-      if (tg === 'IMG' && /^data:image\/png/.test(c.src)) { flush(); blocks.push({ k: 'img', src: c.src }); return; }
+      if (tg === 'IMG' && /^data:image\/png/.test(c.src)) { flush(); blocks.push({ k: 'img', src: c.src, part: Math.min(1, Math.max(0.4, (Number(c.dataset.w) || 700) / 620)) }); return; }
       if (['SCRIPT', 'STYLE', 'CANVAS', 'IMG', 'BUTTON', 'SELECT', 'INPUT', 'SVG'].includes(tg) || (c.classList && c.classList.contains('card-title-icon'))) return;
       if (/^H[1-6]$/.test(tg)) { flush(); pushP(runsOf(c), 'h'); return; }
       if (tg === 'TABLE') {
@@ -124,9 +124,9 @@ function wTable(rows, kv) {
 }
 
 // PNG em data URL → bytes e tamanho na página (até 16 cm de largura e 20 de altura)
-function picture(src) {
+function picture(src, part = 1) { // part: fração da largura da página
   const data = Uint8Array.from(atob(src.split(',')[1]), (ch) => ch.charCodeAt(0)), dv = new DataView(data.buffer);
-  const w = dv.getUint32(16), h = dv.getUint32(20), cm = 360000, f = Math.min(16 * cm / w, 20 * cm / h);
+  const w = dv.getUint32(16), h = dv.getUint32(20), cm = 360000, f = Math.min(16 * part * cm / w, 20 * cm / h);
   return { data, cx: Math.round(w * f), cy: Math.round(h * f) };
 }
 const wPic = (p, n) => `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${p.cx}" cy="${p.cy}"/><wp:docPr id="${n}" name="Fig ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="fig${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${p.cx}" cy="${p.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
@@ -141,7 +141,7 @@ function docxXML(P, pics) {
       if (k.k === 'p') b += wP(k.runs, 'Normal');
       else if (k.k === 'h') b += wP(k.runs, 'Heading2');
       else if (k.k === 'li') b += wP([{ t: '• ' }, ...k.runs], 'Normal', '<w:ind w:left="360" w:hanging="240"/>');
-      else if (k.k === 'img') { const p = picture(k.src); pics.push(p); b += wPic(p, pics.length); }
+      else if (k.k === 'img') { const p = picture(k.src, k.part); pics.push(p); b += wPic(p, pics.length); }
       else if (k.k === 'table') b += wTable(k.rows, false);
       else if (k.k === 'kv') b += wTable(k.rows.map((r) => ({ head: false, cells: r.map((t) => [{ t }]) })), true);
     });
@@ -263,7 +263,7 @@ export function buildLatex(P, form) {
       if (k.k === 'li') { if (!inList) { t += '\\begin{itemize}\n'; inList = true; } t += `\\item ${tRuns(k.runs)}\n`; return; }
       closeList();
       if (k.k === 'p') t += `${tRuns(k.runs)}\n\n`;
-      else if (k.k === 'img') { pics.push(picture(k.src).data); t += `\\begin{center}\\includegraphics[width=\\linewidth]{fig${pics.length}.png}\\end{center}\n\n`; }
+      else if (k.k === 'img') { pics.push(picture(k.src).data); t += `\\begin{center}\\includegraphics[width=${(k.part || 1).toFixed(2)}\\linewidth]{fig${pics.length}.png}\\end{center}\n\n`; }
       else if (k.k === 'h') t += `\\subsection*{${tRuns(k.runs)}}\n`;
       else if (k.k === 'table') t += tTable(k.rows, false);
       else if (k.k === 'kv') t += tTable(k.rows.map((r) => ({ head: false, cells: r.map((x) => [{ t: x }]) })), true);

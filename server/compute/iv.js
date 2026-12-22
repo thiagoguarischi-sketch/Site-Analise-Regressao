@@ -65,7 +65,8 @@ function meatClusterCols(cols, e, codes, G, n) {
 }
 const scaleM = (M, f) => M.map(r => Array.from(r, x => x * f));
 
-function estimateIV(dados, params = {}) {
+const estimateIV = (dados, params) => I.stripPrivate(ivFull(dados, params));
+function ivFull(dados, params = {}) {
   const ds = prepare(dados, params);
   const f = parseFormula(params.formula);
   const parsed = parseIVTerms(f.terms);
@@ -181,7 +182,7 @@ function estimateIV(dados, params = {}) {
   // vcov (genérico: recebe as colunas "instrumentadas" e o resíduo)
   const vcovFor = (cols, pdim, bread, kcount) => {
     const sw = (meat) => symMatMul(symMatMul(bread, meat, pdim), bread, pdim);
-    let V, seType = se, dfInf = n - kcount, clusterInfo = [], psdFixed = false, nestedFE = [];
+    let adjUsed = n / (n - kcount), V, seType = se, dfInf = n - kcount, clusterInfo = [], psdFixed = false, nestedFE = [];
     if (clKeys.length) {
       seType = clKeys.length === 1 ? 'cluster' : 'cluster2';
       const cl = clKeys.map(c => ({ name: c.name, ...encode(c.keys) }));
@@ -196,6 +197,7 @@ function estimateIV(dados, params = {}) {
       if (n - Kc <= 0) throw new PanelError('Graus de liberdade insuficientes para o ajuste de cluster.');
       const Gmin = Math.min(...cl.map(c => c.G));
       const adj = () => (Gmin / (Gmin - 1)) * ((n - 1) / (n - Kc));
+      adjUsed = adj();
       clusterInfo = cl.map(c => ({ name: c.name, groups: c.G }));
       if (cl.length === 1) V = sw(scaleM(meatClusterCols(cols, e, cl[0].codes, cl[0].G, n), adj(cl[0].G)));
       else {
@@ -213,7 +215,7 @@ function estimateIV(dados, params = {}) {
       const s2 = rss / (n - kcount);
       V = bread.map(r => Array.from(r, x => x * s2));
     }
-    return { V, seType, dfInf, clusterInfo, psdFixed, nestedFE };
+    return { adjUsed, V, seType, dfInf, clusterInfo, psdFixed, nestedFE };
   };
   const vc = vcovFor(Xh, p, B, K);
   const V = vc.V;
@@ -371,7 +373,8 @@ function estimateIV(dados, params = {}) {
     formula: f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
       (f.fe.length || f.cluster.length ? ' | ' + (f.fe.length ? f.fe.join(' + ') : '0') : '') +
       (f.cluster.length ? ' | ' + f.cluster.join(' + ') : ''),
+    _names: kNames, _b: b, _V: V, _Xk: Xh, _B: B, _adj: vc.adjUsed, _e: sw ? e.map((v, i) => v / sw[i]) : e, _ds: ds, _f: f, _mask: mask, _terms: [...parsed.exog, ...parsed.endo], _y: y, _w: w, _feKeys: feKeys, _clKeys: clKeys, _yFull: dep[0].v,
   };
 }
 
-module.exports = { estimateIV };
+module.exports = { estimateIV, ivFull };

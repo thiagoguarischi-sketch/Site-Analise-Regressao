@@ -103,7 +103,7 @@ export const HELP = {
     l: 'Compare o p-valor bootstrap com o assintótico: diferença grande indica que a inferência usual é enganosa. Com até 12 clusters a enumeração é exata.', c: 'Um cluster (uma via). Para IV use Anderson-Rubin.', r: 'Cameron, Gelbach e Miller (2008).',
   },
   regressao: {
-    t: 'Construtor de modelo', o: 'Clique nas variáveis para montar a equação. Clique em um termo para transformar, defasar, interagir ou usar instrumento. Em Tipo de modelo, escolha conforme o Y: sim ou não, contagem, com limite ou quantil. A fórmula escrita faz o mesmo: y ~ log(x1) + L.x2 | efeitos fixos | cluster.',
+    t: 'Construtor de modelo', o: 'Clique nas variáveis para montar a equação. Clique em um termo para transformar, defasar, interagir ou usar instrumento. Depois de estimar, use Testes e leitura para testar hipóteses, ver efeitos, prever e checar resíduos. Em Tipo de modelo, escolha conforme o Y: sim ou não, contagem, com limite ou quantil. A fórmula escrita faz o mesmo: y ~ log(x1) + L.x2 | efeitos fixos | cluster.',
     q: 'Estimar efeitos controlando por características fixas (unidade, ano) e escolher o erro-padrão correto.', l: 'Coeficiente, EP, t e p. "Within R²" mede o ajuste após remover efeitos fixos.',
     c: 'Escolha do cluster importa (em geral, o nível em que o tratamento varia). Pesos seguem a regra de aweight do Stata. Correlação não é causalidade.', r: 'Wooldridge (2010).',
   },

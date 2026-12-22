@@ -2,6 +2,7 @@
 // O texto segue a aba de origem: geral no Construtor, parecer no Antitruste.
 
 import { buildDocx, buildLatex, toBlocks } from './parecer.js';
+import { POST_SOURCES } from './leitura.js';
 import { ptText, enHtml, enDeep } from '../core/en.js';
 import { apiRequest, db } from '../services/supabaseService.js';
 
@@ -43,6 +44,7 @@ export async function datasetHash(S) {
 // m: aparece no Construtor (as demais, só no Antitruste) · k: assunto, para escolher notas, ressalvas e referências
 const SOURCES = [
   { sel: '#eco-regout', title: 'Modelo estimado', m: 1, k: 'reg' },
+  ...POST_SOURCES.map(([sel, title]) => ({ sel, title, m: 1, k: 'post' })),
   { sel: '#eco-cmp-body', title: 'Comparação de modelos', m: 1, k: 'reg', cmp: 1 },
   { sel: '#eco-didout', title: 'Diferenças em diferenças e estudo de evento', m: 1, k: 'did' },
   { sel: '#md-did-out', title: 'Diferenças em diferenças com adoção escalonada', m: 1, k: 'cs' },
@@ -76,10 +78,12 @@ function capture(sel) {
   if ((/^(Estimando|Analisando|Calculando|Simulando|Carregue|Nenhum)/.test(txt) || /Nenhum modelo salvo/.test(txt)) && txt.length < 200) return null;
   const clone = el.cloneNode(true);
   const o = [...el.querySelectorAll('canvas')], c = [...clone.querySelectorAll('canvas')];
-  o.forEach((cv, i) => { try { if (!cv.width || !cv.height) throw 0; const img = document.createElement('img'); img.src = chartImage(cv); img.style.maxWidth = '100%'; c[i].replaceWith(img); } catch (_) { c[i].remove(); } });
+  o.forEach((cv, i) => { try { if (!cv.width || !cv.height) throw 0; const img = document.createElement('img'); img.src = chartImage(cv); img.style.maxWidth = '100%'; const w = parseFloat(cv.style.width); if (w) { img.dataset.w = w; img.style.width = `${w}px`; } c[i].replaceWith(img); } catch (_) { c[i].remove(); } });
   clone.querySelectorAll('.eco-help,.eco-helpbox').forEach((n) => n.remove());
   clone.querySelectorAll('.eco-row').forEach((n) => { if (n.querySelector('button') && !n.querySelector('table,.eco-kpis,.eco-warn')) n.remove(); });
   clone.querySelectorAll('details').forEach((n) => { const o = n.querySelector('#eco-robout'); if (o && !o.innerHTML.trim()) n.remove(); else n.open = true; }); // em papel não há o que abrir; teste não rodado não aparece
+  clone.querySelectorAll('[data-tela]').forEach((n) => n.remove()); // só faz sentido na tela
+  clone.querySelectorAll('.pe-item .eco-err').forEach((n) => n.parentElement.remove()); if (!clone.textContent.trim() && !clone.querySelector('img')) return null;
   clone.querySelectorAll('.eco-modelrow,label').forEach((n) => n.remove());
   clone.querySelectorAll('details').forEach((n) => { if (n.querySelector('pre') && !n.querySelector('table')) n.remove(); });
   clone.querySelectorAll('button,select,input,label.f,.eco-row,[data-dm],[data-md],[data-mk]').forEach((n) => { if (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'BUTTON') n.remove(); });
@@ -118,6 +122,7 @@ const NOTES = [
   { k: ['reg', 'iv', 'did'], t: 'Erros-padrão: homocedásticos, robustos (HC1) ou agrupados, conforme indicado em cada resultado; efeitos fixos absorvidos com correção de graus de liberdade ao estilo reghdfe/fixest.' },
   { k: ['glm', 'tob'], t: 'Máxima verossimilhança: erros-padrão pela Hessiana observada, robustos ou por cluster, conforme indicado; testes z. Efeitos fixos, quando há, foram absorvidos.' },
   { k: ['qr'], t: 'Regressão quantílica: erros clássicos supõem densidade igual para todos; os robustos usam o núcleo de Powell. Janela de Hall-Sheather.' },
+  { k: ['post'], t: 'Efeitos e previsões são médias sobre a amostra, com erro-padrão pelo método delta. Eles usam o mesmo tipo de erro-padrão do modelo.' },
   { k: ['iv'], t: 'IV/2SLS: F do 1º estágio, Durbin-Wu-Hausman e Sargan/Hansen J reportados quando aplicável.' },
   { k: ['did'], t: 'DiD e estudo de evento: efeitos fixos de unidade e de tempo; efeitos medidos em relação ao período de referência.' },
   { k: ['cs'], t: 'Adoção escalonada: cada grupo é comparado só com unidades ainda não tratadas ou nunca tratadas.' },
@@ -155,7 +160,7 @@ const REFS = [
   { k: ['dem'], t: 'Berry, S.; Levinsohn, J.; Pakes, A. Automobile Prices in Market Equilibrium. Econometrica, 63(4), 1995.' },
   { k: ['upp'], t: 'Farrell, J.; Shapiro, C. Antitrust Evaluation of Horizontal Mergers: An Economic Alternative to Market Definition. B.E. Journal of Theoretical Economics, 10(1), 2010.' },
 ];
-const RUN = { '/estimate': 'Regressão', '/iv': 'Regressão com IV', '/glm': 'Modelo não linear ou quantílica', '/did': 'DiD', '/did-cs': 'DiD (Callaway-Sant\'Anna)', '/did-sa': 'DiD (Sun-Abraham)', '/synth': 'Controle sintético', '/wild': 'Bootstrap wild', '/demand': 'Demanda', '/blp': 'BLP', '/market': 'Mercado relevante', '/screens': 'Triagem de cartel', '/import-url': 'Importação' };
+const RUN = { '/estimate': 'Regressão', '/iv': 'Regressão com IV', '/glm': 'Modelo não linear ou quantílica', '/did': 'DiD', '/did-cs': 'DiD (Callaway-Sant\'Anna)', '/did-sa': 'DiD (Sun-Abraham)', '/synth': 'Controle sintético', '/wild': 'Bootstrap wild', '/post': 'Testes e leitura', '/demand': 'Demanda', '/blp': 'BLP', '/market': 'Mercado relevante', '/screens': 'Triagem de cartel', '/import-url': 'Importação' };
 const runName = (p) => RUN[p] || p;
 const TEXTS = ['resumo', 'objeto', 'mercado', 'conclusao'];
 const lang = () => document.documentElement.lang || 'pt-BR';

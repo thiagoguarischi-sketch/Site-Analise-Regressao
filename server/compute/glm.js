@@ -277,7 +277,8 @@ function auc(y, s) {
 }
 const NAMES = { logit: 'Logit', probit: 'Probit', poisson: 'Poisson', nbreg: 'Binomial negativa', tobit: 'Tobit', qreg: 'Quantílica' };
 
-function estimateGLM(dados, params = {}) {
+const estimateGLM = (dados, params) => I.stripPrivate(glmFull(dados, params));
+function glmFull(dados, params = {}) {
   const name = params.family;
   if (!Object.prototype.hasOwnProperty.call(FAMILY, name)) throw new PanelError('Tipo de modelo desconhecido.');
   const ds = prepare(dados, params), f = parseFormula(params.formula);
@@ -358,6 +359,11 @@ function estimateGLM(dados, params = {}) {
     missing_dropped: ds.kept - mask.count - sepDropped, sep_dropped: sepDropped, sample: ds.sample(mask.count + sepDropped), cuts: ds.cuts, exposure: expo ? params.exposure : null,
     formula: `${f.lhs} ~ ${f.terms.join(' + ')}${f.noint ? ' - 1' : ''}${f.fe.length || f.cluster.length ? ` | ${f.fe.join(' + ') || '0'}` : ''}${f.cluster.length ? ` | ${f.cluster.join(' + ')}` : ''}`, warnings,
   };
+  // Peças para posest.js: covariância com σ do Tobit na última linha e a mesma estimação com colunas a mais
+  const Vx = name === 'tobit' ? [...V.map((r, i) => [...r, R.cov.V[i][p] / sc[i]]), [...sc.map((s, j) => R.cov.V[p][j] / s), R.cov.V[p][p]]] : V;
+  const eta = R.eta || Float64Array.from(y, (_, i) => X.reduce((s, c, j) => s + c[i] * R.b[j], 0));
+  const respec = extra => { const D2 = { ...D, X: [...X, ...extra] }, r = name === 'tobit' ? fitTobit(D2, lo, hi, kind, clKeys) : fitGLM(name, D2, kind, clKeys); return { b: r.b.slice(p, p + extra.length), V: r.cov.V.slice(p, p + extra.length).map(v => Array.from(v).slice(p, p + extra.length)) }; };
+  Object.assign(out, { _names: kn, _b: b, _V: Vx, _eta: eta, _off: off, _ds: ds, _f: f, _mask: mask, _terms: f.terms, _y: y, _w: w, _fe: fe, _clKeys: clKeys, _respec: respec, _fam: FAM[name], _yFull: dep[0].v, _offFull: expo });
   if (forced) warnings.push('Com pesos, os erros-padrão clássicos não valem. Foram usados os robustos.');
   if (sepDropped) warnings.push(`${sepDropped} linha(s) saíram: nesses grupos dos efeitos fixos, Y não varia.`);
   if (name === 'logit' || name === 'probit') {
@@ -378,4 +384,4 @@ function estimateGLM(dados, params = {}) {
   return out;
 }
 
-module.exports = { estimateGLM, _glm: { cdf, lcdf, qnorm, digamma, trigamma } };
+module.exports = { estimateGLM, glmFull, _glm: { pdf, cdf, lcdf, qnorm, digamma, trigamma } };
