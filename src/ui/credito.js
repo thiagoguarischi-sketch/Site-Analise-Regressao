@@ -1,4 +1,4 @@
-// Aba Risco de Crédito: probabilidade de inadimplência (PD), validação, scorecard, perda esperada e inesperada.
+// Aba Risco de Crédito: probabilidade de inadimplência (PD), validação, scorecard, perda esperada, perda inesperada e carteira nova.
 // O cálculo roda no servidor (/api/credito/pd). Salvamento via BFF (tipo 'risco_credito').
 
 import { API_BASE } from '../config/constants.js';
@@ -11,6 +11,7 @@ import { parseDelimited, isMiss, toNum, download } from './econometria.js';
 import { scoreSection, scoreSummary, scoreRequest, scoreParams, scoreDefaults, drawScoreCharts, simulateScore, scoreSheets, stripScore } from './scorecard.js';
 import { lossSection, lossDefaults, lossParams, lossRequest, lossColumns, drawLossChart, lossSheets, lossSummary, stripLoss, isExposure } from './perda.js';
 import { capSection, capDefaults, capParams, capRequest, drawCapChart, capSheets, capSummary, stripCap } from './capital.js';
+import { newSection, newConfig, newLossCfg, newParams, newRequest, newPd, newRows, newSheets, renderDecision, drawNewChart } from './carteira.js';
 
 const root = () => document.getElementById('credito-root');
 const $ = (s) => root().querySelector(s);
@@ -27,11 +28,11 @@ const sig = (p) => (!ok(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ?
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 const MAX_ROWS = 50000, MAX_LEVELS = 30, SAVE_LIMIT = 900000, LIST = 50;
-const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, name: '' };
-let charts = {}, runId = 0, scCfg = scoreDefaults(), elCfg = null, capCfg = capDefaults();
+const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, np: null, name: '' };
+let charts = {}, runId = 0, scCfg = scoreDefaults(), elCfg = null, capCfg = capDefaults(), savedLoss = null;
 
 /* ───────── dados ───────── */
-function setTable(rows, demo = false) {
+function buildCols(rows) {
   rows = rows.filter((r) => r && r.some((v) => !isMiss(v)));
   if (rows.length < 2) throw new Error('A tabela precisa de cabeçalho e linhas.');
   if (rows.length - 1 > MAX_ROWS) throw new Error(`Máximo de ${int(MAX_ROWS)} clientes.`);
@@ -43,7 +44,11 @@ function setTable(rows, demo = false) {
     const num = raw.some((v) => v !== null) && raw.every((v) => v === null || ok(toNum(v)));
     return { name, type: num ? 'num' : 'cat', values: raw.map((v) => (v === null ? null : num ? toNum(v) : String(v).trim())) };
   }).filter((c) => c.values.some((v) => v !== null));
-  S.cols = cols; S.n = body.length; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults();
+  return { cols, n: body.length };
+}
+function setTable(rows, demo = false) {
+  const { cols, n } = buildCols(rows);
+  S.cols = cols; S.n = n; savedLoss = null; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults();
   autoConfig(); renderData(); clearResults();
 }
 const levelsOf = (c) => [...new Set(c.values.filter((v) => v !== null).map(String))];
@@ -65,31 +70,39 @@ function guessEvent(c) {
   const lv = levelsOf(c);
   return lv.find((v) => /^(1|sim|s|yes|y|true|inadimplente|mau|bad|default)$/i.test(v)) || lv[1] || '';
 }
-async function importFile(file) {
+async function readRows(file) {
   if (/\.(xlsx|xls)$/i.test(file.name)) {
     if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-    setTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true }));
-  } else setTable(parseDelimited(await file.text()));
+    return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
+  }
+  return parseDelimited(await file.text());
 }
 // Base fictícia, gerada por um modelo logístico conhecido.
-function exampleRows() {
-  let s = 20261222; const u = () => (s = (s * 16807) % 2147483647) / 2147483647;
+function exampleRows({ seed = 20261222, seed2 = 987654, n = 2000, prefix = 'C', shift = 0 } = {}) {
+  let s = seed; const u = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const g = () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
   const rows = [['cliente', 'idade', 'renda_mensal', 'meses_emprego', 'comprometimento_renda', 'uso_limite', 'atrasos_12m', 'moradia', 'limite_total', 'saldo_devedor', 'garantia', 'inadimplente']];
-  let q2 = 987654; const u2 = () => (q2 = (q2 * 16807) % 2147483647) / 2147483647; // sorteio à parte: exposição não afeta o risco
-  for (let i = 1; i <= 2000; i++) {
+  let q2 = seed2; const u2 = () => (q2 = (q2 * 16807) % 2147483647) / 2147483647; // sorteio à parte: exposição não afeta o risco
+  for (let i = 1; i <= n; i++) {
     const idade = Math.round(Math.min(75, Math.max(18, 40 + 12 * g())));
     const renda = Math.round(Math.exp(8.2 + 0.5 * g() + 0.006 * (idade - 40)) / 10) * 10;
     const emprego = Math.round(Math.min((idade - 17) * 12, Math.exp(3.4 + 0.9 * g())));
-    const comp = +Math.min(80, Math.max(2, 28 + 12 * g() - 4 * Math.log(renda / 3600))).toFixed(1);
+    const comp = +Math.min(80, Math.max(2, 28 + shift + 12 * g() - 4 * Math.log(renda / 3600))).toFixed(1);
     const uso = +Math.min(100, Math.max(0, 45 + 22 * g() + 0.3 * (comp - 28))).toFixed(1);
     const lam = Math.exp(-0.9 + 0.012 * (uso - 45)); let atr = 0, p = u(); const L = Math.exp(-lam); while (p > L) { atr++; p *= u(); }
     const q = u(), mor = q < 0.55 ? 'própria' : q < 0.88 ? 'alugada' : 'familiar';
     const z = -3.0 + 0.045 * (comp - 28) + 0.018 * (uso - 45) + 0.65 * atr - 0.55 * Math.log(renda / 3600) - 0.006 * (emprego - 30) - 0.012 * (idade - 40) + (mor === 'alugada' ? 0.35 : 0);
     const lim = Math.round((renda * (1 + 3 * u2())) / 100) * 100, gq = u2(), gar = gq < 0.2 ? 'imóvel' : gq < 0.5 ? 'veículo' : 'sem garantia';
-    rows.push([`C${String(i).padStart(4, '0')}`, idade, renda, emprego, comp, uso, atr, mor, lim, Math.round((lim * uso) / 100), gar, u() < 1 / (1 + Math.exp(-z)) ? 1 : 0]);
+    rows.push([`${prefix}${String(i).padStart(4, '0')}`, idade, renda, emprego, comp, uso, atr, mor, lim, Math.round((lim * uso) / 100), gar, u() < 1 / (1 + Math.exp(-z)) ? 1 : 0]);
   }
+  return rows;
+}
+
+// Carteira fictícia sem calote observado, com renda mais comprometida e algumas falhas de cadastro.
+function exampleNew() {
+  const rows = exampleRows({ seed: 424242, seed2: 1357, n: 500, prefix: 'N', shift: 5 }).map((l) => l.slice(0, -1));
+  [15, 88, 203, 341].forEach((i) => { rows[i][2] = null; }); [40, 270].forEach((i) => { rows[i][7] = 'pensão'; });
   return rows;
 }
 
@@ -112,7 +125,7 @@ html.light #credito-root .eco-warn{color:#8A5A00}
 #credito-root .eco-tbl td{white-space:nowrap}
 </style>
 <div class="eco-sub" id="cr-sub">
-  <button data-sub="dados">1 · Dados</button><button data-sub="pd">2 · Modelo de PD</button><button data-sub="val">3 · Validação</button><button data-sub="score">4 · Scorecard</button><button data-sub="loss">5 · Perda Esperada</button><button data-sub="cap">6 · Perda Inesperada</button>
+  <button data-sub="dados">1 · Dados</button><button data-sub="pd">2 · Modelo de PD</button><button data-sub="val">3 · Validação</button><button data-sub="score">4 · Scorecard</button><button data-sub="loss">5 · Perda Esperada</button><button data-sub="cap">6 · Perda Inesperada</button><button data-sub="new">7 · Carteira Nova</button>
 </div>
 <div class="eco-sec" data-sec="dados">
   ${card('🏦', 'Base de clientes', `
@@ -129,7 +142,8 @@ html.light #credito-root .eco-warn{color:#8A5A00}
 <div class="eco-sec" data-sec="val"><div id="cr-val">${empty}</div></div>
 <div class="eco-sec" data-sec="score"><div id="cr-score">${empty}</div></div>
 <div class="eco-sec" data-sec="loss"><div id="cr-loss">${empty}</div></div>
-<div class="eco-sec" data-sec="cap"><div id="cr-cap">${empty}</div></div>`;
+<div class="eco-sec" data-sec="cap"><div id="cr-cap">${empty}</div></div>
+<div class="eco-sec" data-sec="new"><div id="cr-new">${empty}</div></div>`;
 }
 
 function showSub(name) {
@@ -138,7 +152,7 @@ function showSub(name) {
   $$('.eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
   if (name !== 'dados' && name !== 'pd') drawCharts();
 }
-function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap = null; $('#cr-loss').innerHTML = empty; $('#cr-cap').innerHTML = empty; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; $('#cr-score').innerHTML = empty; killCharts(); }
+function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap = null; S.np = null; $('#cr-new').innerHTML = empty; $('#cr-loss').innerHTML = empty; $('#cr-cap').innerHTML = empty; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; $('#cr-score').innerHTML = empty; killCharts(); }
 
 function renderData() {
   $('#cr-info').innerHTML = `
@@ -232,7 +246,34 @@ async function runCap(change) {
   } catch (e) { if (id === runId) { if (msg) { msg.className = 'eco-msg err'; msg.textContent = e.message; } showToast(e.message, 'err'); } } finally { btns.forEach((b) => { b.disabled = false; }); }
 }
 function renderCap() { if (!S.el) S.cap = null; $('#cr-cap').innerHTML = capSection({ r: S.res, el: S.el, cap: S.cap, cfg: capCfg, live: Array.isArray(S.res.pd) }); }
-function renderLoss() { renderCap(); $('#cr-loss').innerHTML = lossSection({ cols: S.cols, r: S.res, sc: S.sc, el: S.el, cfg: elCfg, live: Array.isArray(S.res.pd), idOf: idRow }); }
+// Qualquer mudança no modelo invalida a pontuação da carteira nova, mas mantém os dados importados
+function setNew(cols, n, demo) {
+  const base = S.cols.length ? elCfg : savedLoss, id = S.np ? S.np.cfg.id : cfg.id;
+  S.np = { cols, n, demo, res: null, el: null, cfg: newConfig(cols, S.res, S.sc, id), loss: newLossCfg(lossDefaults(cols, base, S.res.demo)) };
+}
+async function loadNew(fn) {
+  try { const { cols, n } = buildCols(await fn()); setNew(cols, n, fn === exampleNew); renderNew(); showToast(`${int(n)} clientes carregados.`, 'ok'); } catch (e) { showToast(e.message, 'err'); }
+}
+function renderNew() { $('#cr-new').innerHTML = newSection({ r: S.res, sc: S.sc, np: S.np }); if (S.np && S.np.res) renderDecision($('#cr-new'), S.np); }
+async function runNew() {
+  const id = ++runId, box = $('#cr-new'), btns = [...box.querySelectorAll('button, input, select')], msg = $('#np-msg'), np = S.np;
+  msg.className = 'eco-msg'; msg.textContent = 'Pontuando…';
+  try {
+    np.cfg = newParams(box, np.cfg);
+    const k = S.el && S.el.recalibration > 0 ? S.el.recalibration : 1, q = newRequest(np, S.res, S.sc, k);
+    btns.forEach((b) => { b.disabled = true; });
+    const res = await postRaw('pontuar', q); let el = null;
+    if (id !== runId) return;
+    np.res = res;
+    if (np.loss) {
+      const p = newPd(np), rows = p.map((_, i) => i).filter((i) => p[i] !== null), z = rows.map(() => 0);
+      if (rows.length) { const l = lossRequest(np.cols, { rows, pd: rows.map((i) => p[i]), y: z, isTest: z }, res.grade ? { rows: p.map((_, i) => i), grade: res.grade } : null, np.loss); try { el = { ...(await postRaw('perda', { dados: l.dados, params: l.params })), rows }; } catch (e) { res.warnings.push(`Perda esperada não calculada: ${e.message}`); } }
+      if (id !== runId) return;
+    }
+    np.el = el; renderNew(); if (S.sub === 'new') drawCharts();
+  } catch (e) { np.res = null; np.el = null; if (id === runId) { msg.className = 'eco-msg err'; msg.textContent = e.message; showToast(e.message, 'err'); } } finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+function renderLoss() { renderCap(); if (S.np) setNew(S.np.cols, S.np.n, S.np.demo); renderNew(); $('#cr-loss').innerHTML = lossSection({ cols: S.cols, r: S.res, sc: S.sc, el: S.el, cfg: elCfg, live: Array.isArray(S.res.pd), idOf: idRow }); }
 function renderScore() { $('#cr-score').innerHTML = scoreSection({ r: S.res, sc: S.sc, cfg: scCfg, live: Array.isArray(S.res.pd) }); if (S.sc) simulateScore($('#cr-score'), S.sc); }
 
 const main = (r) => r.test || r.train || {};
@@ -376,6 +417,7 @@ function drawCharts() {
   if (S.sub === 'score') { if (S.sc) charts = drawScoreCharts($('#cr-score'), S.sc); return; }
   if (S.sub === 'loss') { if (S.el) charts = drawLossChart($('#cr-loss'), S.el); return; }
   if (S.sub === 'cap') { if (S.cap) charts = drawCapChart($('#cr-cap'), S.cap); return; }
+  if (S.sub === 'new') { if (S.np) charts = drawNewChart($('#cr-new'), S.np); return; }
   if (!$('#cr-roc')) return;
   const r = S.res, m = main(r), light = document.documentElement.classList.contains('light');
   const C = light ? { a: '#5A62F0', t: '#00916D', bad: '#D13A62', good: '#2F7DBD', ink: '#55536B' } : { a: '#7C83FD', t: '#00A87F', bad: '#E8557A', good: '#3F8FD0', ink: '#A5A3C2' };
@@ -432,10 +474,11 @@ const clientRows = () => {
   const el = S.el && Array.isArray(S.el.el) ? S.el : null, le = el && new Map(el.idx.map((q, i) => [el.rows[q], i]));
   return [['Cliente', 'PD', 'Inadimplente', 'Amostra', ...(sc ? ['Pontuação', 'Rating'] : []), ...(el ? ['PD na carteira', 'LGD', 'EAD', 'Perda esperada', ...(S.cap ? ['Perda inesperada (fórmula)'] : [])] : [])], ...r.pd.map((p, i) => { const k = sc && at.get(r.rows[i]), j = el && le.get(r.rows[i]), z = (a) => (j === undefined ? '' : a[j]); return [safeCell(idOf(i)), p, r.y[i], r.isTest[i] ? 'teste' : 'estimação', ...(sc ? [sc.score[k], sc.grade[k]] : []), ...(el ? [z(el.pd), z(el.lgd), z(el.ead), z(el.el), ...(S.cap ? [z(S.cap.capital)] : [])] : [])]; })];
 };
+const sheetAdder = (wb) => (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa.map((l) => l.map((v) => (v === undefined || (typeof v === 'number' && !ok(v)) ? null : v)))); ws['!cols'] = aoa[0].map((_, i) => ({ wch: i ? w : 30 })); XLSX.utils.book_append_sheet(wb, ws, name); };
 function exportXlsx() {
   if (typeof XLSX === 'undefined') { showToast('Exportador Excel indisponível.', 'err'); return; }
   const r = S.res, wb = XLSX.utils.book_new();
-  const add = (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa.map((l) => l.map((v) => (v === undefined || (typeof v === 'number' && !ok(v)) ? null : v)))); ws['!cols'] = aoa[0].map((_, i) => ({ wch: i ? w : 30 })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  const add = sheetAdder(wb);
   const e = [r.train, r.test].filter(Boolean), g = (l, fn) => [l, ...e.map(fn)];
   add('Validação', [['Métrica', 'Estimação', 'Teste'].slice(0, e.length + 1), g('Clientes', (q) => q.n), g('Inadimplentes', (q) => q.events), g('AUC', (q) => q.auc), g('AUC IC 95% inferior', (q) => q.aucLo), g('AUC IC 95% superior', (q) => q.aucHi), g('Gini', (q) => q.gini), g('KS', (q) => q.ks), g('Brier', (q) => q.brier), g('Log-loss', (q) => q.logloss), g('Hosmer-Lemeshow', (q) => (q.hl || {}).stat), g('Hosmer-Lemeshow p', (q) => (q.hl || {}).p)], 14);
   add('Coeficientes', [['Variável', 'Beta', 'Erro-padrão', 'z', 'p-valor', 'Razão de chances', 'IC 95% inf.', 'IC 95% sup.', 'VIF'], ...r.coef.map((c) => [safeCell(c.label), c.b, c.se, c.z, c.p, c.or, c.orLo, c.orHi, c.vif])], 14);
@@ -446,9 +489,16 @@ function exportXlsx() {
   if (Array.isArray(r.pd)) add('PD por cliente', clientRows(), 14);
   XLSX.writeFile(wb, 'risco_credito_pd.xlsx');
 }
-function exportCsv() {
+function saveCsv(file, rows) {
   const q = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v).replace(/"/g, '""')}"`);
-  download('risco_credito_pd.csv', `\uFEFF${clientRows().map((l) => l.map(q).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
+  download(file, `\uFEFF${rows.map((l) => l.map(q).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
+}
+const exportCsv = () => saveCsv('risco_credito_pd.csv', clientRows());
+function exportNewXlsx() {
+  if (typeof XLSX === 'undefined') { showToast('Exportador Excel indisponível.', 'err'); return; }
+  const wb = XLSX.utils.book_new(), add = sheetAdder(wb);
+  newSheets(S.np).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 16));
+  XLSX.writeFile(wb, 'carteira_nova.xlsx');
 }
 
 /* ───────── histórico ───────── */
@@ -476,7 +526,7 @@ export function loadCreditAnalysis(a) {
     });
   } else if (d.train && arr(d.coef).length && arr(d.spec).length) {
     S.cols = []; S.n = 0; $('#cr-info').innerHTML = '<div class="eco-note">Modelo salvo sem a base de clientes.</div>'; $('#cr-config').innerHTML = '';
-    clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; S.sc = d.scorecard && typeof d.scorecard === 'object' && Array.isArray(d.scorecard.vars) ? d.scorecard : null; S.el = d.loss && typeof d.loss === 'object' && d.loss.total ? d.loss : null; elCfg = lossDefaults([], (d.loss || {}).cfg); S.cap = S.el && d.capital && d.capital.formula ? d.capital : null; renderResults(); showSub('pd');
+    clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; S.sc = d.scorecard && typeof d.scorecard === 'object' && Array.isArray(d.scorecard.vars) ? d.scorecard : null; S.el = d.loss && typeof d.loss === 'object' && d.loss.total ? d.loss : null; elCfg = lossDefaults([], (d.loss || {}).cfg); savedLoss = (d.loss || {}).cfg || null; S.cap = S.el && d.capital && d.capital.formula ? d.capital : null; renderResults(); showSub('pd');
   } else throw new Error('Análise de crédito incompleta.');
 }
 
@@ -488,11 +538,13 @@ function mount() {
   h.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sub) showSub(b.dataset.sub);
-    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
+    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
   });
   h.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'cr-file') { const f = t.files[0]; t.value = ''; if (f) load(() => importFile(f)); }
+    if (t.id === 'cr-file') { const f = t.files[0]; t.value = ''; if (f) load(async () => setTable(await readRows(f))); }
+    if (t.id === 'np-file') { const f = t.files[0]; t.value = ''; if (f) loadNew(() => readRows(f)); }
+    if (t.dataset.map || t.dataset.np) { S.np.cfg = newParams($('#cr-new'), S.np.cfg); if (t.dataset.np !== 'id') { S.np.res = null; S.np.el = null; } const k = t.dataset.map ? `[data-map="${CSS.escape(t.dataset.map)}"]` : `[data-np="${t.dataset.np}"]`; renderNew(); if (S.sub === 'new') drawCharts(); const f = $(k); if (f) f.focus(); }
     if (t.matches('select[data-el]')) { elCfg = lossParams($('#cr-loss'), elCfg, false); if (t.dataset.el === 'lgdCat') elCfg.lgdMap = []; S.el = null; renderLoss(); const f = $(`[data-el="${t.dataset.el}"]`); if (f) f.focus(); }
     if (t.dataset.cap === 'rhoMode') { try { capCfg = capParams($('#cr-cap'), capCfg); } catch (_) { capCfg = { ...capCfg, rhoMode: t.value }; } S.cap = null; renderCap(); $('[data-cap="rhoMode"]').focus(); }
     if (t.dataset.var) { if (t.checked) cfg.vars.add(t.dataset.var); else cfg.vars.delete(t.dataset.var); clearResults(); }
@@ -502,7 +554,7 @@ function mount() {
       clearResults(); renderConfig();
     }
   });
-  h.addEventListener('input', (e) => { if (e.target.id === 'cr-cut') updateCut(); if (e.target.dataset.sim) simulate(); if (e.target.dataset.ssim) simulateScore($('#cr-score'), S.sc); });
+  h.addEventListener('input', (e) => { if (e.target.id === 'cr-cut') updateCut(); if (e.target.id === 'np-cut') renderDecision($('#cr-new'), S.np); if (e.target.dataset.sim) simulate(); if (e.target.dataset.ssim) simulateScore($('#cr-score'), S.sc); });
   new MutationObserver(() => { if (S.sub !== 'dados' && S.sub !== 'pd') drawCharts(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
