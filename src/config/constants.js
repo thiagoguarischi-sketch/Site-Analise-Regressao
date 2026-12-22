@@ -13,6 +13,8 @@ function _required(key) {
 export const SUPABASE_URL      = _required('SUPABASE_URL');
 export const SUPABASE_ANON_KEY = _required('SUPABASE_ANON_KEY');
 export const API_BASE          = _cfg.API_BASE || 'http://localhost:3000/api';
+// Interpretação com IA: desligada até a função ai-insight existir no Supabase, exigir login e ter limite de uso.
+export const AI_ENABLED        = false;
 export const AI_EDGE_URL       = SUPABASE_URL + '/functions/v1/ai-insight';
 
 export const STORAGE_KEY = (uid) => `rl_analyses_${uid}`;

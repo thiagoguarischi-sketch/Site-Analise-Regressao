@@ -1117,6 +1117,9 @@
   }
   .cloud-banner-icon { font-size:16px; }
 
+  /* Tudo que é de IA fica escondido até AI_ENABLED = true em src/config/constants.js */
+  html:not(.ai-on) .ai-only { display:none !important; }
+
   /* AI Insight */
   .ai-insight {
     background:linear-gradient(145deg,rgba(124,131,253,.10),rgba(0,212,160,.06));
@@ -2721,7 +2724,7 @@
           </div>
           <div id="pred-result" style="display:none"></div>
         </div>
-        <div class="card">
+        <div class="card ai-only">
           <div class="card-title" data-i18n="nova-ai">🤖 Interpretação automática com IA</div>
           <div id="ai-insight-box">
             <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint-auto">Execute uma análise para gerar interpretação automática.</p>
@@ -2935,7 +2938,7 @@
         </div>
 
         <!-- AI -->
-        <div class="card">
+        <div class="card ai-only">
           <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
           <div id="m-ai-box">
             <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint">Execute uma análise para gerar interpretação.</p>
@@ -3086,7 +3089,7 @@
         </div>
 
         <!-- AI -->
-        <div class="card">
+        <div class="card ai-only">
           <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
           <div id="lg-ai-box">
             <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint">Execute uma análise para gerar interpretação.</p>
@@ -3257,7 +3260,7 @@
     </div>
 
     <!-- AI -->
-    <div class="card">
+    <div class="card ai-only">
       <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
       <div id="po-ai-box">
         <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint">Execute uma análise para gerar interpretação.</p>
@@ -3601,7 +3604,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card ai-only">
           <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
           <div id="st-ai-box">
             <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint">Execute uma análise para gerar interpretação.</p>
@@ -3717,7 +3720,7 @@
           <div id="qr-pred-result" style="display:none;margin-top:12px"></div>
         </div>
 
-        <div class="card">
+        <div class="card ai-only">
           <div class="card-title" data-i18n="card-ai">🤖 Interpretação com IA</div>
           <div id="qr-ai-box">
             <p style="font-size:13px;color:var(--txt3)" data-i18n="ai-hint">Execute uma análise para gerar interpretação.</p>
@@ -7241,7 +7244,7 @@ window.openCurso = openCurso;
       'periodo-plural':     'períodos',
       /* modos de visualização (dica) */
       'hint-padrao':        'Modo padrão: gráfico + métricas básicas',
-      'hint-avancado':      'Modo avançado: IC/IP, testes t, ANOVA, previsão, IA',
+      'hint-avancado':      'Modo avançado: IC/IP, testes t, ANOVA, previsão',
       /* labels HTML dinâmicos */
       'lbl-outlier':        'Outlier',
       'lbl-influential':    'Influente',
@@ -8054,7 +8057,7 @@ window.openCurso = openCurso;
       'periodo-plural':     'periods',
       /* view mode hints */
       'hint-padrao':        'Standard mode: chart + basic metrics',
-      'hint-avancado':      'Advanced mode: CI/PI, t-tests, ANOVA, prediction, AI',
+      'hint-avancado':      'Advanced mode: CI/PI, t-tests, ANOVA, prediction',
       /* dynamic HTML labels */
       'lbl-outlier':        'Outlier',
       'lbl-influential':    'Influential',

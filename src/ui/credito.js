@@ -370,7 +370,7 @@ function renderResults() {
     <div class="eco-note">*** p&lt;0,01; ** p&lt;0,05; * p&lt;0,1. Razão de chances: efeito de 1 unidade a mais. ${r.method === 'firth' ? 'Estimação de Firth.' : 'Máxima verossimilhança.'}</div>`)}
   ${card('🧭', 'Leitura', `<ul class="cr-read">${reading(r).map((t) => `<li>${t}</li>`).join('')}</ul>
     <div class="eco-note">Associação estatística, não causa. Chance = PD ÷ (1 − PD).</div>
-    <div class="eco-row" style="margin-top:12px"><button class="btn-ghost" data-act="ai">Interpretar com IA</button><span class="eco-note" style="margin:0">Envia só o resumo do modelo, sem clientes.</span></div><div id="cr-ai" style="margin-top:10px"></div>`)}
+    <div class="eco-row ai-only" style="margin-top:12px"><button class="btn-ghost" data-act="ai">Interpretar com IA</button><span class="eco-note" style="margin:0">Envia só o resumo do modelo, sem clientes.</span></div><div id="cr-ai" style="margin-top:10px"></div>`)}
   ${card('🧮', 'Simular um cliente', `<div class="eco-grid2" id="cr-sim">${arr(r.spec).map((s, i) => `<label class="f">${esc(s.name)}${s.type === 'cat'
     ? `<select data-sim="${i}">${arr(s.levels).map((l) => `<option>${esc(l)}</option>`).join('')}</select>`
     : `<input type="text" inputmode="decimal" data-sim="${i}" value="${esc(String(+Number(s.median).toPrecision(6)).replace('.', ','))}">`}</label>`).join('')}</div>
