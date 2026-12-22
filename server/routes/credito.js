@@ -6,6 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const { fitPD } = require('../compute/credit');
 const { fitScorecard } = require('../compute/scorecard');
 const { expectedLoss } = require('../compute/loss');
+const { unexpectedLoss } = require('../compute/capital');
 const { PanelError } = require('../compute/panel');
 
 const router = express.Router();
@@ -37,5 +38,6 @@ const handle = fn => (req, res) => {
 router.post('/pd', limiter, authUnlessLocal, handle(fitPD));
 router.post('/scorecard', limiter, authUnlessLocal, handle(fitScorecard));
 router.post('/perda', limiter, authUnlessLocal, handle(expectedLoss));
+router.post('/capital', limiter, authUnlessLocal, handle(unexpectedLoss));
 
 module.exports = router;

@@ -122,7 +122,7 @@ export function lossSection({ cols, r, sc, el, cfg, live, idOf }) {
   ${arr(el.segments).length ? card('🧩', `Por ${esc(cfg.seg || 'segmento')}`, tbl('Segmento', el.segments)) : ''}
   ${b ? card('🔍', `Previsto e ocorrido (${esc(b.sample)})`, `<div class="eco-kpis">${kpi('Perda esperada', money(b.expected), `${int(b.n)} clientes`)}${kpi('Perda ocorrida', money(b.realized), 'com a mesma LGD')}${kpi('Intervalo de 95%', `${money(b.lo)} a ${money(b.hi)}`)}</div>
     <ul class="cr-read"><li>${inside ? 'A perda ocorrida está <b>dentro</b> do intervalo.' : 'A perda ocorrida está <b>fora</b> do intervalo. Reveja a calibração da PD.'}</li><li>Testa só a PD, pois a LGD é hipótese.</li></ul>
-    <div class="eco-note">O intervalo supõe calotes independentes. Em crises eles se concentram, e a variação real é maior.</div>`) : ''}
+    <div class="eco-note">O intervalo supõe calotes independentes. Em crises eles se concentram. Veja o intervalo corrigido na aba 6.</div>`) : ''}
   ${card('⛈️', 'Estresse', `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Cenário</th><th>Perda</th><th>% da EAD</th><th>Variação</th></tr></thead><tbody>
     ${st('Base', t.el)}${st(`PD × ${nf(s.pdMult, 2)}`, s.onlyPd)}${st(`LGD ${s.lgdAdd < 0 ? '−' : '+'} ${nf(Math.abs(100 * s.lgdAdd), 0)} pontos`, s.onlyLgd)}${st('Os dois', s.both)}</tbody></table></div><div class="eco-note">Cenário escolhido por você. PD e LGD ficam limitadas a 100%.</div>`)}
   ${live && Array.isArray(el.el) ? card('👥', 'Maiores perdas esperadas', `<div class="eco-scroll" style="max-height:320px"><table class="eco-tbl"><thead><tr><th>Cliente</th><th>PD</th><th>LGD</th><th>EAD</th><th>Perda esperada</th></tr></thead><tbody>
@@ -140,7 +140,7 @@ export function drawLossChart(root, el) {
       plugins: { legend: { position: 'bottom', labels: { color: C.ink, boxWidth: 14, boxHeight: 8, font: { size: 11 } } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${pc(c.parsed.y)}` } } } } }) };
 }
 
-export const stripLoss = (e, cfg) => { const { idx, pd, ead, lgd, el, rows, ...rest } = e; return { ...rest, cfg }; };
+export const stripLoss = (e, cfg) => { const { idx, pd, ead, lgd, el, rows, y, isTest, group, ...rest } = e; return { ...rest, cfg }; };
 export const lossSummary = (e) => (e && e.total ? [['Perda esperada', money(e.total.el)], ['Perda ÷ exposição', pc(e.total.elRate, 2)]] : []);
 export function lossSheets(e) {
   const H = ['Clientes', 'EAD', 'Parcela da EAD', 'PD média', 'LGD média', 'Perda esperada', '% da EAD', 'Parcela da perda', 'Perda ocorrida'], row = (g, l) => [l, g.n, g.ead, g.eadShare, g.pd, g.lgd, g.el, g.elRate, g.elShare, g.realized], s = e.stress || {}, t = e.total;
