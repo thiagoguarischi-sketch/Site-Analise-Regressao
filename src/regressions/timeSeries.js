@@ -1,6 +1,6 @@
-// Séries temporais — Decomposição Clássica, ARIMA(p,d,q) e GARCH(1,1)
+// Séries temporais — Decomposição Clássica, ARIMA/SARIMA, GARCH(1,1) e VAR
 
-import { esc } from '../core/utils.js';
+import { arimaName, esc } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
@@ -103,11 +103,38 @@ export function stSetModel(model) {
   });
   document.getElementById('st-classic-params').style.display = model === 'classic' ? 'grid' : 'none';
   document.getElementById('st-arima-params').style.display = model === 'arima' ? 'grid' : 'none';
+  if (model === 'arima') stArimaSync();
   document.getElementById('st-var-params').style.display = model === 'var' ? 'grid' : 'none';
   document.getElementById('st-scalar-data-card').style.display = model === 'var' ? 'none' : 'block';
   document.getElementById('st-var-data-card').style.display = model === 'var' ? 'block' : 'none';
   // Recalcula larguras agora que o card está visível (clientWidth correto)
   if (model === 'var') varRebuildTable();
+}
+
+// Campos do ARIMA: a parte sazonal só aparece com período; no automático as ordens ficam travadas.
+const ARIMA_FIELDS = { p: 'st-arima-p', d: 'st-arima-d', q: 'st-arima-q', P: 'st-arima-sp', D: 'st-arima-sd', Q: 'st-arima-sq' };
+const ARIMA_MAX = { p: 8, d: 2, q: 8, P: 2, D: 1, Q: 2 };
+
+export function stArimaSync() {
+  const el = id => document.getElementById(id), auto = el('st-arima-auto').checked, seas = el('st-arima-s').value !== '1';
+  document.querySelectorAll('.st-arima-seas').forEach(e => { e.style.display = seas ? '' : 'none'; });
+  [...Object.values(ARIMA_FIELDS), 'st-arima-drift'].forEach(id => { el(id).disabled = auto; });
+  el('st-arima-orders').style.opacity = auto ? '.5' : '';
+}
+
+function arimaSetFields(m) {
+  Object.entries(ARIMA_FIELDS).forEach(([k, id]) => { document.getElementById(id).value = m[k] ?? 0; });
+  document.getElementById('st-arima-drift').checked = !!m.drift;
+  document.getElementById('st-arima-log').checked = !!m.log;
+}
+
+function arimaGetParams() {
+  const el = id => document.getElementById(id);
+  const out = { s: parseInt(el('st-arima-s').value) || 1, auto: el('st-arima-auto').checked, log: el('st-arima-log').checked, drift: el('st-arima-drift').checked };
+  // Zero é ordem válida; campo vazio vale zero
+  Object.entries(ARIMA_FIELDS).forEach(([k, id]) => { out[k] = Math.max(0, Math.min(ARIMA_MAX[k], parseInt(el(id).value) || 0)); });
+  if (out.s === 1) { out.P = 0; out.D = 0; out.Q = 0; }
+  return out;
 }
 
 export function stLoadExample() {
@@ -131,7 +158,20 @@ export function stLoadExample() {
       labels: Array.from({ length: 24 }, (_, i) => `W${i + 1}`),
       values: [1.2,-0.8,2.1,-1.5,0.3,3.2,-2.1,1.8,-0.5,2.9,-1.2,0.7,1.5,-3.1,2.4,0.8,-1.9,3.5,-0.6,1.1,-2.3,2.8,-0.4,1.6] },
   ];
-  const ex = examples[Math.floor(Math.random() * examples.length)];
+  // ARIMA: série clássica com tendência e sazonalidade crescente (Box e Jenkins, 1976)
+  const air = [112,118,132,129,121,135,148,148,136,119,104,118,115,126,141,135,125,149,170,170,158,133,114,140,145,150,178,163,172,178,199,199,184,162,146,166,171,180,193,181,183,218,230,242,209,191,172,194,196,196,236,235,229,243,264,272,237,211,180,201,204,188,235,227,234,264,302,293,259,229,203,229,242,233,267,269,270,315,364,347,312,274,237,278,284,277,317,313,318,374,413,405,355,306,271,306,315,301,356,348,355,422,465,467,404,347,305,336,340,318,362,348,363,435,491,505,404,359,310,337,360,342,406,396,420,472,548,559,463,407,362,405,417,391,419,461,472,535,622,606,508,461,390,432];
+  const arima = stCurrentModel === 'arima';
+  const ex = arima
+    ? { name: isEn ? 'Airline passengers, 1949-1960' : 'Passageiros aéreos, 1949 a 1960', ly: isEn ? 'Passengers (thousands)' : 'Passageiros (mil)', lx: isEn ? 'Month' : 'Mês',
+        labels: air.map((_, i) => `${String(i % 12 + 1).padStart(2, '0')}/${1949 + Math.floor(i / 12)}`), values: air }
+    : examples[Math.floor(Math.random() * examples.length)];
+  if (arima) {
+    document.getElementById('st-arima-s').value = '12';
+    document.getElementById('st-arima-log').checked = true;
+    document.getElementById('st-arima-auto').checked = true;
+    document.getElementById('st-future').value = 12;
+    stArimaSync();
+  }
   document.getElementById('st-analysis-name').value = ex.name;
   document.getElementById('st-label-y').value = ex.ly;
   document.getElementById('st-label-x').value = ex.lx;
@@ -389,13 +429,12 @@ export async function runSerie() {
       const { labels, values } = stGetData();
       if (values.length < 6) { showToast(window.t('toast-min6-periods'), 'err'); return; }
       if (stCurrentModel === 'arima') {
-        // Zero é ordem válida; só campo vazio volta ao padrão 1
-        const order = (id, max) => { const v = parseInt(document.getElementById(id).value); return Number.isNaN(v) ? 1 : Math.max(0, Math.min(max, v)); };
-        const p = order('st-arima-p', 8), d = order('st-arima-d', 2), q = order('st-arima-q', 8);
-        if (values.length < p + d + q + 5) {
-          showToast(`${window.t('lbl-enter-at-least')} ${p+d+q+5} ${window.t('periodo-plural')} (ARIMA(${p},${d},${q})).`, 'err'); return;
-        }
-        res = await analyze('arima', { p, d, q, futureN }, { values, labels });
+        const params = arimaGetParams();
+        const btn = document.getElementById('st-run-btn');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="loading-dots"><span></span><span></span><span></span></span>'; }
+        try { res = await analyze('arima', { ...params, futureN }, { values, labels }); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = window.t('btn-gerar'); } }
+        if (params.auto) { arimaSetFields(res); if (res.s === 1) stArimaSync(); }
       } else if (stCurrentModel === 'garch') {
         if (values.length < 10) { showToast(window.t('toast-min10-garch'), 'err'); return; }
         res = await analyze('garch', { futureN }, { values, labels });
@@ -478,31 +517,47 @@ function stRenderResults(res) {
 
 // ─── RENDER: ARIMA ────────────────────────────────────────────────────────────
 
+function arimaAutoHTML(auto) {
+  if (!auto) return '';
+  const t = window.t;
+  const rows = auto.table.map(m => `<tr${m.chosen ? ' style="font-weight:700"' : ''}><td>${esc(localStorage.getItem('slope-lang') === 'en' ? m.name.replace('tendência', 'trend') : m.name)}</td><td>${m.aicc == null ? '—' : m.aicc.toFixed(2)}</td>
+    <td>${m.chosen ? `✓ ${t('arima-auto-chosen')}` : ''}${m.unstable ? ` ${t('arima-auto-unstable')}` : ''}</td></tr>`).join('');
+  return `<div style="grid-column:1/-1;text-align:left">
+    <div style="font-size:12px;color:var(--txt2);margin:4px 0 6px"><b>${t('arima-auto-title')}:</b> ${auto.tried} ${t('arima-auto-by')}${auto.strength != null ? `; ${t('arima-auto-strength')} ${auto.strength.toFixed(2)}` : ''}</div>
+    ${auto.notes.map(n => `<div class="alert alert-err">${esc(n)}</div>`).join('')}
+    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>${t('ts-model-lbl')}</th><th>AICc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
 function arimaRenderResults(res) {
-  const { p, d, q, phi, theta, sigma, aic, bic, n, ym, stdev, cv,
+  const { phi, theta, sigma, aic, bic, cv,
     labels, forecastY, ciLower, ciUpper, futureN, resid,
     acfResid, pacfResid, ljungBoxQ, ljungBoxP, lbLags, mu } = res;
 
   document.getElementById('st-main-chart-title').textContent =
-    `📈 ARIMA(${p},${d},${q}) — Série, Valores Ajustados e Previsão com IC 95%`;
+    `📈 ${arimaName(res)} — Série, Valores Ajustados e Previsão com IC 95%`;
 
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
   const phiStr = phi.map((v, i) => `φ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
   const thetaStr = theta.map((v, i) => `θ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
+  const seasStr = [...(res.Phi || []).map((v, i) => `Φ${i + 1}=${v.toFixed(3)}`), ...(res.Theta || []).map((v, i) => `Θ${i + 1}=${v.toFixed(3)}`)].join(', ');
   const autocorr = ljungBoxP != null && ljungBoxP < 0.05;
   const qTest = ljungBoxP == null ? '—' : `${autocorr ? window.t('ts-autocorr') : window.t('ts-resid-ok')} (p = ${ljungBoxP < 0.0001 ? '<0.0001' : ljungBoxP.toFixed(4)})`;
 
   document.getElementById('st-metrics').innerHTML = `
-    ${badge(`ARIMA(${p},${d},${q})`, window.t('ts-model-lbl'))}
+    <div class="metric" style="grid-column:1/-1"><div class="metric-val" style="color:var(--y);font-size:18px">${esc(arimaName(res))}</div><div class="metric-lab">${window.t('ts-model-lbl')}</div></div>
     ${badge(sigma.toFixed(4), window.t('ts-se-lbl'))}
     ${badge(aic.toFixed(2), 'AIC')}
+    ${res.aicc != null ? badge(res.aicc.toFixed(2), 'AICc') : ''}
     ${badge(bic.toFixed(2), 'BIC')}
     ${badge(cv.toFixed(1) + '%', 'CV (série)', cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
     ${badge(ljungBoxQ.toFixed(2), `Q(${lbLags}) Ljung-Box`, autocorr ? 'var(--acc)' : 'var(--y)')}
     <div class="metric" style="grid-column:1/-1">
-      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${mu != null ? ` &nbsp;|&nbsp; μ=${mu.toFixed(3)}` : ''} &nbsp;|&nbsp; ${qTest}</span>
+      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${seasStr ? ` &nbsp;|&nbsp; ${esc(seasStr)}` : ''}${mu != null ? ` &nbsp;|&nbsp; ${res.drift ? `${window.t('lbl-arima-trend')}=${(mu / (res.D ? res.s : 1)).toFixed(4)}` : `μ=${mu.toFixed(3)}`}` : ''} &nbsp;|&nbsp; ${qTest}</span>
     </div>
+    ${res.edge >= 0.99 ? `<div class="alert alert-err" style="grid-column:1/-1">${window.t('arima-edge-warn')}</div>` : ''}
+    ${arimaAutoHTML(res.auto)}
   `;
 
   const projLabels = Array.from({ length: futureN }, (_, i) => `+${i + 1}`);
@@ -677,11 +732,11 @@ async function stGenerateAI(res) {
   if (res.model === 'arima') {
     const phiStr = res.phi.map((v, i) => `φ${i + 1}=${v.toFixed(3)}`).join(', ') || (isEn ? 'none' : 'nenhum');
     const thetaStr = res.theta.map((v, i) => `θ${i + 1}=${v.toFixed(3)}`).join(', ') || (isEn ? 'none' : 'nenhum');
-    const statsArima = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: ARIMA(${res.p},${res.d},${res.q}) | n = ${res.n}\nAR params: ${esc(phiStr)}\nMA params: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (critical ~18.3 at α=5%)\nForecast next ${res.futureN} periods: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\n95% CI 1st period: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]`;
+    const statsArima = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: ${arimaName(res)} | n = ${res.n}\nAR params: ${esc(phiStr)}\nMA params: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (critical ~18.3 at α=5%)\nForecast next ${res.futureN} periods: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\n95% CI 1st period: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]`;
     prompt = isEn
       ? `You are a time series econometrics expert. Analyze in English (3-4 short paragraphs):\n\n${statsArima}\n\nInclude: 1) fit quality and residual diagnostics 2) interpretation of AR and MA parameters 3) forecast assessment and uncertainty 4) when to use ARIMA vs other models.`
-      : `Você é especialista em econometria e séries temporais. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nModelo ajustado: ARIMA(${res.p},${res.d},${res.q}) | n = ${res.n}\nParâmetros AR: ${esc(phiStr)}\nParâmetros MA: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (crítico ~18.3 para α=5%)\nPrevisão próx. ${res.futureN} períodos: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\nIC 95% 1° período: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]\n\nInclua: 1) qualidade do ajuste e diagnóstico dos resíduos 2) interpretação dos parâmetros AR e MA 3) avaliação das previsões e incerteza 4) quando usar ARIMA vs outros modelos.`;
-    fallback = `ARIMA(${res.p},${res.d},${res.q}): σ=${res.sigma.toFixed(3)}, AIC=${res.aic.toFixed(1)}, Q(${res.lbLags})=${res.ljungBoxQ.toFixed(2)}.`;
+      : `Você é especialista em econometria e séries temporais. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nModelo ajustado: ${arimaName(res)} | n = ${res.n}\nParâmetros AR: ${esc(phiStr)}\nParâmetros MA: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (crítico ~18.3 para α=5%)\nPrevisão próx. ${res.futureN} períodos: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\nIC 95% 1° período: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]\n\nInclua: 1) qualidade do ajuste e diagnóstico dos resíduos 2) interpretação dos parâmetros AR e MA 3) avaliação das previsões e incerteza 4) quando usar ARIMA vs outros modelos.`;
+    fallback = `${arimaName(res)}: σ=${res.sigma.toFixed(3)}, AIC=${res.aic.toFixed(1)}, Q(${res.lbLags})=${res.ljungBoxQ.toFixed(2)}.`;
   } else if (res.model === 'garch') {
     const hl = isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '> 100';
     const statsGarch = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: GARCH(1,1) | n = ${res.n}\nω = ${res.omega.toFixed(6)}, α = ${res.alpha.toFixed(4)}, β = ${res.beta.toFixed(4)}\nPersistence (α+β) = ${res.persistence.toFixed(4)} | Half-life = ${hl} periods\nUnconditional σ (long-run) = ${Math.sqrt(res.uncondVar).toFixed(4)}\nAIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nForecast volatility (next 3 per.): ${res.sigmaForecast.slice(0, 3).map(v => v.toFixed(4)).join(', ')}`;
@@ -741,8 +796,8 @@ export async function stSaveAnalysis() {
           maxVal: res.maxVal, minVal: res.minVal, maxIdx: res.maxIdx, minIdx: res.minIdx,
           windowSize: res.windowSize, projValues: res.projValues });
       } else if (res.model === 'arima') {
-        Object.assign(base, { p: res.p, d: res.d, q: res.q,
-          phi: res.phi, theta: res.theta, sigma: res.sigma,
+        Object.assign(base, { p: res.p, d: res.d, q: res.q, P: res.P, D: res.D, Q: res.Q, s: res.s, drift: res.drift, log: res.log,
+          phi: res.phi, theta: res.theta, Phi: res.Phi, Theta: res.Theta, sigma: res.sigma,
           aic: res.aic, bic: res.bic,
           forecastY: res.forecastY, ciLower: res.ciLower, ciUpper: res.ciUpper });
       } else if (res.model === 'garch') {
@@ -805,9 +860,10 @@ export async function loadSerieAnalysis(a) {
     varSyncKDisplay();
   } else if (d.modelo === 'arima') {
     stSetModel('arima');
-    if (d.p !== undefined) document.getElementById('st-arima-p').value = d.p;
-    if (d.d !== undefined) document.getElementById('st-arima-d').value = d.d;
-    if (d.q !== undefined) document.getElementById('st-arima-q').value = d.q;
+    document.getElementById('st-arima-auto').checked = false;
+    document.getElementById('st-arima-s').value = String(d.s || 1);
+    arimaSetFields(d);
+    stArimaSync();
     if (d.labels?.length) {
       document.getElementById('st-data-rows').innerHTML = '';
       d.labels.forEach((lbl, i) => {
@@ -869,11 +925,11 @@ export function stExportExcel() {
     rawHeaders = [cell('ID', S.hDark), cell('Período', S.hBlue), cell('Real', S.hGreen),
       cell('Ajustado', S.hTeal), cell('Resíduo', S.hOrange), cell('Modelo', S.hGray)];
     rawRows = res.values.map((v, i) => {
-      const fit = res.fittedOrig[i];
+      const fit = res.fittedOrig[i] ?? NaN; // primeiras linhas não têm ajuste
       const z = zebra(i);
       return [cell(i + 1, z ? S.even : S.odd), cell(res.labels[i], z ? S.evenL : S.oddL),
         cell(v, z ? S.num4 : S.num4Odd), cell(isNaN(fit) ? '' : fit, z ? S.num4 : S.num4Odd),
-        cell(isNaN(fit) ? '' : v - fit, z ? S.num4 : S.num4Odd), cell(`ARIMA(${res.p},${res.d},${res.q})`, z ? S.evenL : S.oddL)];
+        cell(isNaN(fit) ? '' : v - fit, z ? S.num4 : S.num4Odd), cell(arimaName(res), z ? S.evenL : S.oddL)];
     });
   } else if (res.model === 'garch') {
     rawHeaders = [cell('ID', S.hDark), cell('Período', S.hBlue), cell('Real', S.hGreen),
@@ -968,7 +1024,7 @@ export function stExportExcel() {
   const kpiRows = [{ section: `📌 ${res.model.toUpperCase()}` }, { label: '🏷️ Nome', value: name }];
   if (res.model === 'arima') {
     kpiRows.push(
-      { label: '📐 Ordem', value: `ARIMA(${res.p},${res.d},${res.q})` },
+      { label: '📐 Ordem', value: arimaName(res) },
       { section: '📊 PARÂMETROS' },
       ...res.phi.map((v, i) => ({ label: `φ${i + 1}`, value: v.toFixed(4) })),
       ...res.theta.map((v, i) => ({ label: `θ${i + 1}`, value: v.toFixed(4) })),

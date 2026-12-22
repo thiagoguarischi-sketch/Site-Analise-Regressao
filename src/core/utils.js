@@ -3,6 +3,13 @@
 export const mean = arr => arr.reduce((s, v) => s + v, 0) / arr.length;
 export const sum = arr => arr.reduce((s, v) => s + v, 0);
 
+// ARIMA(p,d,q)(P,D,Q)[s]; análises antigas não têm a parte sazonal
+export function arimaName(m) {
+  const en = localStorage.getItem('slope-lang') === 'en';
+  const g = k => m?.[k] ?? 0, seas = m?.s > 1 && (g('P') || g('D') || g('Q'));
+  return `${seas ? 'SARIMA' : 'ARIMA'}(${m?.p ?? '?'},${m?.d ?? '?'},${m?.q ?? '?'})${seas ? `(${g('P')},${g('D')},${g('Q')})[${m.s}]` : ''}${m?.drift ? (en ? ' + trend' : ' + tendência') : ''}${m?.log ? (en ? ' in logs' : ' em log') : ''}`;
+}
+
 export const fmt = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(4);
 export const fmtP = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
 

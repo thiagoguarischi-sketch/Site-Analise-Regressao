@@ -9,7 +9,8 @@ const { computeLogistic } = require('../compute/logistic');
 const { computePolynomial } = require('../compute/polynomial');
 const { computeAllQuantiles } = require('../compute/quantile');
 const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep } = require('../compute/regularized');
-const { stCompute, arimaCompute, garchCompute, varCompute } = require('../compute/timeSeries');
+const { stCompute, garchCompute, varCompute } = require('../compute/timeSeries');
+const { sarimaCompute, autoSarima } = require('../compute/sarima');
 const { tQ } = require('../compute/statistics');
 
 // ── Limites anti-DoS ───────────────────────────────────────────────────────
@@ -70,7 +71,7 @@ function _checkLimits(params = {}, dados = {}) {
  *   'lasso'        — dados: { xs, ys }, params: { lambda }
  *   'regularized'  — dados: { xs, ys }, params: { lambda, type }
  *   'serie'        — dados: { values, labels? }, params: { modelo, windowSize, futureN }
- *   'arima'        — dados: { values, labels? }, params: { p, d, q, futureN }
+ *   'arima'        — dados: { values, labels? }, params: { p, d, q, P, D, Q, s, drift, log, auto, futureN }
  *   'garch'        — dados: { values, labels? }, params: { futureN }
  *   'var'          — dados: { matrix, labelsList }, params: { p, futureN, varNames? }
  */
@@ -165,10 +166,9 @@ router.post('/analyze', requireAuth, (req, res) => {
 
       case 'arima': {
         const { values, labels } = dados;
-        const { p = 1, d = 1, q = 1, futureN = 6 } = params;
-        if (p > 8 || q > 8) return res.status(400).json({ error: 'ARIMA aceita p e q até 8.' });
-        if (!values || values.length < p + d + q + 5) return res.status(400).json({ error: 'Dados insuficientes para ARIMA.' });
-        result = arimaCompute(values, p, d, q, futureN);
+        const { auto = false, futureN = 6, ...orders } = params;
+        if (!Array.isArray(values) || !values.every(Number.isFinite)) return res.status(400).json({ error: 'Dados inválidos para ARIMA.' });
+        result = auto ? autoSarima(values, { s: orders.s || 1, log: !!orders.log }, futureN) : sarimaCompute(values, orders, futureN);
         if (labels) result.labels = labels;
         break;
       }

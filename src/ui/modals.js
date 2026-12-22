@@ -2,7 +2,7 @@
 
 import { fetchAnalyses, deleteAnalysisRequest } from '../services/analysisService.js';
 import { showToast } from './notifications.js';
-import { esc, fmt, fmtP, safeId } from '../core/utils.js';
+import { arimaName, esc, fmt, fmtP, safeId } from '../core/utils.js';
 
 import {
   loadSimpleAnalysis,
@@ -89,7 +89,7 @@ export async function viewAnalysis(id) {
         `;
       } else if (sm === 'arima') {
         rows = `
-          <div class="modal-row"><span class="modal-row-key">Modelo</span><span class="modal-row-val" style="color:var(--y)">ARIMA(${d.p ?? '?'},${d.d ?? '?'},${d.q ?? '?'})</span></div>
+          <div class="modal-row"><span class="modal-row-key">Modelo</span><span class="modal-row-val" style="color:var(--y)">${esc(arimaName(d))}</span></div>
           <div class="modal-row"><span class="modal-row-key">Variável</span><span class="modal-row-val">${esc(d.labelY || '—')}</span></div>
           <div class="modal-row"><span class="modal-row-key">n</span><span class="modal-row-val">${d.n ?? '—'}</span></div>
           <div class="modal-row"><span class="modal-row-key">Média</span><span class="modal-row-val">${d.ym?.toFixed(4) ?? '—'}</span></div>
@@ -145,7 +145,7 @@ export async function viewAnalysis(id) {
                     : isPolinomial ? `Reg. Polinomial Grau ${d.degree ?? '?'}`
                     : a.tipo === 'serie'
                       ? (d.modelo === 'var' ? `VAR(${d.p ?? '?'}) – ${d.k ?? '?'} variáveis`
-                        : d.modelo === 'arima' ? `ARIMA(${d.p ?? '?'},${d.d ?? '?'},${d.q ?? '?'})`
+                        : d.modelo === 'arima' ? esc(arimaName(d))
                         : d.modelo === 'garch' ? 'GARCH(1,1)'
                         : 'Série Temporal')
                     : a.tipo === 'quantilica' ? 'Regressão Quantílica'

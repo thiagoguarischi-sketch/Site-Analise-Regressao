@@ -2,7 +2,7 @@
 
 import { fetchAnalyses } from '../services/analysisService.js';
 import { apiRequest } from '../services/supabaseService.js';
-import { esc, fmt, fmtDate, safeId } from '../core/utils.js';
+import { arimaName, esc, fmt, fmtDate, safeId } from '../core/utils.js';
 
 export async function loadHistory() {
   const historyContainer = document.getElementById('history-list');
@@ -82,7 +82,7 @@ export async function loadHistory() {
                         ? (serieModelo === 'var'
                             ? `VAR(${a.dados?.p ?? '?'}) – ${a.dados?.k ?? '?'} var.`
                             : serieModelo === 'arima'
-                              ? `ARIMA(${a.dados?.p ?? '?'},${a.dados?.d ?? '?'},${a.dados?.q ?? '?'})`
+                              ? esc(arimaName(a.dados))
                               : serieModelo === 'garch'
                                 ? 'GARCH(1,1)'
                                 : window.t('hist-tipo-serie'))

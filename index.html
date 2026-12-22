@@ -3286,7 +3286,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
             </button>
             <button class="btn-ghost st-model-btn" data-model="arima" onclick="stSetModel('arima')"
               style="flex:1;font-size:12px;min-width:120px">
-              📈 ARIMA(p,d,q)
+              📈 ARIMA / SARIMA
             </button>
             <button class="btn-ghost st-model-btn" data-model="garch" onclick="stSetModel('garch')"
               style="flex:1;font-size:12px;min-width:120px">
@@ -3328,22 +3328,60 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
           </div>
         </div>
 
-        <!-- Parâmetros: ARIMA (p, d, q) -->
-        <div id="st-arima-params" style="display:none;gap:12px;margin-top:10px;grid-template-columns:1fr 1fr 1fr 2fr">
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-arima-p">p — ordem AR</label>
-            <input class="data-input" type="number" id="st-arima-p" value="1" min="0" max="5" style="width:100%">
+        <!-- Parâmetros: ARIMA / SARIMA -->
+        <div id="st-arima-params" style="display:none;gap:12px;margin-top:10px">
+          <div style="display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center">
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--txt2);cursor:pointer" title="D pela força sazonal, d pelo teste KPSS e as demais ordens pelo menor AICc">
+              <input type="checkbox" id="st-arima-auto" onchange="stArimaSync()"> <span data-i18n="lbl-arima-auto">Escolher as ordens automaticamente</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--txt2)">
+              <span data-i18n="lbl-arima-season">Sazonalidade</span>
+              <select class="yf-select" id="st-arima-s" onchange="stArimaSync()">
+                <option value="1" data-i18n="opt-season-none">Nenhuma</option>
+                <option value="12" data-i18n="opt-season-12">12 (mensal)</option>
+                <option value="4" data-i18n="opt-season-4">4 (trimestral)</option>
+                <option value="7" data-i18n="opt-season-7">7 (diária, semana)</option>
+                <option value="24" data-i18n="opt-season-24">24 (horária)</option>
+                <option value="2" data-i18n="opt-season-2">2 (semestral)</option>
+                <option value="3" data-i18n="opt-season-3">3 (quadrimestral)</option>
+                <option value="6" data-i18n="opt-season-6">6 (bimestral)</option>
+              </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--txt2);cursor:pointer" title="Para oscilações que crescem com o nível da série. Exige valores positivos">
+              <input type="checkbox" id="st-arima-log" onchange="stArimaSync()"> <span data-i18n="lbl-arima-log">Usar logaritmo</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--txt2);cursor:pointer" title="Tendência linear. Só vale com uma diferença no total (d + D = 1)">
+              <input type="checkbox" id="st-arima-drift" onchange="stArimaSync()"> <span data-i18n="lbl-arima-drift">Incluir tendência</span>
+            </label>
           </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-arima-d">d — diferenciação</label>
-            <input class="data-input" type="number" id="st-arima-d" value="1" min="0" max="2" style="width:100%">
+          <div id="st-arima-orders" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(90px,1fr))">
+            <div class="field-group">
+              <label class="field-label" for="st-arima-p" data-i18n="lbl-arima-p">p</label>
+              <input class="data-input" type="number" id="st-arima-p" value="1" min="0" max="8" style="width:100%">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="st-arima-d" data-i18n="lbl-arima-d">d</label>
+              <input class="data-input" type="number" id="st-arima-d" value="1" min="0" max="2" style="width:100%">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="st-arima-q" data-i18n="lbl-arima-q">q</label>
+              <input class="data-input" type="number" id="st-arima-q" value="1" min="0" max="8" style="width:100%">
+            </div>
+            <div class="field-group st-arima-seas">
+              <label class="field-label" for="st-arima-sp" data-i18n="lbl-arima-P">P</label>
+              <input class="data-input" type="number" id="st-arima-sp" value="1" min="0" max="2" style="width:100%">
+            </div>
+            <div class="field-group st-arima-seas">
+              <label class="field-label" for="st-arima-sd" data-i18n="lbl-arima-D">D</label>
+              <input class="data-input" type="number" id="st-arima-sd" value="1" min="0" max="1" style="width:100%">
+            </div>
+            <div class="field-group st-arima-seas">
+              <label class="field-label" for="st-arima-sq" data-i18n="lbl-arima-Q">Q</label>
+              <input class="data-input" type="number" id="st-arima-sq" value="1" min="0" max="2" style="width:100%">
+            </div>
           </div>
-          <div class="field-group">
-            <label class="field-label" data-i18n="lbl-arima-q">q — ordem MA</label>
-            <input class="data-input" type="number" id="st-arima-q" value="1" min="0" max="5" style="width:100%">
-          </div>
-          <div style="align-self:end;font-size:11px;color:var(--txt3);padding-bottom:4px">
-            Máxima verossimilhança exata; com d = 0, inclui média. IC 95% via pesos ψ da representação MA(∞).
+          <div style="font-size:11px;color:var(--txt3)" data-i18n="arima-hint">
+            Máxima verossimilhança exata; sem diferenças, inclui a média. IC 95% pelos pesos ψ. Com logaritmo, a previsão é a mediana.
           </div>
         </div>
 
@@ -3413,7 +3451,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
 
       <div class="card">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn-primary" onclick="runSerie()" data-i18n="btn-gerar">▶ Gerar análise</button>
+          <button class="btn-primary" id="st-run-btn" onclick="runSerie()" data-i18n="btn-gerar">▶ Gerar análise</button>
           <button class="btn-ghost" onclick="stSaveAnalysis()" id="st-btn-save" style="display:none" data-i18n="btn-salvar">☁ Salvar</button>
           <div class="cloud-saving" id="st-cloud-saving" style="display:none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -6605,6 +6643,29 @@ window.openCurso = openCurso;
       'lbl-arima-p':    'ARIMA p (AR)',
       'lbl-arima-d':    'ARIMA d (diff)',
       'lbl-arima-q':    'ARIMA q (MA)',
+      'lbl-arima-P': 'P (AR sazonal)',
+      'lbl-arima-D': 'D (dif. sazonal)',
+      'lbl-arima-Q': 'Q (MA sazonal)',
+      'lbl-arima-auto': 'Escolher as ordens automaticamente',
+      'lbl-arima-season': 'Sazonalidade',
+      'opt-season-none': 'Nenhuma',
+      'opt-season-12': '12 (mensal)',
+      'opt-season-4': '4 (trimestral)',
+      'opt-season-7': '7 (diária, semana)',
+      'opt-season-24': '24 (horária)',
+      'opt-season-2': '2 (semestral)',
+      'opt-season-3': '3 (quadrimestral)',
+      'opt-season-6': '6 (bimestral)',
+      'lbl-arima-log': 'Usar logaritmo',
+      'lbl-arima-drift': 'Incluir tendência',
+      'arima-hint': 'Máxima verossimilhança exata; sem diferenças, inclui a média. IC 95% pelos pesos ψ. Com logaritmo, a previsão é a mediana.',
+      'arima-auto-title': 'Escolha automática',
+      'arima-auto-by': 'modelos comparados pelo AICc (menor é melhor)',
+      'arima-auto-strength': 'força sazonal',
+      'arima-auto-unstable': 'instável: raiz quase unitária',
+      'arima-auto-chosen': 'escolhido',
+      'arima-edge-warn': 'Raiz quase unitária: previsões e intervalos pouco confiáveis. Tente outras ordens.',
+      'lbl-arima-trend': 'tendência por período',
       'lbl-var-p':      'VAR p (defasagens)',
       'lbl-quantis':    'Quantis (separados por vírgula)',
       'lbl-lr':         'Taxa de aprendizado',
@@ -7361,6 +7422,29 @@ window.openCurso = openCurso;
       'lbl-arima-p':    'ARIMA p (AR)',
       'lbl-arima-d':    'ARIMA d (diff)',
       'lbl-arima-q':    'ARIMA q (MA)',
+      'lbl-arima-P': 'P (seasonal AR)',
+      'lbl-arima-D': 'D (seasonal diff)',
+      'lbl-arima-Q': 'Q (seasonal MA)',
+      'lbl-arima-auto': 'Choose orders automatically',
+      'lbl-arima-season': 'Seasonality',
+      'opt-season-none': 'None',
+      'opt-season-12': '12 (monthly)',
+      'opt-season-4': '4 (quarterly)',
+      'opt-season-7': '7 (daily, week)',
+      'opt-season-24': '24 (hourly)',
+      'opt-season-2': '2 (half-yearly)',
+      'opt-season-3': '3 (four-monthly)',
+      'opt-season-6': '6 (bimonthly)',
+      'lbl-arima-log': 'Use logarithm',
+      'lbl-arima-drift': 'Include trend',
+      'arima-hint': 'Exact maximum likelihood; with no differencing, includes the mean. 95% CI from ψ weights. With the logarithm, the forecast is the median.',
+      'arima-auto-title': 'Automatic selection',
+      'arima-auto-by': 'models compared by AICc (lower is better)',
+      'arima-auto-strength': 'seasonal strength',
+      'arima-auto-unstable': 'unstable: near-unit root',
+      'arima-auto-chosen': 'chosen',
+      'arima-edge-warn': 'Near-unit root: forecasts and intervals are unreliable. Try other orders.',
+      'lbl-arima-trend': 'trend per period',
       'lbl-var-p':      'VAR p (lags)',
       'lbl-quantis':    'Quantiles (comma-separated)',
       'lbl-lr':         'Learning rate',
