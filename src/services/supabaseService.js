@@ -1,5 +1,6 @@
 // Cliente Supabase, BFF (apiRequest com Bearer) e storage com fallback localStorage.
 
+import { L } from '../core/utils.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, API_BASE, USERS_KEY, SESSION_KEY, STORAGE_KEY } from '../config/constants.js';
 
 const { createClient } = window.supabase;
@@ -12,7 +13,7 @@ const hasCloudStorage =
 
 export async function apiRequest(path, method = 'GET', body = null) {
   const { data: { session } } = await db.auth.getSession();
-  if (!session) throw new Error('Sessão expirada. Faça login novamente.');
+  if (!session) throw new Error(L('Entre com sua conta para usar este recurso.', 'Log in to use this feature.'));
 
   const opts = {
     method,

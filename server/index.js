@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+const rateLimit = require('./middleware/limite');
 
 const analysesRoutes = require('./routes/analyses');
 const accountRoutes  = require('./routes/account');
@@ -15,6 +15,7 @@ const econometriaRoutes = require('./routes/econometria');
 const creditoRoutes  = require('./routes/credito');
 
 const app = express();
+if (rateLimit.proxied) app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
 // Middlewares

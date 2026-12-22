@@ -12,7 +12,7 @@ async function getAnalyses(userId, accessToken) {
   const sb = _client(accessToken);
   const { data, error } = await sb
     .from('analises')
-    .select('id, nome, tipo, created_at, dados')
+    .select('id, nome, tipo, label_x, label_y, created_at, dados')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 

@@ -137,9 +137,9 @@ export async function runRegularized() {
   await new Promise(r => setTimeout(r, 30));
 
   try {
-    const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
+    const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, best } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
 
-    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, lambda, lx, ly, type: rrType };
+    rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, best, lambda, lx, ly, type: rrType };
     rrRenderResults(rrLastResult);
     document.getElementById('rr-results').style.display = 'block';
     document.getElementById('rr-btn-save').style.display = 'inline-flex';
@@ -156,6 +156,13 @@ const CV_KEY = { 'OLS (baseline)': 'ols', Ridge: 'ridge', Lasso: 'lasso' };
 const shrink = (m, ols) => (ols.b1 === 0 ? '—' : ((1 - Math.abs(m.b1 / ols.b1)) * 100).toFixed(1) + '%');
 // Menor erro fora da amostra; empate fica com o modelo mais simples (OLS primeiro)
 const cvBest = (cv, keys) => keys.reduce((b, k) => (cv[k] < cv[b] * (1 - 1e-9) ? k : b), keys[0]);
+
+// λ sugerido por validação cruzada, só para os modelos em exibição
+function lambdaTip(res) {
+  const show = [['ridge', 'Ridge'], ['lasso', 'Lasso']].filter(([k]) => res.type === k || res.type === 'both'), found = show.filter(([k]) => res.best?.[k]);
+  if (!found.length) return L('Nenhum λ testado (0,001 a 100) reduziu o erro do OLS em 1% ou mais. A penalização não ajuda nestes dados.', 'No tested λ (0.001 to 100) cut the OLS error by 1% or more. Penalization does not help with this data.');
+  return found.map(([k, n]) => `<span>${n}: ${L('λ sugerido', 'suggested λ')} <b>${res.best[k].lambda}</b></span><button class="btn-ghost" style="font-size:11px;padding:4px 10px" onclick="document.getElementById('rr-lambda').value=${Number(res.best[k].lambda)};runRegularized()">${L('Usar', 'Use')}</button>`).join('');
+}
 
 function rrRenderResults(res) {
   const { xs, ys, ridge, lasso, ols, lambda, lx, ly, type } = res;
@@ -238,7 +245,8 @@ function rrRenderResults(res) {
       <thead><tr><th>${window.t('rr-model-col')}</th><th>β₀</th><th>β₁</th><th>R²</th><th>${L('Erro fora da amostra', 'Out-of-sample error')}</th><th>λ</th><th>${window.t('rr-shrinkage-col')}</th></tr></thead>
       <tbody>${tableRows}</tbody>
     </table>
-    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${L('Erro fora da amostra: RMSE por validação cruzada. ✓ marca o menor. O R² sempre favorece o OLS e não serve para escolher.', 'Out-of-sample error: cross-validated RMSE. ✓ marks the lowest. R² always favors OLS and should not be used to choose.')}</p>`;
+    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${L('Erro fora da amostra: RMSE por validação cruzada. ✓ marca o menor. O R² sempre favorece o OLS e não serve para escolher.', 'Out-of-sample error: cross-validated RMSE. ✓ marks the lowest. R² always favors OLS and should not be used to choose.')}</p>
+    <div style="font-size:12px;color:var(--txt2);margin-top:8px;padding:0 4px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">${lambdaTip(res)}</div>`;
 
   document.getElementById('rr-lambda-hint').innerHTML =
     `<b>λ = ${lambda}</b>: ${window.t('rr-penalty-hint')}`;

@@ -447,6 +447,11 @@ li[data-toc-nav]:hover .toc-module {
   .module-nav-center { order: -1; width: 100%; }
   .module-nav-btn { font-size: 13px; padding: 9px 16px; }
 }
+  @media (max-width:640px) {
+    .topbar { gap:8px; padding-left:12px; padding-right:12px; }
+    .topbar-use { font-size:11px; padding:6px 10px; white-space:nowrap; }
+    .module-panel table { display:block; max-width:100%; overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
@@ -1238,12 +1243,12 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
     <section class="section" id="lci-lca">
       <div class="section-title"><span class="section-icon">🌾</span> LCI e LCA</div>
       <div class="section-body">
-        <p>A <strong>LCI (Letra de Crédito Imobiliário)</strong> e a <strong>LCA (Letra de Crédito do Agronegócio)</strong> são títulos emitidos por bancos e instituições financeiras para captar recursos destinados ao financiamento imobiliário (LCI) e ao agronegócio (LCA). A vantagem mais importante é a <strong>isenção total de Imposto de Renda para pessoa física</strong> — por isso oferecem taxas brutas menores, mas a rentabilidade líquida costuma ser igual ou superior ao CDB equivalente.</p>
+        <p>A <strong>LCI (Letra de Crédito Imobiliário)</strong> e a <strong>LCA (Letra de Crédito do Agronegócio)</strong> são títulos emitidos por bancos e instituições financeiras para captar recursos destinados ao financiamento imobiliário (LCI) e ao agronegócio (LCA). A vantagem mais importante é a <strong>isenção de Imposto de Renda para pessoa física nos títulos emitidos até 31/12/2026 (os emitidos a partir de 2027 pagam 5% na fonte)</strong> — por isso oferecem taxas brutas menores, mas a rentabilidade líquida costuma ser igual ou superior ao CDB equivalente.</p>
       </div>
       <div class="use-list">
         <div class="use-item yes">
           <span class="use-dot">✅</span>
-          <div><strong>Vantagens:</strong> Isenção de IR (o ganho nominal é o ganho líquido), proteção do FGC até R$ 250k, rentabilidade líquida geralmente superior ao CDB tributado equivalente, diversas opções em plataformas digitais.</div>
+          <div><strong>Vantagens:</strong> Isenção de IR nos títulos emitidos até 2026 (nos demais, 5%), proteção do FGC até R$ 250k, rentabilidade líquida geralmente superior ao CDB tributado equivalente, diversas opções em plataformas digitais.</div>
         </div>
         <div class="use-item no">
           <span class="use-dot">⚠️</span>
@@ -1275,21 +1280,21 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
           <div class="info-card-icon">🏠</div>
           <div class="info-card-title">CRI (Certificado de Recebíveis Imobiliários)</div>
           <div class="info-card-body">
-            Lastreado em recebíveis do setor imobiliário: parcelas de financiamentos de imóveis, aluguéis, CCIs (Cédula de Crédito Imobiliário). <strong>Isento de IR para PF.</strong> Pode ser indexado ao IPCA, IGP-M, CDI ou pré-fixado. Muito usado por empresas como MRV, Cyrela, shoppings e incorporadoras.
+            Lastreado em recebíveis do setor imobiliário: parcelas de financiamentos de imóveis, aluguéis, CCIs (Cédula de Crédito Imobiliário). <strong>Isento de IR para PF se emitido até 2026; os novos pagam 5%.</strong> Pode ser indexado ao IPCA, IGP-M, CDI ou pré-fixado. Muito usado por empresas como MRV, Cyrela, shoppings e incorporadoras.
           </div>
         </div>
         <div class="info-card">
           <div class="info-card-icon">🌽</div>
           <div class="info-card-title">CRA (Certificado de Recebíveis do Agronegócio)</div>
           <div class="info-card-body">
-            Lastreado em recebíveis do agronegócio: CPRs (Cédula do Produto Rural), contratos de compra e venda de commodities, financiamentos rurais. <strong>Isento de IR para PF.</strong> Emitentes comuns: JBS, BRF, Cosan, cooperativas agrícolas, tradings.
+            Lastreado em recebíveis do agronegócio: CPRs (Cédula do Produto Rural), contratos de compra e venda de commodities, financiamentos rurais. <strong>Isento de IR para PF se emitido até 2026; os novos pagam 5%.</strong> Emitentes comuns: JBS, BRF, Cosan, cooperativas agrícolas, tradings.
           </div>
         </div>
       </div>
       <div class="use-list" style="margin-top:16px">
         <div class="use-item yes">
           <span class="use-dot">✅</span>
-          <div><strong>Vantagens sobre LCI/LCA:</strong> Isenção de IR (igual), mas podem oferecer taxas superiores (maior risco de crédito = prêmio maior). Acessíveis via plataformas como XP, BTG, Renda Fixa — alguns com aporte mínimo de R$ 1.000.</div>
+          <div><strong>Vantagens sobre LCI/LCA:</strong> Mesma regra de IR, mas podem oferecer taxas superiores (maior risco de crédito = prêmio maior). Acessíveis via plataformas como XP, BTG, Renda Fixa — alguns com aporte mínimo de R$ 1.000.</div>
         </div>
         <div class="use-item no">
           <span class="use-dot">⚠️</span>
@@ -1414,7 +1419,7 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
       <div class="concept-box">
         <div class="concept-label">Tabela Progressiva vs Regressiva — escolha é permanente por plano</div>
         <div class="concept-body">
-          <strong>Tabela Progressiva:</strong> IR pelo mesmo cálculo do salário (0%, 7,5%, 15%, 22,5%, 27,5%). Vantajosa para resgates pequenos (menos de R$ 2.800/mês ficam isentos). Pode restituir no IR anual se a alíquota efetiva for menor.<br><br>
+          <strong>Tabela Progressiva:</strong> IR pelo mesmo cálculo do salário (0%, 7,5%, 15%, 22,5%, 27,5%). Vantajosa para resgates pequenos, que podem ficar na faixa isenta (confira a tabela vigente). Pode restituir no IR anual se a alíquota efetiva for menor.<br><br>
           <strong>Tabela Regressiva:</strong> alíquota decai com o tempo de acumulação: 35% (até 2 anos), 30% (2–4 anos), 25% (4–6 anos), 20% (6–8 anos), 15% (8–10 anos), <strong>10% (acima de 10 anos)</strong>. Para quem investe por mais de 10 anos, a alíquota de 10% é menor que a menor faixa da progressiva em rendimentos elevados.<br><br>
           <strong>Regra geral:</strong> para quem tem horizonte de 10+ anos e renda alta, regressiva é melhor. Para quem vai resgatar em poucos anos com renda baixa, progressiva é melhor.
         </div>
@@ -1442,7 +1447,7 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
           <div class="step-num">2</div>
           <div class="step-body">
             <div class="step-title">Desconte o Imposto de Renda</div>
-            <div class="step-desc">Para investimentos tributados (CDB, Tesouro), aplique a alíquota de IR conforme o prazo planejado. Investimentos isentos (LCI, LCA, CRI, CRA, debêntures incentivadas, dividendos de ações) ficam com a taxa bruta = taxa líquida.</div>
+            <div class="step-desc">Para investimentos tributados (CDB, Tesouro), aplique a alíquota de IR conforme o prazo planejado. Investimentos isentos (LCI, LCA, CRI e CRA emitidos até 2026, debêntures incentivadas) ficam com a taxa bruta = taxa líquida. Nos títulos novos, desconte 5%.</div>
           </div>
         </div>
         <div class="step">
@@ -1507,7 +1512,7 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
             <tr>
               <td>LCI / LCA</td>
               <td>Bancos</td>
-              <td class="good">Isento</td>
+              <td class="good">Isento (até 2026) / 5%</td>
               <td class="good">Sim (até R$250k)</td>
               <td class="bad">Com carência mín.</td>
               <td class="good">Baixo (com FGC)</td>
@@ -1515,7 +1520,7 @@ Preço = 1.000 / (1,14)^1 = R$ 877,19   ← título perdeu valor</div>
             <tr>
               <td>CRI / CRA</td>
               <td>Securitizadoras</td>
-              <td class="good">Isento</td>
+              <td class="good">Isento (até 2026) / 5%</td>
               <td class="bad">Não</td>
               <td class="mid">Mercado secundário</td>
               <td class="mid">Médio (sem FGC)</td>
@@ -2069,7 +2074,7 @@ Preço Justo = (EV − Dívida Líquida) / Número de ações</div>
         <div class="info-card">
           <div class="info-card-icon">📋</div>
           <div class="info-card-title">Tributação</div>
-          <div class="info-card-body"><strong>IR de 15%</strong> sobre ganho de capital. <strong>Sem isenção</strong> dos R$ 20.000/mês (essa isenção é exclusiva para ações brasileiras). Dividendos recebidos: 15% retidos na fonte. Declare no carnê-leão se houver rendimento.</div>
+          <div class="info-card-body"><strong>IR de 15%</strong> sobre ganho de capital. <strong>Sem isenção</strong> dos R$ 20.000/mês (essa isenção é exclusiva para ações brasileiras). Dividendos chegam já com o imposto do país de origem (30% nos EUA) e entram no carnê-leão; o imposto pago lá pode ser compensado.</div>
         </div>
         <div class="info-card">
           <div class="info-card-icon">⚖️</div>
@@ -2088,12 +2093,12 @@ Preço Justo = (EV − Dívida Líquida) / Número de ações</div>
         <div class="info-card">
           <div class="info-card-icon">💚</div>
           <div class="info-card-title">Dividendos</div>
-          <div class="info-card-body"><strong>Isentos de IR para PF.</strong> Por lei, empresas devem distribuir no mínimo 25% do lucro ajustado. Recebido diretamente na conta da corretora, sem tributação. O preço da ação cai pelo valor do dividendo na data ex.</div>
+          <div class="info-card-body"><strong>Isentos de IR para PF até R$ 50 mil por mês por empresa.</strong> Acima disso, desde 2026, há retenção de 10% sobre o total (Lei 15.270/2025). Por lei, empresas devem distribuir no mínimo 25% do lucro ajustado. Recebido diretamente na conta da corretora. O preço da ação cai pelo valor do dividendo na data ex.</div>
         </div>
         <div class="info-card">
           <div class="info-card-icon">💼</div>
           <div class="info-card-title">JCP (Juros sobre Capital Próprio)</div>
-          <div class="info-card-body"><strong>IR de 15% retido na fonte.</strong> Mais vantajoso para a empresa (reduz IRPJ/CSLL). O acionista recebe o valor já líquido. Nas plataformas, aparece como "rendimento bruto" e "rendimento líquido".</div>
+          <div class="info-card-body"><strong>IR de 17,5% retido na fonte</strong> (era 15% até 2025; LC 224/2025). Mais vantajoso para a empresa (reduz IRPJ/CSLL). O acionista recebe o valor já líquido. Nas plataformas, aparece como "rendimento bruto" e "rendimento líquido".</div>
         </div>
         <div class="info-card">
           <div class="info-card-icon">📅</div>
@@ -2789,6 +2794,7 @@ Valor Temporal = prêmio − valor intrínseco
     <section class="section" id="tributacao">
       <div class="section-title"><span class="section-icon">🧾</span> Tributação Completa do Investidor</div>
       <div class="section-body">
+        <p style="font-size:0.85em;color:var(--txt3)">Regras revisadas em dezembro de 2026. Conteúdo educativo: confirme na Receita Federal ou com um contador.</p>
         <p>Impostos são um dos maiores destruidores de retorno de longo prazo — e muitos investidores os ignoram no planejamento. Entender o regime tributário de cada classe de ativo permite escolher o produto certo para o objetivo certo.</p>
 
         <h4>Tabela geral de tributação — Brasil</h4>
@@ -2826,14 +2832,14 @@ Valor Temporal = prêmio − valor intrínseco
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">15%</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Venda</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Não</td>
-            <td style="padding:8px;border:1px solid var(--border)">Sem isenção de R$20k. Day trade = 20%. IRRF 1% na venda.</td>
+            <td style="padding:8px;border:1px solid var(--border)">Sem isenção de R$20k. Day trade = 20%. IRRF de 0,005% na venda (1% do lucro no day trade).</td>
           </tr>
           <tr>
             <td style="padding:8px;border:1px solid var(--border)"><strong>BDRs</strong></td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">15% (swing) / 20% (day)</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Lucro na venda</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Não</td>
-            <td style="padding:8px;border:1px solid var(--border)">Sem isenção de R$20k. Dividendos tributáveis como ganho.</td>
+            <td style="padding:8px;border:1px solid var(--border)">Sem isenção de R$20k. Dividendos entram no carnê-leão.</td>
           </tr>
           <tr>
             <td style="padding:8px;border:1px solid var(--border)"><strong>Tesouro Direto / CDB</strong></td>
@@ -2844,17 +2850,17 @@ Valor Temporal = prêmio − valor intrínseco
           </tr>
           <tr>
             <td style="padding:8px;border:1px solid var(--border)"><strong>LCI / LCA</strong></td>
-            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (isento)</td>
+            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (até 2026) / 5% (novas em 2027)</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">—</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Não</td>
-            <td style="padding:8px;border:1px solid var(--border)">Isenção total para PF. Por isso rendem menos que CDB de mesma duration.</td>
+            <td style="padding:8px;border:1px solid var(--border)">Emitidas até 31/12/2026: isentas até o vencimento. Emitidas a partir de 2027: 5% na fonte (Lei 15.588/2026). Por isso rendem menos que CDB de mesma duration.</td>
           </tr>
           <tr>
             <td style="padding:8px;border:1px solid var(--border)"><strong>CRI / CRA</strong></td>
-            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (isento)</td>
+            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (até 2026) / 5% (novas em 2027)</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">—</td>
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Não</td>
-            <td style="padding:8px;border:1px solid var(--border)">Isenção para PF. Sem FGC — risco do emissor.</td>
+            <td style="padding:8px;border:1px solid var(--border)">Emitidos até 31/12/2026: isentos até o vencimento. Emitidos a partir de 2027: 5% na fonte (Lei 15.588/2026). Sem FGC — risco do emissor.</td>
           </tr>
           <tr>
             <td style="padding:8px;border:1px solid var(--border)"><strong>Debêntures comuns</strong></td>
@@ -3361,7 +3367,7 @@ Valor Temporal = prêmio − valor intrínseco
         <div class="cta-box" style="margin-top:32px">
           <div class="cta-title">Pronto para aplicar na prática?</div>
           <div class="cta-sub">Abra a plataforma Slope, importe seus ativos favoritos e replique os exemplos deste módulo. Comece pelo cálculo do Beta — é o mais simples e já entrega insights imediatos sobre sua carteira.</div>
-          <a href="../analise.html" class="cta-btn">Abrir plataforma de análise</a>
+          <a href="../index.html" class="cta-btn">Abrir plataforma de análise</a>
         </div>
       </div>
     </section>
@@ -3678,7 +3684,7 @@ Valor Temporal = prêmio − valor intrínseco
         </table>
 
         <div class="alert-box tip" style="margin-top:20px">
-          <strong>💡 Dica para brasileiros:</strong> antes de abrir conta no exterior, verifique se os ETFs que deseja estão disponíveis como BDRs na B3. Muitos ETFs americanos (IVVB11 = IVV, QQQI11 ≈ QQQ, SPXI11 ≈ SPY) têm versões brasileiras que simplificam a tributação.
+          <strong>💡 Dica para brasileiros:</strong> antes de abrir conta no exterior, verifique se os ETFs que deseja estão disponíveis como BDRs na B3. Muitos ETFs americanos (IVVB11 = IVV, NASD11 ≈ QQQ, SPXI11 ≈ SPY) têm versões brasileiras que simplificam a tributação.
         </div>
       </div>
     </section>
@@ -3691,7 +3697,7 @@ Valor Temporal = prêmio − valor intrínseco
         <div class="cards-grid">
           <div class="product-card">
             <div class="product-header"><span class="product-tag rf">Opção 1</span> BDRs na B3</div>
-            <div class="product-desc"><strong>O que são:</strong> Brazilian Depositary Receipts — recibos de ações ou ETFs estrangeiros negociados na B3 em reais.<br><br><strong>Vantagens:</strong> sem conta no exterior, sem câmbio, sem declaração de ativo no exterior (CBE/Siscoserv), IR simples (15% swing, 20% day trade, isenção até R$20k/mês).<br><br><strong>Desvantagens:</strong> spread de câmbio embutido, menor variedade que o mercado original, custos de gestão maiores (BDRs de ETFs).<br><br><strong>Exemplos:</strong> AAPL34, MSFT34, AMZO34, IVVB11 (S&amp;P 500), QQQI11 (NASDAQ-100).</div>
+            <div class="product-desc"><strong>O que são:</strong> Brazilian Depositary Receipts — recibos de ações ou ETFs estrangeiros negociados na B3 em reais.<br><br><strong>Vantagens:</strong> sem conta no exterior, sem câmbio, sem declaração de ativo no exterior (CBE/Siscoserv), IR simples (15% swing, 20% day trade, sem a isenção de R$20k/mês).<br><br><strong>Desvantagens:</strong> spread de câmbio embutido, menor variedade que o mercado original, custos de gestão maiores (BDRs de ETFs).<br><br><strong>Exemplos:</strong> AAPL34, MSFT34, AMZO34, IVVB11 (S&amp;P 500), NASD11 (NASDAQ-100).</div>
           </div>
           <div class="product-card">
             <div class="product-header"><span class="product-tag rv">Opção 2</span> Corretoras Internacionais</div>
@@ -3707,7 +3713,7 @@ Valor Temporal = prêmio − valor intrínseco
         <div class="concept-box">
           <div class="concept-title">📌 Regras e custos do câmbio</div>
           <ul class="hl-list">
-            <li><strong>IOF sobre remessa:</strong> 0,38% sobre o valor enviado (reduzido de 1,1% em 2023). Para remessas de investimento, verifique a alíquota vigente.</li>
+            <li><strong>IOF sobre remessa:</strong> 1,1% nas remessas para investimento e 3,5% nas demais remessas para conta própria (Decreto 12.499/2025). Confira a alíquota antes de enviar.</li>
             <li><strong>Spread cambial:</strong> diferença entre taxa oficial e taxa praticada pelo banco/fintech. Fintechs (Remessa Online, Wise) costumam ter spreads de 0,5%–1%; bancos tradicionais podem cobrar 2%–4%.</li>
             <li><strong>CBE (Capitais Brasileiros no Exterior):</strong> obrigatório declarar ao Banco Central se tiver mais de US$ 1 milhão no exterior (ativos financeiros). Declaração anual e trimestral.</li>
             <li><strong>IRPF — Bens e Direitos:</strong> ativos no exterior devem ser declarados na ficha de Bens e Direitos do IR anual, pelo custo de aquisição em reais na data da compra.</li>
@@ -3724,14 +3730,12 @@ Valor Temporal = prêmio − valor intrínseco
         <h4>Tributação no Brasil — Ganhos de Capital sobre Ativos no Exterior</h4>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:0.88em">
           <tr style="background:var(--y);color:#000">
-            <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Faixa de Ganho</th>
+            <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Tipo de ativo</th>
             <th style="padding:8px;text-align:center;border:1px solid var(--brd2)">Alíquota IR</th>
             <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Observação</th>
           </tr>
-          <tr><td style="padding:8px;border:1px solid var(--brd2)">Até R$ 5.000.000</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Sobre o ganho em reais (conversão na data de compra e venda)</td></tr>
-          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">R$ 5M – R$ 10M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>17,5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Tabela progressiva de ganho de capital</td></tr>
-          <tr><td style="padding:8px;border:1px solid var(--brd2)">R$ 10M – R$ 30M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>20%</strong></td><td style="padding:8px;border:1px solid var(--brd2)"></td></tr>
-          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">Acima de R$ 30M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>22,5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)"></td></tr>
+          <tr><td style="padding:8px;border:1px solid var(--brd2)">Aplicações financeiras (ações, ETFs, bonds, cripto)</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Alíquota única sobre o ganho do ano em reais, sem faixa isenta (Lei 14.754/2023)</td></tr>
+          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">Outros bens (ex.: imóvel no exterior)</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15% a 22,5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Tabela progressiva de ganho de capital</td></tr>
         </table>
 
         <div class="concept-box" style="margin-top:16px">
@@ -3739,8 +3743,8 @@ Valor Temporal = prêmio − valor intrínseco
           <ul class="hl-list">
             <li><strong>Variação cambial é tributada:</strong> se o dólar se valorizar entre a compra e a venda, o ganho em reais inclui o ganho cambial — e é tributado. Mesmo que o ativo tenha caído em dólar, você pode ter ganho tributável em reais.</li>
             <li><strong>Withholding Tax sobre dividendos:</strong> empresas americanas retêm 30% de IR na fonte sobre dividendos pagos a não-residentes americanos (sem tratado Brasil-EUA). Esse crédito <strong>pode ser abatido do IR devido no Brasil</strong> — guarde os comprovantes.</li>
-            <li><strong>DARF mensal:</strong> ao contrário do Brasil (onde IR é retido na fonte em muitos casos), o IR sobre ganhos de capital no exterior deve ser recolhido via DARF pelo próprio contribuinte no mês seguinte à venda.</li>
-            <li><strong>Isenção de US$ 35.000:</strong> ganhos até o equivalente a US$ 35.000 por mês em alienações no exterior são isentos (Lei 14.754/2023). Acima disso, aplica-se a tabela progressiva.</li>
+            <li><strong>Apuração anual:</strong> ganhos e rendimentos de aplicações no exterior são declarados e pagos uma vez por ano, na Declaração de Ajuste Anual. Perdas podem compensar ganhos do mesmo tipo.</li>
+            <li><strong>Fim da isenção:</strong> a antiga isenção de R$ 35 mil por mês em vendas no exterior não vale mais para aplicações financeiras desde 2024 (Lei 14.754/2023).</li>
             <li><strong>Estate Tax americana:</strong> não-residentes com ativos nos EUA &gt; US$ 60.000 podem estar sujeitos ao imposto sobre herança americano (Estate Tax). Estruturas via ETF domiciliado na Irlanda (como CSPX na LSE) evitam essa exposição.</li>
           </ul>
         </div>
@@ -4040,7 +4044,7 @@ Valor Temporal = prêmio − valor intrínseco
             <div class="concept-title">⚠️ Custos e riscos da diversificação global</div>
             <ul class="hl-list">
               <li><strong>Risco cambial bidirecional:</strong> a valorização do real impacta negativamente retornos de ativos no exterior (em reais).</li>
-              <li><strong>Complexidade tributária:</strong> impostos nos dois países, withholding tax, DARF mensal, declaração de CBE.</li>
+              <li><strong>Complexidade tributária:</strong> impostos nos dois países, withholding tax, apuração anual no IR, declaração de CBE.</li>
               <li><strong>Menor familiaridade:</strong> analisar uma empresa americana ou europeia exige entender contabilidade e regulação de outro país.</li>
               <li><strong>Correlação em crises:</strong> em eventos sistêmicos (2008, 2020), correlações sobem — diversificação geográfica não funciona exatamente quando mais precisaria.</li>
             </ul>

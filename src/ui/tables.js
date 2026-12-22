@@ -1,13 +1,17 @@
 // Listagem do histórico e estatísticas do perfil — leitura via BFF.
 
 import { fetchAnalyses } from '../services/analysisService.js';
-import { apiRequest } from '../services/supabaseService.js';
-import { arimaName, esc, fmt, fmtDate, safeId } from '../core/utils.js';
+import { isAuthenticated } from '../services/supabaseService.js';
+import { arimaName, esc, L, fmt, fmtDate, safeId } from '../core/utils.js';
 
 export async function loadHistory() {
   const historyContainer = document.getElementById('history-list');
   if (!historyContainer) return;
 
+  if (!(await isAuthenticated())) {
+    historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${L('Entre com sua conta para salvar e ver análises.', 'Log in to save and see analyses.')}</p>`;
+    return;
+  }
   historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-loading')}</p>`;
 
   try {
@@ -23,6 +27,7 @@ export async function loadHistory() {
 
     historyContainer.innerHTML = '';
 
+    const num = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '—'); // valor ausente ou adulterado não pode derrubar a lista
     analyses.forEach(a => {
       // Defesa em profundidade: coage campos numéricos exibidos crus —
       // valores não numéricos (dados adulterados) são escapados.
@@ -46,24 +51,24 @@ export async function loadHistory() {
       const r2Val = isCredito
         ? (Number.isFinite((a.dados?.test || a.dados?.train)?.auc) ? (a.dados.test || a.dados.train).auc.toFixed(3) : '—')
         : isSimples
-        ? (a.dados?.r2?.toFixed(3) ?? '—')
+        ? num(a.dados?.r2, 3)
         : isLogistica
-          ? (a.dados?.mcFaddenR2?.toFixed(3) ?? '—')
+          ? num(a.dados?.mcFaddenR2, 3)
           : isSerie
             ? (serieModelo === 'var' || serieModelo === 'arima' || serieModelo === 'garch'
-                ? (a.dados?.aic?.toFixed(2) ?? '—')
-                : ((a.dados?.cv?.toFixed(1) ?? '—') + '%'))
+                ? num(a.dados?.aic, 2)
+                : (Number.isFinite(a.dados?.cv) ? num(a.dados.cv, 1) + '%' : '—'))
             : isQuantilica
-              ? (a.dados?.pinballLosses?.['0.5'] ?? a.dados?.pinballLosses?.[0.5])?.toFixed(4) ?? '—'
+              ? fmt(a.dados?.pinballLosses?.['0.5'] ?? a.dados?.quantisSalvos?.[0]?.pinballLoss)
               : isRegularizada
-                ? (a.dados?.ridge?.r2?.toFixed(3) ?? '—')
-                : (a.dados?.r2adj?.toFixed(3) ?? '—');
+                ? num(a.dados?.ridge?.r2, 3)
+                : num(a.dados?.r2adj, 3);
 
       const r2Label = isCredito ? 'AUC' : isSimples ? 'R²'
                     : isLogistica ? 'R²McF'
                     : isSerie
                       ? (serieModelo === 'var' || serieModelo === 'arima' || serieModelo === 'garch' ? 'AIC' : 'CV')
-                    : isQuantilica ? 'PB(0.5)'
+                    : isQuantilica ? `PB(${a.dados?.pinballLosses?.['0.5'] != null ? '0.5' : esc(a.dados?.quantisSalvos?.[0]?.tau ?? '0.5')})`
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
@@ -114,11 +119,12 @@ export async function loadHistory() {
 
 export async function updateProfileStats() {
   try {
-    const { analyses: list } = await apiRequest('/analyses').catch(() => ({ analyses: [] }));
+    const list = (await isAuthenticated()) ? await fetchAnalyses() : [];
     document.getElementById('stat-total').textContent = list.length;
     if (list.length) {
-      const r2s = list.map(a => a.tipo === 'simples' ? (a.dados?.r2 ?? 0) : (a.dados?.r2adj ?? 0));
-      document.getElementById('stat-r2').textContent = fmt(Math.max(...r2s));
+      // Só regressões com R²; logística, séries e quantílica usam outras medidas
+      const r2s = list.map(a => (a.tipo === 'simples' ? a.dados?.r2 : a.dados?.r2adj)).filter(Number.isFinite);
+      document.getElementById('stat-r2').textContent = r2s.length ? fmt(Math.max(...r2s)) : '—';
       document.getElementById('stat-last').textContent = fmtDate(list[0].created_at);
     } else {
       document.getElementById('stat-r2').textContent = '—';

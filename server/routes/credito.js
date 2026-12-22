@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const rateLimit = require('../middleware/limite');
 const { requireAuth } = require('../middleware/auth');
 const { fitPD } = require('../compute/credit');
 const { fitScorecard } = require('../compute/scorecard');

@@ -8,7 +8,7 @@ const { compute, computeMultiple, DataError } = require('../compute/linear');
 const { computeLogistic } = require('../compute/logistic');
 const { computePolynomial } = require('../compute/polynomial');
 const { computeAllQuantiles } = require('../compute/quantile');
-const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate } = require('../compute/regularized');
+const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate, suggestLambda } = require('../compute/regularized');
 const { stCompute, garchCompute, varCompute } = require('../compute/timeSeries');
 const { sarimaCompute, autoSarima } = require('../compute/sarima');
 const { backtest } = require('../compute/backtest');
@@ -153,7 +153,7 @@ router.post('/analyze', requireAuth, (req, res) => {
         const lasso = computeLasso(xs, ys, lambda);
         const ols = computeOLS_rr(xs, ys);
         const sweepRidge = rrLambdaSweep(xs, ys, 'ridge'), sweepLasso = rrLambdaSweep(xs, ys, 'lasso');
-        result = { ridge, lasso, ols, sweep: type === 'lasso' ? sweepLasso : sweepRidge, sweepRidge, sweepLasso, cv: crossValidate(xs, ys, lambda) };
+        result = { ridge, lasso, ols, sweep: type === 'lasso' ? sweepLasso : sweepRidge, sweepRidge, sweepLasso, cv: crossValidate(xs, ys, lambda), best: suggestLambda(xs, ys) };
         break;
       }
 

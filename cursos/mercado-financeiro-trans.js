@@ -656,12 +656,12 @@ SEC_EN['cdb'] = '\
 SEC_EN['lci-lca'] = '\
       <div class="section-title"><span class="section-icon">🌾</span> LCI and LCA</div>\
       <div class="section-body">\
-        <p><strong>LCI (Real Estate Credit Bill)</strong> and <strong>LCA (Agribusiness Credit Bill)</strong> are securities issued by banks to raise funds for real estate financing (LCI) and agribusiness (LCA). The most important advantage is the <strong>total income tax exemption for individuals</strong> — which is why they offer lower gross rates, but the net return is usually equal to or higher than an equivalent CDB.</p>\
+        <p><strong>LCI (Real Estate Credit Bill)</strong> and <strong>LCA (Agribusiness Credit Bill)</strong> are securities issued by banks to raise funds for real estate financing (LCI) and agribusiness (LCA). The most important advantage is the <strong>income tax exemption for individuals on securities issued through Dec 31, 2026 (those issued from 2027 pay 5% at source)</strong> — which is why they offer lower gross rates, but the net return is usually equal to or higher than an equivalent CDB.</p>\
       </div>\
       <div class="use-list">\
         <div class="use-item yes">\
           <span class="use-dot">✅</span>\
-          <div><strong>Advantages:</strong> Income tax exemption (the nominal gain is the net gain), FGC protection up to R$ 250k, net return generally higher than equivalent taxed CDB, various options on digital platforms.</div>\
+          <div><strong>Advantages:</strong> Income tax exemption on securities issued through 2026 (5% on the others), FGC protection up to R$ 250k, net return generally higher than equivalent taxed CDB, various options on digital platforms.</div>\
         </div>\
         <div class="use-item no">\
           <span class="use-dot">⚠️</span>\
@@ -693,18 +693,18 @@ SEC_EN['cri-cra'] = '\
         <div class="info-card">\
           <div class="info-card-icon">🏠</div>\
           <div class="info-card-title">CRI (Real Estate Receivables Certificate)</div>\
-          <div class="info-card-body">Backed by real estate receivables: mortgage installments, rents, CCIs (Real Estate Credit Notes). <strong>Income tax exempt for individuals.</strong> Can be indexed to IPCA, IGP-M, CDI or fixed rate. Widely used by companies such as MRV, Cyrela, shopping centers and developers.</div>\
+          <div class="info-card-body">Backed by real estate receivables: mortgage installments, rents, CCIs (Real Estate Credit Notes). <strong>Income tax exempt for individuals if issued through 2026; new ones pay 5%.</strong> Can be indexed to IPCA, IGP-M, CDI or fixed rate. Widely used by companies such as MRV, Cyrela, shopping centers and developers.</div>\
         </div>\
         <div class="info-card">\
           <div class="info-card-icon">🌽</div>\
           <div class="info-card-title">CRA (Agribusiness Receivables Certificate)</div>\
-          <div class="info-card-body">Backed by agribusiness receivables: CPRs (Rural Product Notes), commodity contracts, rural financing. <strong>Income tax exempt for individuals.</strong> Common issuers: JBS, BRF, Cosan, agricultural cooperatives, trading companies.</div>\
+          <div class="info-card-body">Backed by agribusiness receivables: CPRs (Rural Product Notes), commodity contracts, rural financing. <strong>Income tax exempt for individuals if issued through 2026; new ones pay 5%.</strong> Common issuers: JBS, BRF, Cosan, agricultural cooperatives, trading companies.</div>\
         </div>\
       </div>\
       <div class="use-list" style="margin-top:16px">\
         <div class="use-item yes">\
           <span class="use-dot">✅</span>\
-          <div><strong>Advantages over LCI/LCA:</strong> Income tax exemption (same), but can offer higher rates (higher credit risk = greater premium). Accessible via platforms such as XP, BTG, with some having a minimum investment of R$ 1,000.</div>\
+          <div><strong>Advantages over LCI/LCA:</strong> Same tax rule, but can offer higher rates (higher credit risk = greater premium). Accessible via platforms such as XP, BTG, with some having a minimum investment of R$ 1,000.</div>\
         </div>\
         <div class="use-item no">\
           <span class="use-dot">⚠️</span>\
@@ -832,7 +832,7 @@ SEC_EN['previdencia'] = '\
       <div class="concept-box">\
         <div class="concept-label">Progressive vs. Regressive Table — choice is permanent per plan</div>\
         <div class="concept-body">\
-          <strong>Progressive Table:</strong> income tax by the same calculation as salary (0%, 7.5%, 15%, 22.5%, 27.5%). Advantageous for small redemptions (less than R$ 2,800/month are tax-exempt). May result in a tax refund in the annual return.<br><br>\
+          <strong>Progressive Table:</strong> income tax by the same calculation as salary (0%, 7.5%, 15%, 22.5%, 27.5%). Advantageous for small redemptions, which may fall in the exempt bracket (check the current table). May result in a tax refund in the annual return.<br><br>\
           <strong>Regressive Table:</strong> the rate decreases with accumulation time: 35% (up to 2 years), 30% (2–4 years), 25% (4–6 years), 20% (6–8 years), 15% (8–10 years), <strong>10% (above 10 years)</strong>. For those investing for more than 10 years, the 10% rate is lower than any bracket of the progressive table on high earnings.<br><br>\
           <strong>General rule:</strong> for those with a 10+ year horizon and high income, regressive is better. For those who will redeem in a few years with low income, progressive is better.\
         </div>\
@@ -861,7 +861,7 @@ SEC_EN['comparar-rf'] = '\
           <div class="step-num">2</div>\
           <div class="step-body">\
             <div class="step-title">Deduct income tax</div>\
-            <div class="step-desc">For taxed investments (CDB, Treasury), apply the income tax rate according to the planned term. Exempt investments (LCI, LCA, CRI, CRA, incentivized debentures) keep the gross rate as the net rate.</div>\
+            <div class="step-desc">For taxed investments (CDB, Treasury), apply the income tax rate according to the planned term. Exempt investments (LCI, LCA, CRI and CRA issued through 2026, incentivized debentures) keep the gross rate as the net rate. For new securities, deduct 5%.</div>\
           </div>\
         </div>\
         <div class="step">\
@@ -926,7 +926,7 @@ SEC_EN['comparar-rf'] = '\
             <tr>\
               <td>LCI / LCA</td>\
               <td>Banks</td>\
-              <td class="good">Exempt</td>\
+              <td class="good">Exempt (through 2026) / 5%</td>\
               <td class="good">Yes (up to R$250k)</td>\
               <td class="bad">With min. lock-up</td>\
               <td class="good">Low (with FGC)</td>\
@@ -934,7 +934,7 @@ SEC_EN['comparar-rf'] = '\
             <tr>\
               <td>CRI / CRA</td>\
               <td>Securitizers</td>\
-              <td class="good">Exempt</td>\
+              <td class="good">Exempt (through 2026) / 5%</td>\
               <td class="bad">No</td>\
               <td class="mid">Secondary market</td>\
               <td class="mid">Medium (no FGC)</td>\
@@ -1481,7 +1481,7 @@ SEC_EN['bdrs'] = '\
         <div class="info-card">\
           <div class="info-card-icon">📋</div>\
           <div class="info-card-title">Taxation</div>\
-          <div class="info-card-body"><strong>15% income tax</strong> on capital gains. <strong>No exemption</strong> for R$20,000/month (that exemption is exclusive to Brazilian stocks). Dividends received: 15% withheld at source. Declare in monthly tax return if there is income.</div>\
+          <div class="info-card-body"><strong>15% income tax</strong> on capital gains. <strong>No exemption</strong> for R$20,000/month (that exemption is exclusive to Brazilian stocks). Dividends arrive net of the source country tax (30% in the US) and go into the monthly tax return; tax paid abroad can be offset.</div>\
         </div>\
         <div class="info-card">\
           <div class="info-card-icon">⚖️</div>\
@@ -1501,12 +1501,12 @@ SEC_EN['dividendos'] = '\
         <div class="info-card">\
           <div class="info-card-icon">💚</div>\
           <div class="info-card-title">Dividends</div>\
-          <div class="info-card-body"><strong>Income tax exempt for individuals.</strong> By law, companies must distribute at least 25% of adjusted profit. Received directly in the brokerage account, without taxation. The share price falls by the dividend amount on the ex-date.</div>\
+          <div class="info-card-body"><strong>Income tax exempt for individuals up to R$50k per month per company.</strong> Above that, since 2026, 10% is withheld on the total (Law 15.270/2025). By law, companies must distribute at least 25% of adjusted profit. Received directly in the brokerage account. The share price falls by the dividend amount on the ex-date.</div>\
         </div>\
         <div class="info-card">\
           <div class="info-card-icon">💼</div>\
           <div class="info-card-title">JCP (Interest on Net Equity)</div>\
-          <div class="info-card-body"><strong>15% income tax withheld at source.</strong> More advantageous for the company (reduces corporate income tax). The shareholder receives the net amount. On platforms, it appears as "gross income" and "net income."</div>\
+          <div class="info-card-body"><strong>17.5% income tax withheld at source</strong> (15% until 2025; LC 224/2025). More advantageous for the company (reduces corporate income tax). The shareholder receives the net amount. On platforms, it appears as "gross income" and "net income."</div>\
         </div>\
         <div class="info-card">\
           <div class="info-card-icon">📅</div>\
@@ -2202,14 +2202,14 @@ SEC_EN['tributacao'] = '      <div class="section-title"><span class="section-ic
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">15%</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Sale</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">No</td>\
-            <td style="padding:8px;border:1px solid var(--border)">No R$20k exemption. Day trade = 20%. IRRF 1% on sale.</td>\
+            <td style="padding:8px;border:1px solid var(--border)">No R$20k exemption. Day trade = 20%. IRRF of 0.005% on sale (1% of profit in day trades).</td>\
           </tr>\
           <tr>\
             <td style="padding:8px;border:1px solid var(--border)"><strong>BDRs</strong></td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">15% (swing) / 20% (day)</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">Profit on sale</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">No</td>\
-            <td style="padding:8px;border:1px solid var(--border)">No R$20k exemption. Dividends taxable as gain.</td>\
+            <td style="padding:8px;border:1px solid var(--border)">No R$20k exemption. Dividends go into the monthly tax return.</td>\
           </tr>\
           <tr>\
             <td style="padding:8px;border:1px solid var(--border)"><strong>Treasury Direct / CDB</strong></td>\
@@ -2220,17 +2220,17 @@ SEC_EN['tributacao'] = '      <div class="section-title"><span class="section-ic
           </tr>\
           <tr>\
             <td style="padding:8px;border:1px solid var(--border)"><strong>LCI / LCA</strong></td>\
-            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (exempt)</td>\
+            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (through 2026) / 5% (new in 2027)</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">—</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">No</td>\
-            <td style="padding:8px;border:1px solid var(--border)">Full exemption for individuals. That&#39;s why they yield less than CDB of same duration.</td>\
+            <td style="padding:8px;border:1px solid var(--border)">Issued through Dec 31, 2026: exempt until maturity. Issued from 2027: 5% withheld (Law 15.588/2026). That is why they yield less than a CDB of the same duration.</td>\
           </tr>\
           <tr>\
             <td style="padding:8px;border:1px solid var(--border)"><strong>CRI / CRA</strong></td>\
-            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (exempt)</td>\
+            <td style="padding:8px;text-align:center;border:1px solid var(--border)">0% (through 2026) / 5% (new in 2027)</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">—</td>\
             <td style="padding:8px;text-align:center;border:1px solid var(--border)">No</td>\
-            <td style="padding:8px;border:1px solid var(--border)">Exempt for individuals. No FGC guarantee — issuer risk.</td>\
+            <td style="padding:8px;border:1px solid var(--border)">Issued through Dec 31, 2026: exempt until maturity. Issued from 2027: 5% withheld (Law 15.588/2026). No FGC guarantee — issuer risk.</td>\
           </tr>\
           <tr>\
             <td style="padding:8px;border:1px solid var(--border)"><strong>Common debentures</strong></td>\
@@ -2694,7 +2694,7 @@ SEC_EN['slope-fluxo'] = '      <div class="section-title"><span class="section-i
         <div class="cta-box" style="margin-top:32px">\
           <div class="cta-title">Ready to apply in practice?</div>\
           <div class="cta-sub">Open the Slope platform, import your favorite assets, and replicate the examples from this module. Start with the Beta calculation — it&#39;s the simplest and already delivers immediate insights about your portfolio.</div>\
-          <a href="../analise.html" class="cta-btn">Open analysis platform</a>\
+          <a href="../index.html" class="cta-btn">Open analysis platform</a>\
         </div>\
       </div>\
     ';
@@ -2987,7 +2987,7 @@ SEC_EN['usa-etfs'] = '      <div class="section-title"><span class="section-icon
         </table>\
 \
         <div class="alert-box tip" style="margin-top:20px">\
-          <strong>💡 Tip for Brazilians:</strong> before opening an overseas account, check if the ETFs you want are available as BDRs on B3. Many American ETFs (IVVB11 = IVV, QQQI11 ≈ QQQ, SPXI11 ≈ SPY) have Brazilian versions that simplify taxation.\
+          <strong>💡 Tip for Brazilians:</strong> before opening an overseas account, check if the ETFs you want are available as BDRs on B3. Many American ETFs (IVVB11 = IVV, NASD11 ≈ QQQ, SPXI11 ≈ SPY) have Brazilian versions that simplify taxation.\
         </div>\
       </div>\
     ';
@@ -2999,7 +2999,7 @@ SEC_EN['usa-como-investir'] = '      <div class="section-title"><span class="sec
         <div class="cards-grid">\
           <div class="product-card">\
             <div class="product-header"><span class="product-tag rf">Option 1</span> BDRs on B3</div>\
-            <div class="product-desc"><strong>What they are:</strong> Brazilian Depositary Receipts — receipts of foreign stocks or ETFs traded on B3 in reais.<br><br><strong>Advantages:</strong> no overseas account, no currency exchange, no declaration of foreign assets (CBE/Siscoserv), simple taxation (15% swing, 20% day trade, exemption up to R$20k/month).<br><br><strong>Disadvantages:</strong> embedded FX spread, less variety than the original market, higher management costs (BDR ETFs).<br><br><strong>Examples:</strong> AAPL34, MSFT34, AMZO34, IVVB11 (S&amp;P 500), QQQI11 (NASDAQ-100).</div>\
+            <div class="product-desc"><strong>What they are:</strong> Brazilian Depositary Receipts — receipts of foreign stocks or ETFs traded on B3 in reais.<br><br><strong>Advantages:</strong> no overseas account, no currency exchange, no declaration of foreign assets (CBE/Siscoserv), simple taxation (15% swing, 20% day trade, no R$20k/month exemption).<br><br><strong>Disadvantages:</strong> embedded FX spread, less variety than the original market, higher management costs (BDR ETFs).<br><br><strong>Examples:</strong> AAPL34, MSFT34, AMZO34, IVVB11 (S&amp;P 500), NASD11 (NASDAQ-100).</div>\
           </div>\
           <div class="product-card">\
             <div class="product-header"><span class="product-tag rv">Option 2</span> International Brokers</div>\
@@ -3015,7 +3015,7 @@ SEC_EN['usa-como-investir'] = '      <div class="section-title"><span class="sec
         <div class="concept-box">\
           <div class="concept-title">📌 Rules and costs of currency exchange</div>\
           <ul class="hl-list">\
-            <li><strong>IOF on remittance:</strong> 0.38% on the amount sent (reduced from 1.1% in 2023). For investment remittances, check the current rate.</li>\
+            <li><strong>IOF on remittance:</strong> 1.1% on remittances for investment and 3.5% on other transfers to your own account (Decree 12.499/2025). Check the rate before sending.</li>\
             <li><strong>FX spread:</strong> difference between the official rate and the rate charged by the bank/fintech. Fintechs (Remessa Online, Wise) typically have spreads of 0.5%–1%; traditional banks may charge 2%–4%.</li>\
             <li><strong>CBE (Brazilian Capitals Abroad):</strong> mandatory to declare to the Brazilian Central Bank if holding more than US$1 million abroad (financial assets). Annual and quarterly declaration.</li>\
             <li><strong>IRPF — Assets and Rights:</strong> foreign assets must be declared in the Assets and Rights section of the annual income tax return, at acquisition cost in reais at the purchase date.</li>\
@@ -3031,14 +3031,12 @@ SEC_EN['usa-tributacao'] = '      <div class="section-title"><span class="sectio
         <h4>Brazilian Taxation — Capital Gains on Foreign Assets</h4>\
         <table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:0.88em">\
           <tr style="background:var(--y);color:#000">\
-            <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Gain Range</th>\
+            <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Asset type</th>\
             <th style="padding:8px;text-align:center;border:1px solid var(--brd2)">Income Tax Rate</th>\
             <th style="padding:8px;text-align:left;border:1px solid var(--brd2)">Note</th>\
           </tr>\
-          <tr><td style="padding:8px;border:1px solid var(--brd2)">Up to R$5,000,000</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">On gain in reais (conversion at purchase and sale date)</td></tr>\
-          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">R$5M – R$10M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>17.5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Progressive capital gains table</td></tr>\
-          <tr><td style="padding:8px;border:1px solid var(--brd2)">R$10M – R$30M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>20%</strong></td><td style="padding:8px;border:1px solid var(--brd2)"></td></tr>\
-          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">Above R$30M</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>22.5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)"></td></tr>\
+          <tr><td style="padding:8px;border:1px solid var(--brd2)">Financial investments (stocks, ETFs, bonds, crypto)</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Flat rate on the yearly gain in reais, no exempt bracket (Law 14.754/2023)</td></tr>\
+          <tr style="background:var(--bg3)"><td style="padding:8px;border:1px solid var(--brd2)">Other assets (e.g., real estate abroad)</td><td style="padding:8px;text-align:center;border:1px solid var(--brd2)"><strong>15% to 22.5%</strong></td><td style="padding:8px;border:1px solid var(--brd2)">Progressive capital gains table</td></tr>\
         </table>\
 \
         <div class="concept-box" style="margin-top:16px">\
@@ -3046,8 +3044,8 @@ SEC_EN['usa-tributacao'] = '      <div class="section-title"><span class="sectio
           <ul class="hl-list">\
             <li><strong>FX variation is taxed:</strong> if the dollar appreciates between purchase and sale, the gain in reais includes the currency gain — and is taxed. Even if the asset fell in dollars, you may have a taxable gain in reais.</li>\
             <li><strong>Withholding Tax on dividends:</strong> American companies withhold 30% income tax at source on dividends paid to non-US residents (no Brazil-US tax treaty). This credit <strong>can be offset against Brazilian income tax due</strong> — keep the receipts.</li>\
-            <li><strong>Monthly DARF:</strong> unlike Brazil (where tax is withheld at source in many cases), income tax on foreign capital gains must be paid via DARF by the taxpayer in the month following the sale.</li>\
-            <li><strong>US$35,000 exemption:</strong> gains up to the equivalent of US$35,000 per month in foreign disposals are exempt (Law 14.754/2023). Above that, the progressive table applies.</li>\
+            <li><strong>Yearly assessment:</strong> gains and income from investments abroad are declared and paid once a year, in the annual tax return. Losses can offset gains of the same kind.</li>\
+            <li><strong>End of the exemption:</strong> the former R$35k monthly exemption on foreign sales no longer applies to financial investments since 2024 (Law 14.754/2023).</li>\
             <li><strong>American Estate Tax:</strong> non-residents with US assets &gt;US$60,000 may be subject to the American inheritance tax (Estate Tax). Structures via ETF domiciled in Ireland (like CSPX on LSE) avoid this exposure.</li>\
           </ul>\
         </div>\
@@ -3324,7 +3322,7 @@ SEC_EN['mundo-diversificacao'] = '      <div class="section-title"><span class="
             <div class="concept-title">⚠️ Costs and risks of global diversification</div>\
             <ul class="hl-list">\
               <li><strong>Two-way FX risk:</strong> real appreciation negatively impacts returns from foreign assets (in reais).</li>\
-              <li><strong>Tax complexity:</strong> taxes in both countries, withholding tax, monthly DARF, CBE declaration.</li>\
+              <li><strong>Tax complexity:</strong> taxes in both countries, withholding tax, yearly tax assessment, CBE declaration.</li>\
               <li><strong>Lower familiarity:</strong> analyzing an American or European company requires understanding another country&#39;s accounting and regulation.</li>\
               <li><strong>Correlation in crises:</strong> in systemic events (2008, 2020), correlations rise — geographic diversification does not work exactly when most needed.</li>\
             </ul>\

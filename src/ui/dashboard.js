@@ -1,11 +1,12 @@
 // Camada de UI do app autenticado: navegação, login/logout, perfil e auth overlay.
 
 import {
-  signUp, signIn, signOut, getCurrentUser,
+  signUp, signIn, signOut, getCurrentUser, authMsg,
 } from '../services/authService.js';
 import { deleteAccountRequest } from '../services/analysisService.js';
 import { db, setSession, clearSession, isAuthenticated } from '../services/supabaseService.js';
 import { showToast } from './notifications.js';
+import { L } from '../core/utils.js';
 import { loadHistory, updateProfileStats } from './tables.js';
 import { loadShareList, checkSharedLink, checkPendingSharedAnalysis } from './share.js';
 import { loadFriendsPanel } from './friends.js';
@@ -41,7 +42,8 @@ export function showAuthTab(tab) {
   document.getElementById('form-login').classList.toggle('active', tab === 'login');
   document.getElementById('form-signup').classList.toggle('active', tab === 'signup');
   document.getElementById('form-forgot').classList.toggle('active', tab === 'forgot');
-  document.getElementById('auth-tabs').style.display = tab === 'forgot' ? 'none' : 'flex';
+  document.getElementById('form-reset').classList.toggle('active', tab === 'reset');
+  document.getElementById('auth-tabs').style.display = tab === 'forgot' || tab === 'reset' ? 'none' : 'flex';
 }
 
 const _svgEye     = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
@@ -92,7 +94,7 @@ export async function doLogin(e) {
     const user = await signIn(email, pw);
     await loginUser(user);
   } catch (error) {
-    errEl.textContent = error.message || window.t('err-login');
+    errEl.textContent = authMsg(error, window.t('err-login'));
     errEl.classList.add('show');
     document.getElementById('auth-card').classList.add('shake');
     setTimeout(() => document.getElementById('auth-card').classList.remove('shake'), 300);
@@ -124,7 +126,7 @@ export async function doSignup(e) {
     await loginUser(user);
     showToast(`${window.t('toast-welcome')} ${name}! 🎉`, 'ok');
   } catch (error) {
-    errEl.textContent = error.message || window.t('err-signup');
+    errEl.textContent = authMsg(error, window.t('err-signup'));
     errEl.classList.add('show');
   }
   setAuthLoading('form-signup', false);
@@ -237,20 +239,39 @@ export async function doForgot() {
   errEl.classList.remove('show'); okEl.classList.remove('show');
   if (!email) { errEl.textContent = window.t('err-email-empty'); errEl.classList.add('show'); return; }
   try {
-    const { error } = await db.auth.resetPasswordForEmail(email);
+    const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: new URL('index.html', window.location.href).href });
     if (error) throw error;
     okEl.textContent = window.t('ok-forgot');
     okEl.classList.add('show');
   } catch (error) {
-    errEl.textContent = error.message || window.t('err-forgot');
+    errEl.textContent = authMsg(error, window.t('err-forgot'));
     errEl.classList.add('show');
+  }
+}
+
+// Chegada pelo link "Esqueci minha senha": define a senha nova sem pedir a antiga
+export async function doResetPw() {
+  const pw = document.getElementById('reset-pw').value, pw2 = document.getElementById('reset-pw2').value;
+  const errEl = document.getElementById('reset-error');
+  const fail = m => { errEl.textContent = m; errEl.classList.add('show'); };
+  errEl.classList.remove('show');
+  if (pw.length < 8) return fail(window.t('err-pw-short'));
+  if (pw !== pw2) return fail(window.t('err-pw-mismatch'));
+  try {
+    const { data, error } = await db.auth.updateUser({ password: pw });
+    if (error) throw error;
+    document.getElementById('reset-pw').value = document.getElementById('reset-pw2').value = '';
+    await loginUser(data.user);
+    showToast(window.t('toast-pw-ok'), 'ok');
+  } catch (e) {
+    fail(authMsg(e, window.t('err-forgot')));
   }
 }
 
 export async function doDemo() {
   const demoUser = {
     uid: 'demo_user',
-    name: 'Usuário Demo',
+    name: L('Usuário Demo', 'Demo User'),
     email: 'demo@reglinear.app',
     pwHash: '',
     isDemo: true,
@@ -296,12 +317,12 @@ export async function loginUser(user) {
     if (!loadedShared) switchTab('guia', document.getElementById('btn-guia'));
   } catch (err) {
     console.error('loginUser error:', err);
-    showToast('Erro ao iniciar sessão: ' + err.message, 'err');
+    showToast(L('Erro ao iniciar sessão: ', 'Error starting session: ') + err.message, 'err');
   }
 }
 
 export async function doLogout() {
-  if (!confirm('Deseja sair da sua conta?')) return;
+  if (!confirm(L('Deseja sair da sua conta?', 'Log out of your account?'))) return;
   await signOut();
   currentUser = null;
   await clearSession();
@@ -309,15 +330,15 @@ export async function doLogout() {
 }
 
 export async function deleteAccount() {
-  if (!confirm('Tem certeza? Isso irá excluir sua conta e TODAS as análises permanentemente.')) return;
-  if (!confirm('Esta ação é IRREVERSÍVEL. Confirma a exclusão definitiva?')) return;
+  if (!confirm(L('Tem certeza? Isso irá excluir sua conta e TODAS as análises permanentemente.', 'Are you sure? This permanently deletes your account and ALL analyses.'))) return;
+  if (!confirm(L('Esta ação é IRREVERSÍVEL. Confirma a exclusão definitiva?', 'This action is IRREVERSIBLE. Confirm permanent deletion?'))) return;
 
   showToast(window.t('toast-deleting'), 'info');
   try {
     await deleteAccountRequest();
   } catch (err) {
     console.error('[deleteAccount]', err);
-    showToast('Erro ao excluir conta: ' + (err.message || 'tente novamente.'), 'err');
+    showToast(L('Erro ao excluir conta: ', 'Error deleting account: ') + (err.message || ''), 'err');
     return;
   }
 
@@ -355,7 +376,7 @@ export async function saveProfile() {
     document.getElementById('profile-email-display').textContent = email;
     showToast(wanted === email ? window.t('toast-profile-ok') : window.t('toast-email-confirm'), wanted === email ? 'ok' : 'info');
   } catch (error) {
-    showToast(error.message || 'Erro ao atualizar perfil.', 'err');
+    showToast(authMsg(error, L('Erro ao atualizar perfil.', 'Error updating profile.')), 'err');
   }
 }
 
@@ -371,9 +392,9 @@ export async function changePw() {
     // Reautenticação: confirma a senha atual antes de permitir a troca.
     // Sem isso, uma sessão sequestrada trocaria a senha sem conhecê-la.
     const { data: { user } } = await db.auth.getUser();
-    if (!user?.email) { showToast('Erro ao validar a sessão. Faça login novamente.', 'err'); return; }
+    if (!user?.email) { showToast(L('Erro ao validar a sessão. Faça login novamente.', 'Could not validate the session. Log in again.'), 'err'); return; }
     const { error: reauthErr } = await db.auth.signInWithPassword({ email: user.email, password: oldPw });
-    if (reauthErr) { showToast('Senha atual incorreta.', 'err'); return; }
+    if (reauthErr) { showToast(/credentials/i.test(reauthErr.message) ? L('Senha atual incorreta.', 'Current password is wrong.') : authMsg(reauthErr, ''), 'err'); return; }
 
     const { error } = await db.auth.updateUser({ password: newPw });
     if (error) throw error; // o cliente devolve o erro, não lança
@@ -382,7 +403,7 @@ export async function changePw() {
     document.getElementById('new-pw2').value = '';
     showToast(window.t('toast-pw-ok'), 'ok');
   } catch (error) {
-    showToast(error.message || 'Erro ao alterar senha.', 'err');
+    showToast(authMsg(error, L('Erro ao alterar senha.', 'Error changing password.')), 'err');
   }
 }
 
@@ -390,6 +411,15 @@ export async function tryRestoreSession() {
   spawnParticles();
   checkSharedLink();
   const user = await getCurrentUser();
+  const link = window.__authLink || {};
+  if (link.error) {
+    showAuthTab('forgot');
+    const el = document.getElementById('forgot-error');
+    el.textContent = authMsg({ message: link.error }, link.error);
+    el.classList.add('show');
+    return;
+  }
+  if (link.recovery && user) { showAuthTab('reset'); return; }
   if (user) await loginUser(user);
 }
 

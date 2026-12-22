@@ -1057,9 +1057,14 @@
       box-shadow: 0 0 14px rgba(0,212,160,.4);
       animation-delay: .22s;
     }
-  </style>
+    #sobre { overflow-x:clip; }
+</style>
 </head>
 <body>
+  <script>
+    // Links de e-mail (senha, confirmação) podem cair aqui: seguem para a plataforma
+    if (/access_token=|error_description=/.test(location.hash)) location.replace('index.html' + location.hash);
+  </script>
 
   <!-- GALAXY BACKGROUND -->
   <canvas id="galaxy-bg"></canvas>
@@ -1175,7 +1180,7 @@
               <div class="feature-icon-wrap pink">🔗</div>
               <div class="feature-text">
                 <h4 data-i18n="feat-4-h4">Colaboração e compartilhamento</h4>
-                <p data-i18n="feat-4-p">Salve, compartilhe e comente análises com colegas. Construa conhecimento em equipe.</p>
+                <p data-i18n="feat-4-p">Salve e compartilhe análises com colegas, com chat na plataforma. Construa conhecimento em equipe.</p>
               </div>
             </div>
           </div>
@@ -1287,7 +1292,7 @@
             <li data-i18n="card2-li-3">Análise fundamentalista e técnica</li>
             <li data-i18n="card2-li-4">Derivativos e gestão de risco</li>
             <li data-i18n="card2-li-5">Casos práticos com dados reais</li>
-            <li data-i18n="card2-li-6">Certificado de conclusão</li>
+            <li data-i18n="card2-li-6">Módulo prático com a plataforma</li>
           </ul>
           <a href="cursos/mercado-financeiro.html" class="btn btn-secondary">
             <span class="btn-icon">📚</span>
@@ -1356,7 +1361,7 @@
             <span class="model-emoji">🎯</span>
             <span class="model-name" data-i18n="model-7-name">Regressão Regularizada</span>
           </div>
-          <p class="model-desc" data-i18n="model-7-desc">Ridge, Lasso e Elastic Net com seleção automática de lambda via validação cruzada.</p>
+          <p class="model-desc" data-i18n="model-7-desc">Ridge e Lasso, com lambda sugerido por validação cruzada.</p>
         </div>
       </div>
     </div>
@@ -1701,7 +1706,7 @@
         'feat-3-h4':     'Educação financeira do zero ao avançado',
         'feat-3-p':      'Curso estruturado cobrindo economia, renda fixa, renda variável, derivativos e muito mais — com linguagem direta.',
         'feat-4-h4':     'Colaboração e compartilhamento',
-        'feat-4-p':      'Salve, compartilhe e comente análises com colegas. Construa conhecimento em equipe.',
+        'feat-4-p':      'Salve e compartilhe análises com colegas, com chat na plataforma. Construa conhecimento em equipe.',
         'products-tag':  'Nossos produtos',
         'products-title':'Dois caminhos, um objetivo',
         'products-sub':  'Escolha por onde começar — ou explore os dois ao mesmo tempo.',
@@ -1722,7 +1727,7 @@
         'card2-li-3':    'Análise fundamentalista e técnica',
         'card2-li-4':    'Derivativos e gestão de risco',
         'card2-li-5':    'Casos práticos com dados reais',
-        'card2-li-6':    'Certificado de conclusão',
+        'card2-li-6':    'Módulo prático com a plataforma',
         'card2-btn':     'Ver o curso',
         'models-tag':    'Plataforma de análise',
         'models-title':  '7 modelos na ponta dos dedos',
@@ -1740,7 +1745,7 @@
         'model-6-name':  'Regressão Quantílica',
         'model-6-desc':  'Estima qualquer quantil da distribuição condicional, robusta a outliers e assimetria.',
         'model-7-name':  'Regressão Regularizada',
-        'model-7-desc':  'Ridge, Lasso e Elastic Net com seleção automática de lambda via validação cruzada.',
+        'model-7-desc':  'Ridge e Lasso, com lambda sugerido por validação cruzada.',
         'cta-title':     'Pronto para <span style="background:linear-gradient(90deg,var(--x),var(--y));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">começar?</span>',
         'cta-desc':      'Acesse a plataforma de análise estatística agora ou explore o curso de mercado financeiro — tudo no mesmo lugar.',
         'cta-btn-1':     'Análise Estatística',
@@ -1772,7 +1777,7 @@
         'feat-3-h4':     'Financial education from zero to advanced',
         'feat-3-p':      'Structured course covering economics, fixed income, equities, derivatives, and more — with straightforward language.',
         'feat-4-h4':     'Collaboration and sharing',
-        'feat-4-p':      'Save, share, and comment on analyses with colleagues. Build knowledge as a team.',
+        'feat-4-p':      'Save and share analyses with colleagues, with built-in chat. Build knowledge as a team.',
         'products-tag':  'Our products',
         'products-title':'Two paths, one goal',
         'products-sub':  'Choose where to start — or explore both at the same time.',
@@ -1793,7 +1798,7 @@
         'card2-li-3':    'Fundamental and technical analysis',
         'card2-li-4':    'Derivatives and risk management',
         'card2-li-5':    'Practical cases with real data',
-        'card2-li-6':    'Completion certificate',
+        'card2-li-6':    'Hands-on module with the platform',
         'card2-btn':     'View course',
         'models-tag':    'Analysis platform',
         'models-title':  '7 models at your fingertips',
@@ -1811,7 +1816,7 @@
         'model-6-name':  'Quantile Regression',
         'model-6-desc':  'Estimates any quantile of the conditional distribution, robust to outliers and asymmetry.',
         'model-7-name':  'Regularized Regression',
-        'model-7-desc':  'Ridge, Lasso, and Elastic Net with automatic lambda selection via cross-validation.',
+        'model-7-desc':  'Ridge and Lasso, with lambda suggested by cross-validation.',
         'cta-title':     'Ready to <span style="background:linear-gradient(90deg,var(--x),var(--y));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">get started?</span>',
         'cta-desc':      'Access the statistical analysis platform now or explore the financial markets course — all in one place.',
         'cta-btn-1':     'Statistical Analysis',

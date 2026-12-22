@@ -17,15 +17,13 @@
      arquivo servido divergir do hash, o browser bloqueia a execução —
      protege contra CDN comprometido ou adulteração via MITM. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.106.1/dist/umd/supabase.min.js"></script>
-<script src="env-config.js"></script>
 <script>
-window.supabaseClient = null;
-if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
-  window.supabaseClient = window.supabase.createClient(
-    window.__RL_CONFIG__.SUPABASE_URL,
-    window.__RL_CONFIG__.SUPABASE_ANON_KEY
-  );
-}
+// Links de e-mail do Supabase (senha, confirmação) chegam no #; o cliente apaga o # ao ler
+(function () {
+  var q = new URLSearchParams(location.hash.slice(1));
+  window.__authLink = { recovery: q.get('type') === 'recovery', error: q.get('error_description') };
+  if (q.get('error_description')) history.replaceState(null, '', location.pathname + location.search);
+})();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
 <script src="vendor/xlsx-bundle.js"></script>
@@ -2379,6 +2377,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
     50%      { background-position: 100% 50%; }
   }
 
+  .auth-card .btn-primary { justify-content:center; text-align:center; }
 </style>
 </head>
 <body>
@@ -2417,9 +2416,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
       <div class="auth-link" onclick="showAuthTab('forgot')" data-i18n="auth-forgot-link">Esqueci minha senha</div>
       <button class="btn-primary" type="submit" id="btn-login" data-i18n="btn-login">Entrar na conta</button>
       <div class="auth-divider" data-i18n="auth-divider">ou</div>
-      <button type="button" class="btn-demo" onclick="doDemo()" data-i18n="btn-demo"></button>
-        ⚡ Entrar como Demo (sem cadastro)
-      </button>
+      <button type="button" class="btn-demo" onclick="doDemo()" data-i18n="btn-demo">⚡ Entrar como Demo (sem cadastro)</button>
     </form>
 
     <!-- Signup -->
@@ -2501,6 +2498,21 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
       </div>
       <button class="btn-primary" onclick="doForgot()" data-i18n="btn-forgot">Enviar link de redefinição</button>
     </div>
+
+    <!-- Nova senha (chegada pelo link do e-mail) -->
+    <form class="form-forgot" id="form-reset" onsubmit="event.preventDefault(); doResetPw()">
+      <div id="reset-error" class="auth-error"></div>
+      <p style="font-size:13px;color:var(--txt2)" data-i18n="reset-desc">Defina sua nova senha.</p>
+      <div class="field-group">
+        <label class="field-label" for="reset-pw" data-i18n="form-lbl-pw-new">Nova senha</label>
+        <input class="field-input" type="password" id="reset-pw" autocomplete="new-password" minlength="8" required>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="reset-pw2" data-i18n="form-lbl-pw-confirm">Confirmar nova senha</label>
+        <input class="field-input" type="password" id="reset-pw2" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button class="btn-primary" type="submit" data-i18n="btn-reset">Salvar nova senha</button>
+    </form>
   </div>
 </div>
 
@@ -2508,7 +2520,7 @@ if (window.supabase && window.supabase.createClient && window.__RL_CONFIG__) {
 <div id="app-container">
   <!-- Topbar -->
   <div class="topbar">
-    <a href="../landing.html" class="topbar-logo" title="Voltar à página inicial" style="text-decoration:none;cursor:pointer;">
+    <a href="landing.html" class="topbar-logo" title="Voltar à página inicial" style="text-decoration:none;cursor:pointer;">
       <span class="topbar-logo-text">Slope</span>
     </a>
     <nav class="topbar-nav" id="topbar-seg">
@@ -5061,18 +5073,10 @@ CREATE POLICY "Partes podem remover" ON public.friendships FOR DELETE
     document.getElementById('about-overlay').classList.remove('open');
   }
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') closeAbout();
+    if (e.key === 'Escape') { closeAbout(); document.getElementById('modal-overlay')?.classList.remove('open'); }
   });
-  function doDemo() {
-    if (!window.supabaseClient) {
-      alert('Supabase não carregou. Tente novamente em alguns segundos.');
-      return;
-    }
-    document.getElementById('auth-overlay').classList.add('hidden');
-  }
   window.openAbout = openAbout;
   window.closeAbout = closeAbout;
-  window.doDemo = doDemo;
 </script>
 <script>
 /* =====================================================================
@@ -5494,7 +5498,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Prever salário com base em anos de experiência',
           tableHeaders:['Experiência (anos)','Salário (R$ mil)'],
           tableRows:[['1','38'],['2','42'],['3','46'],['5','54'],['7','62'],['10','74']],
-          resultHtml:`Modelo: <strong>Ŷ = 34.8 + 3.9 · X</strong><br>Para 8 anos → Ŷ = 34.8 + 3.9×8 = <strong>R$ 66.0 mil</strong><br>R² = 0.998` }},
+          resultHtml:`Modelo: <strong>Ŷ = 34 + 4 · X</strong><br>Para 8 anos → Ŷ = 34 + 4×8 = <strong>R$ 66 mil</strong><br>R² = 1.000 (dados de exemplo exatamente na reta)` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Qual o tamanho mínimo de amostra?', a:'A regra prática é pelo menos 10–20 observações por preditor. Para regressão simples, n ≥ 30 costuma ser suficiente.' },
@@ -5556,8 +5560,8 @@ const CURSO_MODELS = {
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
         example:{ header:'Caso: Prever preço de imóvel com área e quartos',
           tableHeaders:['Área (m²)','Quartos','Preço (R$ mil)'],
-          tableRows:[['50','1','280'],['80','2','370'],['100','3','450'],['120','3','510'],['150','4','620']],
-          resultHtml:`Modelo: <strong>Ŷ = 80 + 3.2·Área + 25·Quartos</strong><br>110m² e 3 quartos → <strong>R$ 507 mil</strong><br>R² = 0.994 · VIF ≈ 2.1` }},
+          tableRows:[['50','1','275'],['80','3','395'],['100','2','420'],['120','4','535'],['150','3','590']],
+          resultHtml:`Modelo: <strong>Ŷ = 110.0 + 2.69·Área + 24.7·Quartos</strong><br>110m² e 3 quartos → <strong>R$ 480 mil</strong><br>R² = 0.998 · VIF = 1.9` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Quantas variáveis posso incluir?', a:'Regra prática: pelo menos 10–20 observações por preditor. Com n=100, use no máximo 5–10 sem regularização.' },
@@ -5580,10 +5584,10 @@ const CURSO_MODELS = {
         html:`<p>Função de custo: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. O método de Newton-Raphson minimiza essa função em poucas iterações.</p>` },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
-          { title:'Inicializar coeficientes', desc:'β começa em zero ou com valores aleatórios pequenos.' },
+          { title:'Inicializar coeficientes', desc:'β começa em zero.' },
           { title:'Calcular probabilidades', desc:'Para cada observação: P(Y=1) = σ(Xβ) com os β atuais.' },
-          { title:'Calcular o gradiente', desc:'∇L = Xᵀ(p̂ − y). Indica a direção de maior crescimento da perda.' },
-          { title:'Atualizar β', desc:'β ← β − α·∇L, onde α é a taxa de aprendizado. Repetir até convergência.' },
+          { title:'Calcular gradiente e curvatura', desc:'Gradiente ∇L = Xᵀ(p̂ − y) e curvatura H = XᵀWX, com W = p̂(1 − p̂).' },
+          { title:'Atualizar β', desc:'Passo de Newton-Raphson: β ← β − H⁻¹·∇L. Repetir até convergência.' },
           { title:'Aplicar limiar de decisão', desc:'Com os β finais, calcula P para novos dados e aplica limiar (default 0.5) para decidir classe 0 ou 1.' },
         ]},
       { id:'quando-usar', icon:'✅', title:'Quando usar (e quando não usar)',
@@ -5610,12 +5614,12 @@ const CURSO_MODELS = {
         ]},
       { id:'armadilhas', icon:'⚠️', title:'Armadilhas comuns',
         pitfalls:[
-          { title:'Separação perfeita', desc:'Se um preditor separa perfeitamente as classes, o MLE diverge (coeficiente → ±∞). Use regularização L2.' },
+          { title:'Separação perfeita', desc:'Se um preditor separa perfeitamente as classes, o MLE diverge (coeficiente → ±∞). A plataforma detecta e usa a penalização de Firth.' },
           { title:'Desbalanceamento de classes', desc:'Com 95% negativos, o modelo pode prever sempre 0 e ter 95% de acurácia — mas AUC baixo. Trate com oversample ou ajuste do limiar.' },
           { title:'Usar só acurácia como métrica', desc:'Com classes desbalanceadas, acurácia é enganosa. Prefira AUC-ROC, precisão, recall e F1.' },
         ]},
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
-        example:{ header:'Caso: Prever se cliente vai comprar (Y=1) ou não (Y=0)',
+        example:{ header:'Caso: Prever se cliente vai comprar (Y=1) ou não (Y=0) — trecho de uma base maior, números ilustrativos',
           tableHeaders:['Tempo no site (min)','Páginas visitadas','Comprou?'],
           tableRows:[['2','3','0'],['5','7','0'],['8','10','1'],['12','15','1'],['15','20','1']],
           resultHtml:`Modelo: <strong>P(compra) = σ(−4.2 + 0.18·Tempo + 0.22·Páginas)</strong><br>Tempo=10, Páginas=13 → <strong>P = 61.3%</strong> → Classe 1<br>AUC-ROC = 0.91` }},
@@ -5678,7 +5682,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Velocidade vs consumo de combustível',
           tableHeaders:['Velocidade (km/h)','Consumo (L/100km)'],
           tableRows:[['40','7.2'],['60','5.8'],['80','5.1'],['100','5.9'],['120','7.4'],['140','9.8']],
-          resultHtml:`Grau selecionado: <strong>2 (parábola)</strong> com R² ajustado = 0.982<br>Ŷ = 12.3 − 0.14·v + 0.001·v² → mínimo em ~70 km/h<br>Para 110 km/h → <strong>6.5 L/100km</strong>` }},
+          resultHtml:`Grau selecionado: <strong>2 (parábola)</strong> com R² ajustado = 0.994<br>Ŷ = 13.08 − 0.197·v + 0.00124·v² → mínimo em ~79 km/h<br>Para 110 km/h → <strong>6.4 L/100km</strong>` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Por que o R² ajustado caiu ao aumentar o grau?', a:'O grau extra não melhora o ajuste o suficiente para compensar a complexidade. O grau anterior era o ótimo.' },
@@ -5736,7 +5740,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Vendas mensais de sorvete (Jan–Jun)',
           tableHeaders:['Mês','Vendas (R$ mil)'],
           tableRows:[['Jan','120'],['Fev','115'],['Mar','130'],['Abr','145'],['Mai','160'],['Jun','175']],
-          resultHtml:`Tendência: <strong>Ŷₜ = 105 + 11.4·t</strong> (+R$ 11.4 mil/mês)<br>Projeção Jul (t=7): <strong>~R$ 190 mil</strong>` }},
+          resultHtml:`Tendência: <strong>Ŷₜ = 98.3 + 12.1·t</strong> (+R$ 12.1 mil/mês)<br>Projeção Jul (t=7), só tendência: <strong>~R$ 183 mil</strong>` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Quantos dados históricos são necessários?', a:'Pelo menos 2–3 ciclos completos. Para sazonalidade anual: mínimo 24 meses, idealmente 36+.' },
@@ -5754,7 +5758,7 @@ const CURSO_MODELS = {
     sections:[
       { id:'oque', icon:'🔍', title:'O que é', html:`<p>Enquanto o OLS estima a <strong>média condicional</strong> de Y, a Regressão Quantílica estima <strong>quantis específicos</strong> — como a mediana (τ=0.5), o percentil 90 (τ=0.9) ou qualquer outro. Isso é poderoso quando a média é enganosa: em distribuições assimétricas com caudas pesadas (salários, sinistros, tempos de atendimento), mediana e percentis extremos contam histórias muito diferentes.</p>` },
       { id:'matematica', icon:'📐', title:'Fundamentos matemáticos',
-        formula:{ label:'Função de perda pinball', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nonde u = y − ŷ  e  τ ∈ (0, 1)\n\nτ = 0.5 → equivale a MAE (mediana)\nτ = 0.9 → penaliza 9× mais subestimativas\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Cada quantil τ gera um conjunto diferente de coeficientes <code>β(τ)</code>. A otimização usa descida do gradiente subdiferencial.` } },
+        formula:{ label:'Função de perda pinball', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nonde u = y − ŷ  e  τ ∈ (0, 1)\n\nτ = 0.5 → equivale a MAE (mediana)\nτ = 0.9 → penaliza 9× mais subestimativas\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Cada quantil τ gera um conjunto diferente de coeficientes <code>β(τ)</code>. A plataforma resolve o problema de programação linear de forma exata.` } },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
           { title:'Definir os quantis alvo', desc:'Selecionar τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9} (ou outro conjunto de interesse).' },
@@ -5811,7 +5815,7 @@ const CURSO_MODELS = {
     sections:[
       { id:'oque', icon:'🔍', title:'O que é', html:`<p>Quando há muitas variáveis — especialmente correlacionadas — o OLS produz coeficientes instáveis. A regularização adiciona uma <strong>penalidade à magnitude dos coeficientes</strong>:</p><ul><li><strong>Ridge (L2)</strong>: encolhe todos os β uniformemente em direção a zero, mas nunca os zera. Ideal para estabilizar com multicolinearidade.</li><li><strong>Lasso (L1)</strong>: pode <strong>zerar coeficientes irrelevantes</strong>, fazendo seleção automática de variáveis. Ideal quando suspeita que muitas variáveis são espúrias.</li></ul>` },
       { id:'matematica', icon:'📐', title:'Fundamentos matemáticos',
-        formula:{ label:'Funções de custo: Ridge e Lasso', eq:`OLS padrão:  min ‖y − Xβ‖²\n\nRidge (L2): min ‖y − Xβ‖² + λ·Σβⱼ²\n           Solução: β = (XᵀX + λI)⁻¹Xᵀy\n\nLasso (L1): min ‖y − Xβ‖² + λ·Σ|βⱼ|`, note:`<code>λ</code> controla a força da regularização: λ=0 → OLS puro; λ→∞ → todos β→0. O λ ótimo é selecionado por validação cruzada.` } },
+        formula:{ label:'Funções de custo: Ridge e Lasso', eq:`OLS padrão:  min ‖y − Xβ‖²\n\nRidge (L2): min ‖y − Xβ‖² + λ·Σβⱼ²\n           Solução: β = (XᵀX + λI)⁻¹Xᵀy\n\nLasso (L1): min ‖y − Xβ‖² + λ·Σ|βⱼ|`, note:`<code>λ</code> controla a força da regularização: λ=0 → OLS puro; λ→∞ → todos β→0. A plataforma sugere o λ por validação cruzada.` } },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
           { title:'Padronizar as variáveis', desc:'Fundamental: a regularização é sensível à escala. Padronize X para média 0 e desvio 1.' },
@@ -5858,7 +5862,7 @@ const CURSO_MODELS = {
           { title:'Interpretar β regularizados como causais', desc:'A regularização introduz viés propositalmente. Para inferência causal, use OLS com seleção manual.' },
         ]},
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
-        example:{ header:'Caso: Prever nota com 5 variáveis educacionais',
+        example:{ header:'Caso: Prever nota com variáveis educacionais (números ilustrativos)',
           tableHeaders:['Variável','β OLS','β Ridge','β Lasso'],
           tableRows:[['Horas estudo','4.2','3.8','3.5'],['Frequência (%)','3.1','2.9','2.6'],['Distância escola','−0.8','−0.6','0.0 ← zerado'],['Renda familiar','1.2','0.9','0.0 ← zerado']],
           resultHtml:`Lasso selecionou apenas <strong>2 variáveis relevantes</strong> (horas + frequência)<br>RMSE CV: OLS=8.2 · Ridge=6.9 · <strong>Lasso=6.7</strong>` }},
@@ -5928,7 +5932,7 @@ const CURSO_MODELS_EN = {
         example:{ header:'Case: Predicting salary based on years of experience',
           tableHeaders:['Experience (years)','Salary ($k)'],
           tableRows:[['1','38'],['2','42'],['3','46'],['5','54'],['7','62'],['10','74']],
-          resultHtml:`Model: <strong>Ŷ = 34.8 + 3.9 · X</strong><br>For 8 years → Ŷ = 34.8 + 3.9×8 = <strong>$66.0k</strong><br>R² = 0.998` }},
+          resultHtml:`Model: <strong>Ŷ = 34 + 4 · X</strong><br>For 8 years → Ŷ = 34 + 4×8 = <strong>$66k</strong><br>R² = 1.000 (example data lie exactly on the line)` }},
       { id:'faq', icon:'❓', title:'Frequently asked questions',
         faqs:[
           { q:'What is the minimum sample size?', a:'A rule of thumb is at least 10–20 observations per predictor. For simple regression, n ≥ 30 is usually sufficient.' },
@@ -5990,8 +5994,8 @@ const CURSO_MODELS_EN = {
       { id:'exemplo', icon:'🧪', title:'Practical example',
         example:{ header:'Case: Predicting house price with area and rooms',
           tableHeaders:['Area (m²)','Rooms','Price ($k)'],
-          tableRows:[['50','1','280'],['80','2','370'],['100','3','450'],['120','3','510'],['150','4','620']],
-          resultHtml:`Model: <strong>Ŷ = 80 + 3.2·Area + 25·Rooms</strong><br>110m² and 3 rooms → <strong>$507k</strong><br>R² = 0.994 · VIF ≈ 2.1` }},
+          tableRows:[['50','1','275'],['80','3','395'],['100','2','420'],['120','4','535'],['150','3','590']],
+          resultHtml:`Model: <strong>Ŷ = 110.0 + 2.69·Area + 24.7·Rooms</strong><br>110m² and 3 rooms → <strong>$480k</strong><br>R² = 0.998 · VIF = 1.9` }},
       { id:'faq', icon:'❓', title:'Frequently asked questions',
         faqs:[
           { q:'How many variables can I include?', a:'Rule of thumb: at least 10–20 observations per predictor. With n=100, use no more than 5–10 without regularization.' },
@@ -6014,10 +6018,10 @@ const CURSO_MODELS_EN = {
         html:`<p>Cost function: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. Gradient descent minimizes this function iteratively.</p>` },
       { id:'como-funciona', icon:'⚙️', title:'How it works step by step',
         steps:[
-          { title:'Initialize coefficients', desc:'β starts at zero or with small random values.' },
+          { title:'Initialize coefficients', desc:'β starts at zero.' },
           { title:'Compute probabilities', desc:'For each observation: P(Y=1) = σ(Xβ) with the current β values.' },
-          { title:'Compute the gradient', desc:'∇L = Xᵀ(p̂ − y). Indicates the direction of greatest loss increase.' },
-          { title:'Update β', desc:'β ← β − α·∇L, where α is the learning rate. Repeat until convergence.' },
+          { title:'Compute gradient and curvature', desc:'Gradient ∇L = Xᵀ(p̂ − y) and curvature H = XᵀWX, with W = p̂(1 − p̂).' },
+          { title:'Update β', desc:'Newton-Raphson step: β ← β − H⁻¹·∇L. Repeat until convergence.' },
           { title:'Apply decision threshold', desc:'With the final β values, compute P for new data and apply the threshold (default 0.5) to decide class 0 or 1.' },
         ]},
       { id:'quando-usar', icon:'✅', title:'When to use (and when not to)',
@@ -6044,12 +6048,12 @@ const CURSO_MODELS_EN = {
         ]},
       { id:'armadilhas', icon:'⚠️', title:'Common pitfalls',
         pitfalls:[
-          { title:'Perfect separation', desc:'If a predictor perfectly separates the classes, MLE diverges (coefficient → ±∞). Use L2 regularization.' },
+          { title:'Perfect separation', desc:'If a predictor perfectly separates the classes, MLE diverges (coefficient → ±∞). The platform detects it and uses Firth penalization.' },
           { title:'Class imbalance', desc:'With 95% negatives, the model may always predict 0 and reach 95% accuracy — but low AUC. Address with oversampling or threshold adjustment.' },
           { title:'Using only accuracy as a metric', desc:'With imbalanced classes, accuracy is misleading. Prefer AUC-ROC, precision, recall, and F1.' },
         ]},
       { id:'exemplo', icon:'🧪', title:'Practical example',
-        example:{ header:'Case: Predicting whether a customer will buy (Y=1) or not (Y=0)',
+        example:{ header:'Case: Predicting whether a customer will buy (Y=1) or not (Y=0) — excerpt from a larger dataset, illustrative numbers',
           tableHeaders:['Time on site (min)','Pages visited','Purchased?'],
           tableRows:[['2','3','0'],['5','7','0'],['8','10','1'],['12','15','1'],['15','20','1']],
           resultHtml:`Model: <strong>P(purchase) = σ(−4.2 + 0.18·Time + 0.22·Pages)</strong><br>Time=10, Pages=13 → <strong>P = 61.3%</strong> → Class 1<br>AUC-ROC = 0.91` }},
@@ -6112,7 +6116,7 @@ const CURSO_MODELS_EN = {
         example:{ header:'Case: Speed vs fuel consumption',
           tableHeaders:['Speed (km/h)','Consumption (L/100km)'],
           tableRows:[['40','7.2'],['60','5.8'],['80','5.1'],['100','5.9'],['120','7.4'],['140','9.8']],
-          resultHtml:`Selected degree: <strong>2 (parabola)</strong> with adjusted R² = 0.982<br>Ŷ = 12.3 − 0.14·v + 0.001·v² → minimum at ~70 km/h<br>For 110 km/h → <strong>6.5 L/100km</strong>` }},
+          resultHtml:`Selected degree: <strong>2 (parabola)</strong> with adjusted R² = 0.994<br>Ŷ = 13.08 − 0.197·v + 0.00124·v² → minimum at ~79 km/h<br>For 110 km/h → <strong>6.4 L/100km</strong>` }},
       { id:'faq', icon:'❓', title:'Frequently asked questions',
         faqs:[
           { q:'Why did the adjusted R² drop when I increased the degree?', a:'The extra degree did not improve the fit enough to compensate for the complexity. The previous degree was optimal.' },
@@ -6170,7 +6174,7 @@ const CURSO_MODELS_EN = {
         example:{ header:'Case: Monthly ice cream sales (Jan–Jun)',
           tableHeaders:['Month','Sales ($k)'],
           tableRows:[['Jan','120'],['Feb','115'],['Mar','130'],['Apr','145'],['May','160'],['Jun','175']],
-          resultHtml:`Trend: <strong>Ŷₜ = 105 + 11.4·t</strong> (+$11.4k/month)<br>Projection Jul (t=7): <strong>~$190k</strong>` }},
+          resultHtml:`Trend: <strong>Ŷₜ = 98.3 + 12.1·t</strong> (+$12.1k/month)<br>Projection Jul (t=7), trend only: <strong>~$183k</strong>` }},
       { id:'faq', icon:'❓', title:'Frequently asked questions',
         faqs:[
           { q:'How much historical data is needed?', a:'At least 2–3 complete cycles. For annual seasonality: minimum 24 months, ideally 36+.' },
@@ -6188,7 +6192,7 @@ const CURSO_MODELS_EN = {
     sections:[
       { id:'oque', icon:'🔍', title:'What it is', html:`<p>While OLS estimates the <strong>conditional mean</strong> of Y, Quantile Regression estimates <strong>specific quantiles</strong> — such as the median (τ=0.5), the 90th percentile (τ=0.9), or any other. This is powerful when the mean is misleading: in asymmetric distributions with heavy tails (salaries, insurance claims, response times), the median and extreme percentiles tell very different stories.</p>` },
       { id:'matematica', icon:'📐', title:'Mathematical foundations',
-        formula:{ label:'Pinball loss function', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nwhere u = y − ŷ  and  τ ∈ (0, 1)\n\nτ = 0.5 → equivalent to MAE (median)\nτ = 0.9 → penalizes underestimates 9× more\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Each quantile τ produces a different set of coefficients <code>β(τ)</code>. Optimization uses subdifferential gradient descent.` } },
+        formula:{ label:'Pinball loss function', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nwhere u = y − ŷ  and  τ ∈ (0, 1)\n\nτ = 0.5 → equivalent to MAE (median)\nτ = 0.9 → penalizes underestimates 9× more\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Each quantile τ produces a different set of coefficients <code>β(τ)</code>. The platform solves the linear programming problem exactly.` } },
       { id:'como-funciona', icon:'⚙️', title:'How it works step by step',
         steps:[
           { title:'Define the target quantiles', desc:'Select τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9} (or another set of interest).' },
@@ -6245,7 +6249,7 @@ const CURSO_MODELS_EN = {
     sections:[
       { id:'oque', icon:'🔍', title:'What it is', html:`<p>When there are many variables — especially correlated ones — OLS produces unstable coefficients. Regularization adds a <strong>penalty on the magnitude of coefficients</strong>:</p><ul><li><strong>Ridge (L2)</strong>: shrinks all β uniformly toward zero but never sets them to zero. Ideal for stabilizing with multicollinearity.</li><li><strong>Lasso (L1)</strong>: can <strong>zero out irrelevant coefficients</strong>, performing automatic variable selection. Ideal when you suspect many variables are spurious.</li></ul>` },
       { id:'matematica', icon:'📐', title:'Mathematical foundations',
-        formula:{ label:'Cost functions: Ridge and Lasso', eq:`Standard OLS:  min ‖y − Xβ‖²\n\nRidge (L2): min ‖y − Xβ‖² + λ·Σβⱼ²\n           Solution: β = (XᵀX + λI)⁻¹Xᵀy\n\nLasso (L1): min ‖y − Xβ‖² + λ·Σ|βⱼ|`, note:`<code>λ</code> controls regularization strength: λ=0 → pure OLS; λ→∞ → all β→0. The optimal λ is selected by cross-validation.` } },
+        formula:{ label:'Cost functions: Ridge and Lasso', eq:`Standard OLS:  min ‖y − Xβ‖²\n\nRidge (L2): min ‖y − Xβ‖² + λ·Σβⱼ²\n           Solution: β = (XᵀX + λI)⁻¹Xᵀy\n\nLasso (L1): min ‖y − Xβ‖² + λ·Σ|βⱼ|`, note:`<code>λ</code> controls regularization strength: λ=0 → pure OLS; λ→∞ → all β→0. The platform suggests λ by cross-validation.` } },
       { id:'como-funciona', icon:'⚙️', title:'How it works step by step',
         steps:[
           { title:'Standardize the variables', desc:'Essential: regularization is scale-sensitive. Standardize X to mean 0 and std 1.' },
@@ -6292,7 +6296,7 @@ const CURSO_MODELS_EN = {
           { title:'Interpreting regularized β as causal', desc:'Regularization intentionally introduces bias. For causal inference, use OLS with manual selection.' },
         ]},
       { id:'exemplo', icon:'🧪', title:'Practical example',
-        example:{ header:'Case: Predicting grade with 5 educational variables',
+        example:{ header:'Case: Predicting grade with educational variables (illustrative numbers)',
           tableHeaders:['Variable','OLS β','Ridge β','Lasso β'],
           tableRows:[['Study hours','4.2','3.8','3.5'],['Attendance (%)','3.1','2.9','2.6'],['Distance to school','−0.8','−0.6','0.0 ← zeroed'],['Family income','1.2','0.9','0.0 ← zeroed']],
           resultHtml:`Lasso selected only <strong>2 relevant variables</strong> (hours + attendance)<br>CV RMSE: OLS=8.2 · Ridge=6.9 · <strong>Lasso=6.7</strong>` }},
@@ -6394,7 +6398,8 @@ function openCurso(modelId) {
   const panel = document.getElementById('panel-curso');
   const secs = panel.querySelectorAll('.curso-section');
   const links = toc.querySelectorAll('a');
-  const obs = new IntersectionObserver(entries => {
+  window._cursoObs?.disconnect();
+  const obs = window._cursoObs = new IntersectionObserver(entries => {
     entries.forEach(e => {
       if (e.isIntersecting) {
         links.forEach(a => a.classList.remove('active'));
@@ -7239,7 +7244,7 @@ window.openCurso = openCurso;
       'toast-enter-x':      'Digite um valor de X.',
       'toast-fill-all':     'Preencha todos os campos.',
       'toast-fill-vals':    'Preencha todos os valores.',
-      'toast-server-err':   'Erro no servidor: ',
+      'toast-server-err':   'Não foi possível calcular: ',
       'toast-pred-err':     'Erro na previsão: ',
       'toast-calc-err':     'Erro no cálculo: ',
       'toast-save-err':     'Erro ao salvar: ',
@@ -7329,6 +7334,8 @@ window.openCurso = openCurso;
       'btn-login':           'Entrar na conta',
       'btn-signup':          'Criar conta grátis',
       'btn-verify':          'Verificar e criar conta',
+      'reset-desc':          'Defina sua nova senha.',
+      'btn-reset':           'Salvar nova senha',
       'btn-demo':            '⚡ Entrar como Demo (sem cadastro)',
       'btn-forgot':          'Enviar link de redefinição',
       /* auth overlay — textos estáticos */
@@ -8050,7 +8057,7 @@ window.openCurso = openCurso;
       'toast-enter-x':      'Enter an X value.',
       'toast-fill-all':     'Fill in all fields.',
       'toast-fill-vals':    'Fill in all values.',
-      'toast-server-err':   'Server error: ',
+      'toast-server-err':   'Could not calculate: ',
       'toast-pred-err':     'Forecast error: ',
       'toast-calc-err':     'Calculation error: ',
       'toast-save-err':     'Error saving: ',
@@ -8140,6 +8147,8 @@ window.openCurso = openCurso;
       'btn-login':           'Sign in',
       'btn-signup':          'Create free account',
       'btn-verify':          'Verify and create account',
+      'reset-desc':          'Set your new password.',
+      'btn-reset':           'Save new password',
       'btn-demo':            '⚡ Try Demo (no sign up)',
       'btn-forgot':          'Send reset link',
       /* auth overlay — static texts */
@@ -8248,7 +8257,8 @@ window.openCurso = openCurso;
     });
     const btn = document.getElementById('lang-toggle');
     if (btn) btn.innerHTML = FLAGS[l];
-    if (window._currentCursoModel) openCurso(window._currentCursoModel);
+    if (window._currentCursoModel && document.getElementById('panel-curso')?.classList.contains('active')) openCurso(window._currentCursoModel);
+    if (document.getElementById('panel-historico')?.classList.contains('active')) window.loadHistory?.();
     window.yfRerender?.();
     window.bcbRerender?.();
     window.shareRerender?.();

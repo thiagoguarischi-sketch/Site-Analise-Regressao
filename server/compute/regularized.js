@@ -75,9 +75,17 @@ function crossValidate(xs, ys, lambda) {
   return Object.fromEntries(Object.keys(sse).map(m => [m, Math.sqrt(sse[m] / n)]));
 }
 
+const GRID = [0.001, 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 20, 50, 100];
+
+// λ da grade com menor erro fora da amostra; null quando nenhum reduz o erro do MQO em 1% ou mais
+function suggestLambda(xs, ys) {
+  const all = GRID.map(lambda => ({ lambda, ...crossValidate(xs, ys, lambda) }));
+  const pick = m => { const b = all.reduce((a, r) => (r[m] < a[m] ? r : a)); return b[m] < b.ols * 0.99 ? { lambda: b.lambda, rmse: b[m] } : null; };
+  return { ridge: pick('ridge'), lasso: pick('lasso') };
+}
+
 function rrLambdaSweep(xs, ys, type) {
-  const lambdas = [0.001, 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 20, 50, 100];
-  return lambdas.map(lam => {
+  return GRID.map(lam => {
     const res = type === 'lasso'
       ? computeLasso(xs, ys, lam)
       : computeRidge(xs, ys, lam);
@@ -85,4 +93,4 @@ function rrLambdaSweep(xs, ys, type) {
   });
 }
 
-module.exports = { rrStd, computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate };
+module.exports = { rrStd, computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate, suggestLambda };

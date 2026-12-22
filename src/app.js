@@ -4,7 +4,7 @@
 
 import {
   showAuthTab, togglePw, updatePwStrength,
-  doLogin, doSignup, doForgot, doDemo,
+  doLogin, doSignup, doForgot, doResetPw, doDemo,
   doLogout, deleteAccount, saveProfile, changePw,
   tryRestoreSession, switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
@@ -90,7 +90,7 @@ function clearRowsWrapper() {
 Object.assign(window, {
   // Auth / dashboard
   showAuthTab, togglePw, updatePwStrength,
-  doLogin, doSignup, doForgot, doDemo,
+  doLogin, doSignup, doForgot, doResetPw, doDemo,
   doLogout, deleteAccount, saveProfile, changePw,
   switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,

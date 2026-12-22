@@ -21,7 +21,27 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
-  await db.auth.signOut();
+  // Sem conexão, encerra ao menos a sessão deste navegador
+  const { error } = await db.auth.signOut().catch(e => ({ error: e }));
+  if (error) await db.auth.signOut({ scope: 'local' }).catch(() => {});
+}
+
+// Erros do Supabase chegam em inglês: traduz os mais comuns
+export function authMsg(e, fallback) {
+  const m = String(e?.message || '');
+  const rules = [
+    [/invalid login credentials/i, 'E-mail ou senha incorretos.', 'Wrong email or password.'],
+    [/email not confirmed/i, 'Confirme seu e-mail pelo link que enviamos.', 'Confirm your email using the link we sent.'],
+    [/already registered|already been registered/i, 'Este e-mail já tem conta. Entre ou redefina a senha.', 'This email already has an account. Log in or reset the password.'],
+    [/rate limit|security purposes|too many/i, 'Muitas tentativas. Aguarde um minuto e tente de novo.', 'Too many attempts. Wait a minute and try again.'],
+    [/different from the old/i, 'A nova senha precisa ser diferente da atual.', 'The new password must differ from the current one.'],
+    [/password should|weak password|pwned/i, 'Senha fraca. Use ao menos 8 caracteres, com letras e números.', 'Weak password. Use at least 8 characters, with letters and numbers.'],
+    [/session missing|expired|invalid.*token/i, 'O link venceu. Peça outro.', 'The link has expired. Request a new one.'],
+    [/valid(ate)? email|email address.*invalid/i, 'E-mail inválido.', 'Invalid email.'],
+    [/failed to fetch|network/i, 'Sem conexão com o servidor. Tente de novo.', 'No connection to the server. Try again.'],
+  ];
+  const r = rules.find(([re]) => re.test(m));
+  return r ? L(r[1], r[2]) : m || fallback;
 }
 
 export async function getCurrentUser() {
