@@ -1107,5 +1107,5 @@ function estimateDiD(dados, params = {}) {
 module.exports = {
   PanelError, estimate, estimateFull, transform, estimateDiD, parseFormula, buildDataset,
   // exportados para testes
-  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean, gammaQ, jacobiEigen, hacMeat, hacOf, hacInfo, autoLag },
+  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean, gammaQ, jacobiEigen, hacMeat, hacOf, hacInfo, autoLag, sortedLevels },
 };

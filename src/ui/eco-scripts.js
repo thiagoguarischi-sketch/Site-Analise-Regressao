@@ -139,8 +139,8 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     } catch (_) { L.push(`* (${k + 1}) ${md.name || ''}: modelo sem fórmula reproduzível (${md.formula}).`, ''); return; }
     const w = md.weight ? ctx.value(md.weight) : '';
     L.push(`* (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`);
-    if (md.family !== 're' && (md.se_type === 'nw' || md.se_type === 'dk' || ctx.uses() || /(^|[^\w.])[LFDS]\d*\./.test(ctx.if_))) {
-      const pid = (md.panel && md.panel.id) || md.se_unit, id = pid ? ctx.group(pid) : '', cmd = id ? `xtset ${id} slope_t` : 'tsset slope_t';
+    if (md.family === 'gmm' || (md.se_type === 'nw' || md.se_type === 'dk' || ctx.uses() || /(^|[^\w.])[LFDS]\d*\./.test(ctx.if_))) {
+      const pid = (md.panel && md.panel.id) || md.se_unit || md.unit, id = pid ? ctx.group(pid) : '', cmd = id ? `xtset ${id} slope_t` : 'tsset slope_t';
       if (cmd !== set) { if (id && ctx.pre.has(id)) emit(id, ctx.pre.get(id)); L.push(cmd); set = cmd; }
     }
     for (const [nm, lines] of ctx.pre) emit(nm, lines);
@@ -152,9 +152,15 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     const sample = `${ctx.if_ ? ` if ${ctx.if_}` : ''}${w ? ` [aweight=${w}]` : ''}`;
     let cmd;
     const fam = md.family, bw = (md.se_lag || 0) + 1, hac = md.se_type === 'nw' ? ` bw(${bw}) kernel(bartlett) robust` : md.se_type === 'dk' ? ` dkraay(${bw})` : '';
-    if (fam === 're') {
+    if (fam === 'gmm') {
+      const u = ctx.group(md.unit), lags = `lag(${md.lag_min} ${md.lag_max ?? '.'})`, col = md.collapse ? ' collapse' : '', strip = (t) => t.replace(/\s/g, ''), endo = new Set((md.gmm_endo || []).map(strip)), pred = new Set((md.gmm_pred || []).map(strip)), role = spec.exog.map((t) => (endo.has(strip(t)) ? 'endo' : pred.has(strip(t)) ? 'pred' : /^L(\d*|\(\d+\/\d+\))\./.test(strip(t)) && strip(t).replace(/^L(\d*|\(\d+\/\d+\))\./, '') === strip(spec.dep) ? 'ylag' : 'exog'));
+      if (ctx.pre.has(u)) emit(u, ctx.pre.get(u)); const cmd0 = `xtset ${u} slope_t`; if (cmd0 !== set) { L.push(cmd0); set = cmd0; } for (const [nm, lines] of ctx.pre) if (nm !== u) emit(nm, lines);
+      const of = (r) => exog.filter((_, i) => role[i] === r).join(' '), pl = `lag(${Math.max(1, md.lag_min - 1)} ${md.lag_max ? md.lag_max - 1 : '.'})`;
+      L.push('* Requer: ssc install xtabond2');
+      cmd = `xi: xtabond2 ${dep} ${exog.join(' ')}${ctx.if_ ? ` if ${ctx.if_}` : ''}, gmm(${dep}${of('endo') ? ` ${of('endo')}` : ''}, ${lags}${col})${of('pred') ? ` gmm(${of('pred')}, ${pl}${col})` : ''}${of('exog') ? ` iv(${of('exog')})` : ''}${md.steps === 2 ? ' twostep' : ''} robust${md.system ? '' : ' noleveleq'}`;
+    } else if (fam === 're') {
       const u = ctx.group(md.unit), X = exog.join(' '); if (ctx.pre.has(u)) emit(u, ctx.pre.get(u));
-      const cmd0 = `xtset ${u}${/[LFDS]\d*\./.test(md.formula) ? ' slope_t' : ''}`; if (cmd0 !== set) { L.push(cmd0); set = cmd0; }
+      const cmd0 = `xtset ${u}${/[LFDS]\d*\./.test(md.formula) ? ' slope_t' : ''}`; if (cmd0 !== set && !(set === `${cmd0} slope_t`)) { L.push(cmd0); set = cmd0; }
       if (md.se_type === 'hc1') L.push('* no Stata, vce(robust) aqui é cluster pela unidade: o erro-padrão difere do robusto do Slope');
       if (cl.length === 2) L.push('* cluster duplo não existe neste comando do Stata: usado só o primeiro');
       L.push(`xtreg ${dep} ${X}${ctx.if_ ? ` if ${ctx.if_}` : ''}, fe`, `estimates store fe${k + 1}`, `xtreg ${dep} ${X}${ctx.if_ ? ` if ${ctx.if_}` : ''}, re`, `estimates store re${k + 1}`, `hausman fe${k + 1} re${k + 1}`, `estimates restore re${k + 1}`, 'xttest0');
@@ -177,7 +183,7 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     else if (cl.length === 2) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, noabsorb${vce}`;
     else cmd = `regress ${dep} ${exog.join(' ')}${sample}${vce || nocons ? ',' : ''}${vce}${nocons}`;
     L.push(cmd, `estimates store m${k + 1}`);
-    if (md.family && !['qreg', 're'].includes(md.family)) L.push('* efeitos marginais médios (variáveis 0/1 entram como contínuas; escreva i.x para a mudança de 0 para 1)', `margins, dydx(*)${md.family === 'tobit' ? ` predict(ystar(${md.lower === null ? '.' : md.lower},${md.upper === null ? '.' : md.upper}))` : ''}`);
+    if (md.family && !['qreg', 're', 'gmm'].includes(md.family)) L.push('* efeitos marginais médios (variáveis 0/1 entram como contínuas; escreva i.x para a mudança de 0 para 1)', `margins, dydx(*)${md.family === 'tobit' ? ` predict(ystar(${md.lower === null ? '.' : md.lower},${md.upper === null ? '.' : md.upper}))` : ''}`);
     L.push(''); stored.push(`m${k + 1}`);
   });
   if (stored.length > 1) L.push(`esttab ${stored.join(' ')}, se star(* 0.10 ** 0.05 *** 0.01) b(4) se(4) r2 ar2 obslast`);
@@ -251,6 +257,13 @@ export function rCode(models, types, dataFile = 'dados.csv') {
     const vc = spec.cluster.length ? `~${spec.cluster.map(combo).join(' + ')}` : (md.se_type === 'nw' ? `NW(${md.se_lag}) ~ ${(md.panel && md.panel.id) || md.se_unit || 'slope_u'} + slope_t` : md.se_type === 'dk' ? `DK(${md.se_lag}) ~ slope_t` : md.se_type === 'hc1' ? '"hetero"' : '"iid"');
     const pid = (md.panel && md.panel.id) || md.se_unit || '';
     body.push(`# (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`, ...ctx.pre.values());
+    if (md.family === 'gmm') {
+      const D = ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df', strip = (t) => t.replace(/\s/g, ''), endo = new Set((md.gmm_endo || []).map(strip)), pred = new Set((md.gmm_pred || []).map(strip)), isL = (t) => strip(t).match(/^L(\d*|\((\d+)\/(\d+)\))\.(.+)$/), yl = spec.exog.map(isL).filter((m) => m && m[4] === strip(spec.dep)), nl = Math.max(...yl.map((m) => Number(m[3] || m[1] || 1))), keep = spec.exog.map((t, i) => [t, exog[i]]).filter(([t]) => !(isL(t) && isL(t)[4] === strip(spec.dep))), hi = md.lag_max ?? 99;
+      body.push('library(plm)', ...(md.system ? ['# o pgmm em sistema usa outra matriz inicial: um passo difere, dois passos ficam perto'] : []), `p${k + 1} <- pdata.frame(${D}, index = c("${md.unit}", "slope_t"))`,
+        `m${k + 1} <- pgmm(${dep} ~ lag(${dep}, 1:${nl})${keep.map(([, r]) => ` + ${r}`).join('')} | lag(${dep}, ${md.lag_min}:${hi})${keep.filter(([t]) => endo.has(strip(t))).map(([, r]) => ` + lag(${r}, ${md.lag_min}:${hi})`).join('')}${keep.filter(([t]) => pred.has(strip(t))).map(([, r]) => ` + lag(${r}, ${Math.max(1, md.lag_min - 1)}:${hi === 99 ? 99 : hi - 1})`).join('')}${keep.some(([t]) => !endo.has(strip(t)) && !pred.has(strip(t))) ? ` | ${keep.filter(([t]) => !endo.has(strip(t)) && !pred.has(strip(t))).map(([, r]) => r).join(' + ')}` : ''},`,
+        `  data = p${k + 1}, effect = "individual", model = "${md.steps === 2 ? 'twosteps' : 'onestep'}", transformation = "${md.system ? 'ld' : 'd'}", collapse = ${md.collapse ? 'TRUE' : 'FALSE'})`, `summary(m${k + 1}, robust = TRUE)`, '');
+      return;
+    }
     if (md.family === 're') {
       const D = ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df';
       body.push('library(plm)  # em painel desbalanceado, o plm calcula σu por outra regra', `p${k + 1} <- pdata.frame(${D}, index = "${md.unit}")`, `m${k + 1} <- plm(${f.split(' | ')[0]}, data = p${k + 1}, model = "random")`, spec.cluster.length ? `summary(m${k + 1}, vcov = vcovHC(m${k + 1}, type = "sss", cluster = "group"))  # cluster pela unidade` : md.se_type === 'hc1' ? `summary(m${k + 1}, vcov = vcovHC(m${k + 1}, method = "white1", type = "HC1"))` : `summary(m${k + 1})`, `phtest(plm(${f.split(' | ')[0]}, data = p${k + 1}, model = "within"), m${k + 1})`, '');

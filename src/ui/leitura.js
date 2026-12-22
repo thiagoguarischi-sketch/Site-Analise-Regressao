@@ -41,7 +41,7 @@ export function mountPost(host, request, result) {
   if (!result) { host.innerHTML = ''; return; }
   const names = result.coefs.map((c) => c.name).filter((n) => n !== '(Intercept)');
   host.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(124,131,253,.15)">🔎</div><span>Testes e leitura</span></div>
-    <div class="eco-row">${TABS.map(([k, l]) => `<button type="button" class="btn-ghost" data-pe="tab" data-k="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+    <div class="eco-row">${TABS.filter(([k]) => result.family !== 'gmm' || k === 'hyp').map(([k, l]) => `<button type="button" class="btn-ghost" data-pe="tab" data-k="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
     <div class="pe-pane" id="pe-hyp" hidden>
       <div class="eco-row"><input type="text" id="pe-hyp-t" class="mono" style="flex:1;min-width:220px" aria-label="Hipótese a testar" placeholder="${esc(names.length > 1 ? `${names[0]} = ${names[1]}` : `${names[0] || 'x'} = 0`)}"><button type="button" class="btn-primary" data-pe="hyp">Testar</button></div>
       <div class="pe-names">${names.slice(0, 40).map((n) => `<button type="button" data-pe="name">${esc(n)}</button>`).join('')}</div>
@@ -95,11 +95,11 @@ function margins() {
 /* ── gráficos ── */
 const SER = { dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'], light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'] };
 // Cores neutras que charts/tema.js reconhece e troca junto com o tema
-const colors = () => ({ txt: '#9B9AB8', grid: '#1E1E2E', ref: 'rgba(255,255,255,.45)', ser: SER[document.documentElement.classList.contains('light') ? 'light' : 'dark'] });
-const rgba = (h, a) => `rgba(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',')},${a})`;
+export const colors = () => ({ txt: '#9B9AB8', grid: '#1E1E2E', ref: 'rgba(255,255,255,.45)', ser: SER[document.documentElement.classList.contains('light') ? 'light' : 'dark'] });
+export const rgba = (h, a) => `rgba(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',')},${a})`;
 function draw(key, cv, cfg) { charts[key]?.destroy(); charts[key] = typeof Chart === 'undefined' || !cv ? null : new Chart(cv, cfg); }
-const axis = (c, text, more = {}) => ({ title: { display: true, text, color: c.txt }, ticks: { color: c.txt, maxTicksLimit: 8 }, grid: { color: c.grid }, border: { display: false }, ...more });
-const base = (c, x, y, legend, tip) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', intersect: false }, scales: { x, y }, plugins: { legend: { display: legend, labels: { color: c.txt, boxWidth: 14, boxHeight: 2, filter: (i, d) => !d.datasets[i.datasetIndex].aux } }, tooltip: { filter: (i) => !i.dataset.aux, callbacks: tip } } });
+export const axis = (c, text, more = {}) => ({ title: { display: true, text, color: c.txt }, ticks: { color: c.txt, maxTicksLimit: 8, format: { useGrouping: false } }, grid: { color: c.grid }, border: { display: false }, ...more });
+export const chartBase = (c, x, y, legend, tip) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', intersect: false }, scales: { x, y }, plugins: { legend: { display: legend, labels: { color: c.txt, boxWidth: 14, boxHeight: 2, filter: (i, d) => !d.datasets[i.datasetIndex].aux } }, tooltip: { filter: (i) => !i.dataset.aux, callbacks: tip } } });
 
 function curveChart(r) {
   const c = colors(), cat = !r.numeric, sets = [], n = r.lines.length;
@@ -112,7 +112,7 @@ function curveChart(r) {
   });
   if (r.effect) { const P = r.lines[0].points; sets.unshift({ aux: 1, data: cat ? [{ x: -0.5, y: 0 }, { x: P.length - 0.5, y: 0 }] : [{ x: P[0].x, y: 0 }, { x: P[P.length - 1].x, y: 0 }], showLine: true, borderColor: c.ref, borderWidth: 1.5, pointRadius: 0 }); }
   const names = cat ? r.lines[0].points.map((p) => p.x) : null, y = r.effect ? 'Efeito em Y' : target()[0];
-  return { type: 'scatter', data: { datasets: sets }, options: base(c, cat ? axis(c, r.x, { min: -0.5, max: names.length - 0.5, afterBuildTicks: (a) => { a.ticks = names.map((_, i) => ({ value: i })); }, ticks: { color: c.txt, autoSkip: false, callback: (v) => names[v] ?? '' } }) : axis(c, r.x), axis(c, y), n > 1 || !!r.effect,
+  return { type: 'scatter', data: { datasets: sets }, options: chartBase(c, cat ? axis(c, r.x, { min: -0.5, max: names.length - 0.5, afterBuildTicks: (a) => { a.ticks = names.map((_, i) => ({ value: i })); }, ticks: { color: c.txt, autoSkip: false, callback: (v) => names[v] ?? '' } }) : axis(c, r.x), axis(c, y), n > 1 || !!r.effect,
     { title: () => '', label: (i) => { const p = i.raw.p; return `${n > 1 || r.effect ? `${i.dataset.label} · ` : ''}${r.x} = ${typeof p.x === 'number' ? nf(p.x) : p.x}: ${nf(p.est)} [${nf(p.lo)}; ${nf(p.hi)}]`; } }) };
 }
 function curveControls() {
@@ -164,10 +164,10 @@ function resid() {
       ${glm ? '<div class="eco-note" style="font-size:12px;margin-top:8px">Resíduo quantílico aleatorizado: segue a normal quando o modelo está certo, mesmo com Y discreto.</div>' : ''}${r.shown < r.n ? `<div class="eco-note" style="font-size:12px">${C.t('O gráfico mostra {0} de {1} pontos.', num(r.shown), num(r.n))}</div>` : ''}`;
     const c = colors(), a = c.ser[0], rad = r.shown > 600 ? 1.8 : 2.6, dots = (d, more = {}) => ({ data: d.map(([x, y]) => ({ x, y })), backgroundColor: rgba(a, 0.55), borderWidth: 0, pointRadius: rad, ...more }), ln = (p1, p2) => ({ aux: 1, data: [p1, p2], showLine: true, borderColor: c.ref, borderWidth: 1.5, pointRadius: 0 });
     const tip = (x, y) => ({ title: () => '', label: (i) => `${x} ${nf(i.raw.x)} · ${y} ${nf(i.raw.y)}` }), ext = (v) => [Math.min(...v), Math.max(...v)], W = { pr: C.t('Previsão'), re: C.t('Resíduo'), ob: C.t('Observado') };
-    const [x0, x1] = ext(r.points.map((p) => p[0])); draw('r1', $('#pe-c1'), { type: 'scatter', data: { datasets: [ln({ x: x0, y: 0 }, { x: x1, y: 0 }), dots(r.points)] }, options: base(c, axis(c, W.pr), axis(c, q ? W.re : C.t('Resíduo padronizado')), false, tip(W.pr, W.re)) });
-    if (r.qq) { const [q0, q1] = ext(r.qq.map((p) => p[0])); draw('r2', $('#pe-c2'), { type: 'scatter', data: { datasets: [ln({ x: q0, y: q0 }, { x: q1, y: q1 }), dots(r.qq, { pointRadius: 2.4 })] }, options: base(c, axis(c, C.t('Quantil da normal')), axis(c, C.t('Quantil do resíduo')), false, tip('Normal', W.re)) }); }
+    const [x0, x1] = ext(r.points.map((p) => p[0])); draw('r1', $('#pe-c1'), { type: 'scatter', data: { datasets: [ln({ x: x0, y: 0 }, { x: x1, y: 0 }), dots(r.points)] }, options: chartBase(c, axis(c, W.pr), axis(c, q ? W.re : C.t('Resíduo padronizado')), false, tip(W.pr, W.re)) });
+    if (r.qq) { const [q0, q1] = ext(r.qq.map((p) => p[0])); draw('r2', $('#pe-c2'), { type: 'scatter', data: { datasets: [ln({ x: q0, y: q0 }, { x: q1, y: q1 }), dots(r.qq, { pointRadius: 2.4 })] }, options: chartBase(c, axis(c, C.t('Quantil da normal')), axis(c, C.t('Quantil do resíduo')), false, tip('Normal', W.re)) }); }
     const D = r.deciles.map((d, i) => (q ? [i + 1, d.obs] : [d.pred, d.obs])), [d0, d1] = ext(q ? [1, D.length] : D.flat()), tau = r.deciles[0]?.pred;
-    draw('r3', $('#pe-c3'), { type: 'scatter', data: { datasets: [q ? ln({ x: d0, y: tau }, { x: d1, y: tau }) : ln({ x: d0, y: d0 }, { x: d1, y: d1 }), dots(D, { pointRadius: 5, backgroundColor: a })] }, options: base(c, axis(c, q ? C.t('Grupo, da menor à maior previsão') : W.pr), axis(c, q ? C.t('Parcela abaixo') : W.ob, q ? { min: 0, max: 1 } : {}), false, tip(q ? C.t('Grupo') : W.pr, W.ob)) });
+    draw('r3', $('#pe-c3'), { type: 'scatter', data: { datasets: [q ? ln({ x: d0, y: tau }, { x: d1, y: tau }) : ln({ x: d0, y: d0 }, { x: d1, y: d1 }), dots(D, { pointRadius: 5, backgroundColor: a })] }, options: chartBase(c, axis(c, q ? C.t('Grupo, da menor à maior previsão') : W.pr), axis(c, q ? C.t('Parcela abaixo') : W.ob, q ? { min: 0, max: 1 } : {}), false, tip(q ? C.t('Grupo') : W.pr, W.ob)) });
   });
 }
 async function save(btn) {

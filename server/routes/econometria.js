@@ -7,6 +7,9 @@ const { estimate, transform, estimateDiD, PanelError } = require('../compute/pan
 const { estimateIV } = require('../compute/iv');
 const { estimateGLM } = require('../compute/glm');
 const { estimateRE } = require('../compute/re');
+const { estimateGMM } = require('../compute/gmm');
+const { estimateRD } = require('../compute/rd');
+const { estimateMatch } = require('../compute/match');
 const { postEstimate } = require('../compute/posest');
 const { estimateDemand } = require('../compute/demand');
 const { estimateCS, estimateSA } = require('../compute/didmodern');
@@ -46,8 +49,10 @@ function handle(fn) {
 }
 
 router.post('/estimate', limiter, authUnlessLocal, handle(estimate));
-router.post('/glm', limiter, authUnlessLocal, handle((d, p) => (p.family === 're' ? estimateRE : estimateGLM)(d, p)));
+router.post('/glm', limiter, authUnlessLocal, handle((d, p) => (p.family === 're' ? estimateRE : p.family === 'gmm' ? estimateGMM : estimateGLM)(d, p)));
 router.post('/post', limiter, authUnlessLocal, handle(postEstimate));
+router.post('/rd', limiter, authUnlessLocal, handle(estimateRD));
+router.post('/match', limiter, authUnlessLocal, handle(estimateMatch));
 router.post('/transform', limiter, authUnlessLocal, handle(transform));
 router.post('/did', limiter, authUnlessLocal, handle(estimateDiD));
 router.post('/iv', limiter, authUnlessLocal, handle(estimateIV));

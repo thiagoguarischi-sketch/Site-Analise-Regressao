@@ -10,7 +10,7 @@ const GROUP = /^[A-Za-z_]\w*(:[A-Za-z_]\w*)*$/;
 const lang = () => document.documentElement.lang || 'pt-BR';
 
 // se: escolha entre clássico e robusto; byCluster: a linha de cluster está aberta
-export const B = { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '' };
+export const B = { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '', gmm: { system: true, steps: 2, collapse: true, min: '2', max: '', role: {} } };
 // Tipos de modelo: [código, nome na lista, nome curto, leitura do coeficiente]
 export const FAMILIES = {
   ols: ['Linear (MQO)', 'Linear', ''],
@@ -21,8 +21,9 @@ export const FAMILIES = {
   tobit: ['Y com limite · Tobit', 'Tobit', 'Efeito sobre a variável sem o corte, não sobre o Y observado.'],
   qreg: ['Quantil em vez da média · quantílica', 'Quantílica', 'Efeito sobre o quantil escolhido de Y, não sobre a média.'],
   re: ['Painel · efeitos aleatórios', 'Efeitos aleatórios', 'Vale se o que é próprio de cada unidade não tem relação com X. Os testes acima checam isso.'],
+  gmm: ['Painel dinâmico · GMM (Y defasado em X)', 'GMM', 'Para painéis com muitas unidades e poucos períodos, quando o Y de hoje depende do Y de ontem.'],
 };
-const GROUPS = [['', ['ols']], ['Y é sim ou não', ['logit', 'probit']], ['Y é contagem', ['poisson', 'nbreg']], ['Painel', ['re']], ['Outros', ['tobit', 'qreg']]];
+const GROUPS = [['', ['ols']], ['Y é sim ou não', ['logit', 'probit']], ['Y é contagem', ['poisson', 'nbreg']], ['Painel', ['re', 'gmm']], ['Outros', ['tobit', 'qreg']]];
 let C = null; // { getS, api, toast, columnsPayload, onVars }
 let syncing = false, menu = null, query = '';
 const S = () => C.getS();
@@ -30,7 +31,7 @@ const S = () => C.getS();
 /* ───────── estado ───────── */
 export function resetBuilder() {
   const { cols, types } = S();
-  Object.assign(B, { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '' });
+  Object.assign(B, { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid', byCluster: false, filter: '', weight: '', id: '', time: '', active: 'terms', family: 'ols', tau: 0.5, lower: '0', upper: '', exposure: '', lag: '', gmm: { system: true, steps: 2, collapse: true, min: '2', max: '', role: {} } });
   query = '';
   if (!cols.length) return;
   const nums = cols.filter((c) => types[c] === 'num');
@@ -50,7 +51,9 @@ export function formulaFromBuilder() {
 }
 
 // Amostra, pesos e tempo, enviados junto com a fórmula
-export const specParams = () => ({ filter: B.filter, weight: B.weight, panel: { id: B.id, time: B.time }, ...(B.family === 'ols' ? {} : { family: B.family }), ...(B.family === 'qreg' ? { tau: Number(B.tau) } : {}), ...(B.family === 'tobit' ? { lower: numOrNull(B.lower), upper: numOrNull(B.upper) } : {}), ...(COUNT.includes(B.family) && B.exposure ? { exposure: B.exposure } : {}), ...(hac() ? { lag: numOrNull(B.lag) } : {}) });
+export const specParams = () => ({ filter: B.filter, weight: B.weight, panel: { id: B.id, time: B.time }, ...(B.family === 'ols' ? {} : { family: B.family }), ...(B.family === 'qreg' ? { tau: Number(B.tau) } : {}), ...(B.family === 'tobit' ? { lower: numOrNull(B.lower), upper: numOrNull(B.upper) } : {}), ...(COUNT.includes(B.family) && B.exposure ? { exposure: B.exposure } : {}), ...(hac() ? { lag: numOrNull(B.lag) } : {}), ...(B.family === 'gmm' ? { gmm: { system: B.gmm.system, steps: B.gmm.steps, collapse: B.gmm.collapse, min: numOrNull(B.gmm.min) ?? 2, max: numOrNull(B.gmm.max), endo: roleList('endo'), pred: roleList('pred') } } : {}) });
+const roleList = (r) => B.terms.filter((t) => B.gmm.role[t] === r);
+const isYLag = (t) => { const m = t.replace(/\s/g, '').match(/^L(?:\d*|\(\d+\/\d+\))\.(.+)$/); return !!m && m[1] === B.dep.replace(/\s/g, ''); };
 // Newey-West e Driscoll-Kraay: só no modelo linear, sem cluster
 const hac = () => B.family === 'ols' && !B.byCluster && (B.se === 'nw' || B.se === 'dk');
 const COUNT = ['poisson', 'nbreg'], numOrNull = (v) => (String(v).trim() === '' ? null : Number(String(v).replace(',', '.')));
@@ -149,7 +152,7 @@ export const BUILDER_CSS = `
 .eco-slot{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid transparent;cursor:pointer;min-height:46px}
 .eco-slot+.eco-slot{margin-top:2px}.eco-slot.on{background:var(--bg2);border-color:var(--brd2)}.eco-slot.over{border-color:var(--x);background:rgba(124,131,253,.08)}
 .eco-slot-h{font-size:12px;font-weight:600;color:var(--txt2)}.eco-slot.on .eco-slot-h{color:var(--x)}
-.eb-fam{cursor:default}.eb-in{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--txt2)}.eb-in input{width:64px}
+.eb-fam{cursor:default}.eb-role{background:var(--bg3);border:1px solid var(--brd2);border-radius:8px;color:var(--txt2);padding:4px 9px;font-size:12px;cursor:pointer}.eb-role .mono{color:var(--txt)}.eb-role.endo{border-color:var(--acc2)}.eb-role.pred{border-color:var(--x)}.eb-in{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--txt2)}.eb-in input{width:64px}
 .eb-hint{font-size:12px;color:var(--txt3)}
 .eb-chip{display:inline-flex;align-items:center;border-radius:8px;border:1px solid var(--brd2);background:var(--bg3);font-size:13px;overflow:hidden}
 .eb-chip.bad{border-color:var(--acc);color:var(--acc)}
@@ -235,10 +238,22 @@ function hint() {
 function familyRow() {
   const opt = (k) => `<option value="${k}"${B.family === k ? ' selected' : ''}>${FAMILIES[k][0]}</option>`, nums = S().cols.filter((c) => S().types[c] === 'num');
   const box = (id, l, v, ph) => `<label class="eb-in"><span>${l}</span><input type="text" inputmode="decimal" id="${id}" value="${esc(v)}" placeholder="${ph}"></label>`;
-  const extra = { re: `<label class="eb-in"><span>Unidade</span><select data-bk="id">${options(S().cols, B.id, 'escolher')}</select></label>`, qreg: box('eb-tau', 'Quantil', String(B.tau).replace('.', lang() === 'en' ? '.' : ','), '0,5'), tobit: box('eb-lower', 'Mínimo', B.lower, 'sem') + box('eb-upper', 'Máximo', B.upper, 'sem') }[B.family]
+  const bind = (k, l) => `<label class="eb-in"><span>${l}</span><select data-bk="${k}">${options(S().cols, B[k], 'escolher')}</select></label>`;
+  const extra = { gmm: bind('id', 'Unidade') + bind('time', 'Tempo'), re: `<label class="eb-in"><span>Unidade</span><select data-bk="id">${options(S().cols, B.id, 'escolher')}</select></label>`, qreg: box('eb-tau', 'Quantil', String(B.tau).replace('.', lang() === 'en' ? '.' : ','), '0,5'), tobit: box('eb-lower', 'Mínimo', B.lower, 'sem') + box('eb-upper', 'Máximo', B.upper, 'sem') }[B.family]
     || (COUNT.includes(B.family) ? `<label class="eb-in" title="Tamanho de cada linha: população, horas, clientes"><span>Exposição</span><select id="eb-exposure">${options(nums, B.exposure, 'nenhuma')}</select></label>` : '');
-  return `<div class="eco-slot eb-fam"><div class="eco-slot-h">Tipo de modelo</div><div class="eco-chips" style="align-items:center"><select id="eb-family" aria-label="Tipo de modelo">${GROUPS.map(([g, l]) => (g ? `<optgroup label="${g}">${l.map(opt).join('')}</optgroup>` : l.map(opt).join(''))).join('')}</select>${extra}${hint()}</div></div>`;
+  return `<div class="eco-slot eb-fam"><div class="eco-slot-h">Tipo de modelo</div><div class="eco-chips" style="align-items:center"><select id="eb-family" aria-label="Tipo de modelo">${GROUPS.map(([g, l]) => (g ? `<optgroup label="${g}">${l.map(opt).join('')}</optgroup>` : l.map(opt).join(''))).join('')}</select>${extra}${hint()}</div></div>${B.family === 'gmm' ? gmmRow() : ''}`;
 }
+// Opções do GMM: equação, passos, instrumentos e o papel de cada X
+const ROLES = { exog: 'exógena', endo: 'endógena', pred: 'predeterminada' };
+function gmmRow() {
+  const g = B.gmm, sel = (k, l, o) => `<label class="eb-in"><span>${l}</span><select data-gk="${k}">${o.map(([v, t]) => `<option value="${v}"${String(g[k]) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`, inp = (k, l, ph) => `<label class="eb-in"><span>${l}</span><input type="text" inputmode="numeric" data-gk="${k}" value="${esc(g[k])}" placeholder="${ph}" style="width:66px"></label>`;
+  const lagged = B.terms.some(isYLag), xs = B.terms.filter((t) => !isYLag(t)), dep = IDENT.test(B.dep) ? `L.${B.dep}` : `L.(${B.dep})`;
+  return `<div class="eco-slot eb-fam"><div class="eco-slot-h">GMM</div><div><div class="eco-chips" style="align-items:center">${sel('system', 'Equação', [['true', 'Sistema (Blundell-Bond)'], ['false', 'Diferenças (Arellano-Bond)']])}${sel('steps', 'Passos', [['2', 'Dois'], ['1', 'Um']])}</div>
+    <div class="eco-chips" style="align-items:center;margin-top:8px"><span class="eb-hint" title="Valores passados usados como instrumentos">Instrumentos: defasagens</span>${inp('min', 'a partir de', '2')}${inp('max', 'até', 'todas')}<label class="eb-in"><input type="checkbox" data-gk="collapse" style="width:auto"${g.collapse ? ' checked' : ''}><span>Juntar por defasagem</span></label></div>
+    ${B.dep && !lagged ? `<div class="eco-chips" style="align-items:center;margin-top:8px"><span class="eb-hint">Falta o Y defasado em X.</span><button type="button" class="eb-link" data-eb="ylag" data-v="${esc(dep)}">Adicionar ${esc(dep)}</button></div>` : ''}
+    ${xs.length ? `<div class="eco-chips" style="align-items:center;margin-top:8px"><span class="eb-hint" title="Exógena: não reage a choques em Y. Predeterminada: reage só a choques passados. Endógena: reage também ao choque de hoje.">Papel de cada X (clique para mudar):</span>${xs.map((t) => `<button type="button" class="eb-role ${g.role[t] || 'exog'}" data-eb="role" data-v="${esc(t)}"><span class="mono">${esc(t)}</span> <span>${ROLES[g.role[t] || 'exog']}</span></button>`).join('')}</div>` : ''}</div></div>`;
+}
+
 
 export function renderSlots() {
   const el = $('#eco-slots'); if (!el) return;
@@ -246,7 +261,8 @@ export function renderSlots() {
   el.innerHTML = familyRow() + row('dep', 'Y · dependente', B.dep ? [B.dep] : [], 'nenhuma')
     + row('terms', 'X · explicativas', B.terms, 'nenhuma')
     + row('fe', 'Efeitos fixos', B.fe, 'nenhum')
-    + `<div class="eco-slot${B.active === 'cluster' ? ' on' : ''}" data-slot="cluster"><div class="eco-slot-h">Erros-padrão</div><div class="eco-chips" style="align-items:center"><select id="eco-se" aria-label="Erros-padrão"><option value="iid">Clássicos</option><option value="hc1">Robustos (HC1)</option><option value="cluster">Por cluster</option>${B.family === 'ols' ? '<option value="nw">Correlação no tempo (Newey-West)</option><option value="dk">Choques comuns no painel (Driscoll-Kraay)</option>' : ''}</select>${hac() ? hacRow() : ''}${B.byCluster ? B.cluster.map((x) => chip('cluster', x)).join('') + (B.cluster.length < 2 && B.active === 'cluster' ? '<span class="eb-hint">Clique na variável do cluster (até 2)</span>' : '') : ''}</div></div>`;
+    + (B.family === 'gmm' ? '<div class="eco-slot eb-fam"><div class="eco-slot-h">Erros-padrão</div><div class="eco-chips" style="align-items:center"><span class="eb-hint">Robustos por unidade, já incluídos no GMM.</span></div></div>' : '')
+    + `<div class="eco-slot${B.active === 'cluster' ? ' on' : ''}" data-slot="cluster"${B.family === 'gmm' ? ' style="display:none"' : ''}><div class="eco-slot-h">Erros-padrão</div><div class="eco-chips" style="align-items:center"><select id="eco-se" aria-label="Erros-padrão"><option value="iid">Clássicos</option><option value="hc1">Robustos (HC1)</option><option value="cluster">Por cluster</option>${B.family === 'ols' ? '<option value="nw">Correlação no tempo (Newey-West)</option><option value="dk">Choques comuns no painel (Driscoll-Kraay)</option>' : ''}</select>${hac() ? hacRow() : ''}${B.byCluster ? B.cluster.map((x) => chip('cluster', x)).join('') + (B.cluster.length < 2 && B.active === 'cluster' ? '<span class="eb-hint">Clique na variável do cluster (até 2)</span>' : '') : ''}</div></div>`;
   $('#eco-se').value = B.byCluster ? 'cluster' : B.se;
 }
 
@@ -408,6 +424,8 @@ export function setupBuilder(host, ctx) {
     const b = e.target.closest('[data-eb]'), act = b && b.dataset.eb;
     if (menu && !menu.el.contains(e.target) && act !== 'menu') closeMenu();
     if (act === 'menu') { const same = menu && menu.slot === b.dataset.slot && menu.v === b.dataset.v; closeMenu(); if (!same) openMenu(b); return; }
+    if (act === 'ylag') { if (!B.terms.includes(b.dataset.v)) B.terms.unshift(b.dataset.v); changed(); return; }
+    if (act === 'role') { const o = Object.keys(ROLES), t = b.dataset.v; B.gmm.role[t] = o[(o.indexOf(B.gmm.role[t] || 'exog') + 1) % 3]; renderSlots(); return; }
     if (act === 'fam') { B.family = b.dataset.v; renderSlots(); return; }
     if (act === 'rm') { closeMenu(); replaceIn(b.dataset.slot, b.dataset.v, ''); return; }
     if (act === 'new') { newBox(!$('#eb-name')); return; }
@@ -428,6 +446,7 @@ export function setupBuilder(host, ctx) {
     const t = e.target, m = t.dataset ? t.dataset.m : null;
     if (t.id === 'eb-family') { B.family = t.value; if (B.family !== 'ols' && (B.se === 'nw' || B.se === 'dk')) B.se = 'iid'; renderSlots(); }
     else if (t.dataset && t.dataset.bk) { B[t.dataset.bk] = t.value; closeMenu(); renderOptions(); checkFilter(); refreshVars(); renderSlots(); }
+    else if (t.dataset && t.dataset.gk) { const k = t.dataset.gk, v = t.value.trim(); if (k === 'collapse') B.gmm.collapse = t.checked; else if (k === 'system') B.gmm.system = v === 'true'; else if (k === 'steps') B.gmm.steps = Number(v); else if (v && !/^\d+$/.test(v)) { t.value = B.gmm[k]; C.toast('Digite um número inteiro ou deixe vazio.', 'err'); } else B.gmm[k] = v; }
     else if (t.id === 'eb-lag') { const v = t.value.trim(); if (v && !/^\d+$/.test(v)) { t.value = B.lag; C.toast('Digite um número inteiro ou deixe vazio.', 'err'); } else B.lag = v; }
     else if (t.id === 'eb-exposure') B.exposure = t.value;
     else if (t.id === 'eb-lower' || t.id === 'eb-upper') { const v = t.value.trim(); if (v && !Number.isFinite(numOrNull(v))) { t.value = B[t.id.slice(3)]; C.toast('Digite um número.', 'err'); } else B[t.id.slice(3)] = v; }

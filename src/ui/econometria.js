@@ -19,6 +19,7 @@ import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 import { identsOf, readIV, splitTop } from '../core/expr.js';
 import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
+import { CAUSAL_CSS, clearCausal, mountCausal } from './causal.js';
 import { POST_CSS, mountPost, onPostChange, onPostClick, onPostKey, setupPost } from './leitura.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
@@ -159,7 +160,7 @@ function baseId() {
 }
 // Resultados na tela são dos dados anteriores: saem, para o relatório não os associar aos dados novos (SHA-256)
 function clearOutputs() {
-  S.calc.clear();
+  S.calc.clear(); clearCausal();
   lastReg = lastRegReq = lastDid = null; if (chartMain) { chartMain.destroy(); chartMain = null; }
   mountPost($('#eco-postout'), null, null);
   ['eco-regout', 'eco-didout', 'at-mk-out', 'dm-out', 'md-did-out', 'md-sc-out', 'ca-out', 'geo-out', 'mk-out'].forEach((id) => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
@@ -285,8 +286,9 @@ function skeleton() {
     <button data-sub="geo" data-g="a" data-oa="5"><i class="n"></i>Mercado geográfico</button>
     <button data-sub="ent" data-g="a" data-oa="6"><i class="n"></i>Entrada e poder de compra</button>
     <button data-sub="car" data-g="a" data-oa="7"><i class="n"></i>Triagem de cartel</button>
-    <button data-sub="rel" data-g="ma" data-om="6" data-oa="11"><i class="n"></i>Relatório</button>
-    <button data-sub="val" data-g="ma" data-om="7" data-oa="12"><i class="n"></i>Validação</button>
+    <button data-sub="cau" data-g="m" data-om="6"><i class="n"></i>Corte e pareamento</button>
+    <button data-sub="rel" data-g="ma" data-om="7" data-oa="11"><i class="n"></i>Relatório</button>
+    <button data-sub="val" data-g="ma" data-om="8" data-oa="12"><i class="n"></i>Validação</button>
   </div>
 
   <section class="eco-sec" data-sec="dados">
@@ -357,6 +359,7 @@ ${builderHTML()}
   <section class="eco-sec" data-sec="anti"><div id="eco-anti-root"></div></section>
   <section class="eco-sec" data-sec="dem"><div id="eco-dem-root"></div></section>
   <section class="eco-sec" data-sec="mod"><div id="eco-mod-root"></div></section>
+  <section class="eco-sec" data-sec="cau"><div id="eco-cau-root"></div></section>
   <section class="eco-sec" data-sec="mkt"><div id="eco-mkt-root"></div></section>
   <section class="eco-sec" data-sec="car"><div id="eco-car-root"></div></section>
   <section class="eco-sec" data-sec="ent"><div id="eco-ent-root"></div></section>
@@ -479,7 +482,7 @@ function coefTableHTML(res, label = (n) => n) {
   return h + '</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div>';
 }
 
-const famName = (m) => (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
+const famName = (m) => m.label || (m.family === 'gmm' ? (m.system ? 'GMM em sistema' : 'GMM em diferenças') : '') || (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
 // Resultado dos modelos não lineares e da quantílica
 function glmHTML(res) {
   const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR'), pct = (x) => `${fmt(100 * x, 1)}%`, has = (x) => x !== null && x !== undefined;
@@ -521,6 +524,21 @@ function reHTML(res) {
     ${res.compare && res.compare.length ? `<details style="margin-top:8px"><summary>Comparar coeficientes</summary><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Efeitos fixos</th><th>Efeitos aleatórios</th><th>Diferença</th><th>Erro-padrão</th></tr></thead><tbody>${res.compare.map((c) => `<tr><td>${esc(c.name)}</td><td>${fmt(c.fe, 4)}</td><td>${fmt(c.re, 4)}</td><td>${fmt(c.diff, 4)}</td><td>${fmt(c.se, 4)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}<div class="eco-note" style="font-size:12px;margin-top:8px">${FAMILIES.re[2]}</div>`;
 }
 
+const GMM_READ = {
+  ar1: ['Arellano-Bond, ordem 1', 'Há correlação de ordem 1, como esperado.', 'Sem correlação de ordem 1. O esperado era haver: confira o modelo.'],
+  ar2: ['Arellano-Bond, ordem 2', 'Há correlação de ordem 2: os instrumentos não valem. Use defasagens mais longas ou inclua L2 de Y.', 'Sem correlação de ordem 2: os instrumentos são aceitáveis.'],
+  hansen: ['Hansen', 'Rejeita os instrumentos: algum não é válido.', 'Não rejeita os instrumentos.'],
+  sargan: ['Sargan (não robusto)', 'Rejeita os instrumentos. Só vale se os erros tiverem a mesma variância.', 'Não rejeita os instrumentos.'],
+};
+function gmmHTML(res) {
+  const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR'), h = res.tests.find((t) => t.id === 'hansen');
+  const w = [...res.warnings, ...(h && h.p > 0.99 ? ['Hansen com p perto de 1 é sinal de instrumentos demais, não de modelo bom.'] : []), ...(res.missing_dropped ? [`${res.missing_dropped} linha(s) sem valor foram removidas. Defasagens perdem os primeiros períodos.`] : []), ...(res.dropped.length ? [`Variáveis descartadas por colinearidade: ${res.dropped.join(', ')}.`] : [])];
+  return `<div class="eco-kpis">${kp('Observações (N)', num(res.n))}${kp('Unidades', `${num(res.units)} <small>${res.t_min === res.t_max ? `T = ${res.t_min}` : `T = ${res.t_min}–${res.t_max}`}</small>`)}${kp('Instrumentos', num(res.instruments))}${res.chi2 ? kp('χ² (Wald conjunto)', `${fmt(res.chi2.stat, 2)} <small>p ${fmtP(res.chi2.p)}</small>`) : ''}${kp('Erro-padrão', res.steps === 2 ? 'dois passos, com correção de Windmeijer' : 'um passo, robusto')}</div>
+    ${w.map((x) => `<div class="eco-warn" style="margin-bottom:8px">${esc(x)}</div>`).join('')}${coefTableHTML({ ...res }, (n) => n + (res.endo.includes(n) ? ' (endógena)' : res.pred.includes(n) ? ' (predeterminada)' : '')).replace('<th>t</th>', '<th>z</th>')}
+    <h4 class="eco-h">Os instrumentos valem?</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th style="text-align:left">Leitura</th></tr></thead><tbody>${res.tests.map((x) => `<tr><td>${GMM_READ[x.id][0]}</td><td>${x.type}${x.df1 ? `(${x.df1})` : ''} = ${fmt(x.stat, 2)}</td><td>${fmtP(x.p)}</td><td style="text-align:left">${GMM_READ[x.id][x.p < 0.05 ? 1 : 2]}</td></tr>`).join('')}</tbody></table></div>
+    ${res.long.length ? `<h4 class="eco-h">Efeito de longo prazo</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Efeito</th><th>Erro-padrão</th><th>p-valor</th></tr></thead><tbody>${res.long.map((c) => `<tr><td>${esc(c.name)}</td><td>${fmt(c.est, 4)}<i class="st">${stars(c.p)}</i></td><td>${fmt(c.se, 4)}</td><td>${fmtP(c.p)}</td></tr>`).join('')}</tbody></table></div><div class="eco-note" style="font-size:12px">Efeito de uma mudança permanente em X, depois que Y se ajusta por completo.</div>` : ''}`;
+}
+
 async function runReg() {
   const out = $('#eco-regout');
   const formula = $('#eco-formula').value.trim();
@@ -538,7 +556,7 @@ async function runReg() {
     lastReg = res; lastRegReq = { idents, params, isIV };
     const endoSet = new Set(res.endogenous || []);
     out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span${glm ? ` data-fam="${res.family}"` : ''}>${glm ? `<span>${famName(res)}</span>` : isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
-      ${glm && !re ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${re ? reHTML(res) : isIV ? ivDiagHTML(res) : ''}`}
+      ${params.family === 'gmm' ? gmmHTML(res) : glm && !re ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${re ? reHTML(res) : isIV ? ivDiagHTML(res) : ''}`}
       <div class="eco-row" style="margin-top:12px">
         <input type="text" id="eco-modelname" value="(${models.length + 1})" style="width:160px" aria-label="Nome do modelo">
         <button class="btn-primary" data-act="addmodel">Adicionar à tabela comparativa</button>
@@ -617,7 +635,7 @@ function modelRecord(res, name, extra = {}) {
     id: Date.now() + Math.random(), name, formula: res.formula || '', depvar: res.depvar, n: res.n,
     coefs: res.coefs.map((c) => ({ name: c.name, coef: c.coef, se: c.se, p: c.p })),
     r2: res.r2, r2_adj: res.r2_adj, r2_within: res.r2_within,
-    ...(res.se_time ? { se_lag: res.se_lag, se_time: res.se_time, se_unit: res.se_unit } : {}), ...(res.family === 're' ? { unit: res.unit } : {}), fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...(res.family ? { family: res.family, tau: res.tau, lower: res.lower, upper: res.upper, exposure: res.exposure || '', pseudo_r2: res.pseudo_r2, ll: res.ll } : {}), ...extra,
+    ...(res.se_time ? { se_lag: res.se_lag, se_time: res.se_time, se_unit: res.se_unit } : {}), ...(res.family === 're' ? { unit: res.unit } : {}), ...(res.family === 'gmm' ? { unit: res.unit, time: res.time, system: res.system, steps: res.steps, collapse: res.collapse, lag_min: res.lag_min, lag_max: res.lag_max, gmm_endo: lastRegReq?.params.gmm?.endo || [], gmm_pred: lastRegReq?.params.gmm?.pred || [] } : {}), fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...(res.family ? { family: res.family, tau: res.tau, lower: res.lower, upper: res.upper, exposure: res.exposure || '', pseudo_r2: res.pseudo_r2, ll: res.ll } : {}), ...extra,
   };
 }
 function addModel(res, name, extra) {
@@ -779,8 +797,8 @@ function buildCompareTable(opts = {}) {
     se: ms.map((m) => { const c = m.coefs.find((x) => x.name === n); return c ? `(${fmt(c.se, d)})` : ''; }),
   }));
   const feNames = [...new Set(ms.flatMap((m) => m.fe))];
-  const seLabel = (m) => ({ nw: `Newey-West (${m.se_lag})`, dk: `Driscoll-Kraay (${m.se_lag})`, iid: m.family ? 'Clássicos' : 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
-  const anyF = ms.some((m) => m.family), anyL = ms.some((m) => !m.family || m.family === 're'), anyP = ms.some((m) => m.pseudo_r2 !== null && m.pseudo_r2 !== undefined), num = (v, k) => (v === null || v === undefined ? '' : fmt(v, k));
+  const seLabel = (m) => ({ rdnn: 'Robustos ao viés', ai: 'Abadie-Imbens', sand: 'Robustos', windmeijer: 'Windmeijer', gmm1: 'Robustos', nw: `Newey-West (${m.se_lag})`, dk: `Driscoll-Kraay (${m.se_lag})`, iid: m.family ? 'Clássicos' : 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
+  const anyF = ms.some((m) => m.family || m.label), anyL = ms.some((m) => (!m.family && !m.label) || m.family === 're'), anyP = ms.some((m) => m.pseudo_r2 !== null && m.pseudo_r2 !== undefined), num = (v, k) => (v === null || v === undefined ? '' : fmt(v, k));
   const footer = [
     ...(anyF ? [['Modelo', ...ms.map(famName)]] : []),
     ...feNames.map((f) => [`EF: ${f}`, ...ms.map((m) => (m.fe.includes(f) ? 'Sim' : 'Não'))]),
@@ -954,6 +972,7 @@ function showSub(name) {
   if (name === 'car') { const r = $('#eco-car-root'); mountCartel(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._caRefresh) r._caRefresh(); }
   if (name === 'val') mountValidacao($('#eco-val-root'));
   if (name === 'rel') { const r = $('#eco-rel-root'); mountRelatorio(r, { getS: () => S, download, toast, mode: () => ecoMode, compare: compareForReport, otherModels: () => (S.cols.length ? models.filter((m) => m.base !== S.base).length : 0) }); }
+  if (name === 'cau') mountCausal($('#eco-cau-root'), { getS: () => S, api, setTable, columnsPayload, toast, download: (f, t) => download(f, enLines(t), 'text/plain;charset=utf-8'), addModel: (rec) => { models.push({ id: Date.now() + Math.random(), name: `(${models.length + 1})`, filter: '', weight: '', panel: null, cuts: null, base: S.base, ...rec, cluster: rec.cluster.map((c) => c.name) }); saveModels(); renderCompare(); toast(`Modelo adicionado (${models.length} na tabela).`); } });
   if (name === 'mod') { const r = $('#eco-mod-root'); mountModerno(r, { getS: () => S, api, setTable, columnsPayload, toast, download, chartConfig: eventChartConfig, chartPNG: eventChartPNG }); if (r._mdRefresh) r._mdRefresh(); }
   if (name === 'dem') { const r = $('#eco-dem-root'); mountDemanda(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._dmRefresh) r._dmRefresh(); }
   if (name === 'anti') { const r = $('#eco-anti-root'); mountAntitruste(r, () => S); if (r._atRefresh) r._atRefresh(); }
@@ -1044,7 +1063,7 @@ function init() {
   const host = document.getElementById('eco-root');
   if (!host || host.dataset.ready) return;
   host.dataset.ready = '1';
-  const st = document.createElement('style'); st.id = 'eco-style'; st.textContent = CSS + POST_CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.id = 'eco-style'; st.textContent = CSS + POST_CSS + CAUSAL_CSS; document.head.appendChild(st);
   host.innerHTML = skeleton();
   host.addEventListener('click', onClick);
   host.addEventListener('change', onChange);

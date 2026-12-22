@@ -16,6 +16,7 @@ const { PanelError, _internals: I } = P;
 const { dot, gaussInverse, encode, absorbInPlace, tCrit, tPvalue, fPvalue, chi2Pvalue, gammaQ, ibeta, compress, qrDecompose, fit, waldF,
   atomColumns, interactionColumns, expandTerm, keyAt, needCol } = I;
 const { ivFull } = require('./iv');
+const { gmmFull } = require('./gmm');
 const { reFull } = require('./re');
 const { glmFull, _glm: { pdf, cdf, qnorm } } = require('./glm');
 const X = require('./expr');
@@ -25,6 +26,10 @@ const isIV = f => /\([^()]*(?:\([^()]*\)[^()]*)*~/.test(String(f).split('~').sli
 
 /* ───────── modelo ───────── */
 function build(dados, params) {
+  if (params.family === 'gmm') { // só há sentido em testar os coeficientes
+    if (!['hyp', 'units'].includes((params.post || {}).kind)) throw new PanelError('No GMM dinâmico, use só o teste de hipótese. O efeito de longo prazo já sai no resultado.');
+    const g = gmmFull(dados, params); return Object.assign(g, { fam: 'gmm', lin: false, useZ: true, df: null, crit: Z95, p: g._names.length, units: [], fes: [] });
+  }
   const m = params.family === 're' ? reFull(dados, params) : params.family ? glmFull(dados, params) : isIV(params.formula) ? ivFull(dados, params) : P.estimateFull(dados, params);
   const n = m.n, fam = params.family || 'ols', lin = fam === 'ols' || fam === 're';
   m.fam = fam; m.lin = lin; m.iv = m.method === '2SLS'; m.w = m._w || new Float64Array(n).fill(1);
