@@ -32,6 +32,13 @@ const applyDiff = (y, poly) => {
 };
 
 // Autocorrelações parciais em (-1, 1) → coeficientes AR estacionários (Monahan, 1984).
+// Prazo do cálculo: o servidor atende um pedido por vez, e ordens altas com sazonalidade levariam minutos
+let deadline = Infinity;
+function withTimeLimit(ms, fn) {
+  deadline = Date.now() + ms;
+  try { return fn(); } finally { deadline = Infinity; }
+}
+
 const squash = v => v / Math.sqrt(1 + v * v);
 function pacfToAr(u) {
   let a = [];
@@ -168,7 +175,8 @@ function makeModel(w, o) {
     [0.5, -0.5].forEach(v => { if (q || Q) out.push(ar.map((a, i) => ((q && i === p) || (Q && i === p + q + P) ? v : a))); });
     return out;
   };
-  return { n, dim, read, exact, css, starts };
+  const timed = f => u => { if (Date.now() > deadline) throw new DataError('Modelo pesado demais para esta série. Use ordens menores ou menos períodos.'); return f(u); };
+  return { n, dim, read, exact: timed(exact), css: timed(css), starts };
 }
 
 const best = (f, starts) => starts.map(z => bfgs(f, z)).reduce((a, b) => (b.fx < a.fx - 1e-9 ? b : a));
@@ -335,4 +343,4 @@ function autoSarima(values, { s = 1, log = false } = {}, futureN = 6) {
   return res;
 }
 
-module.exports = { sarimaCompute, autoSarima, kpss, seasonalStrength };
+module.exports = { withTimeLimit, sarimaCompute, autoSarima, kpss, seasonalStrength };

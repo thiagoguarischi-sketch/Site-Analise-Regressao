@@ -47,6 +47,14 @@ export async function isAuthenticated() {
   return !!session;
 }
 
+// Salvar sem conta (modo demo ou sessão vencida): abre a tela de entrada e devolve true.
+// `resume` termina o salvamento depois do login; a tela ouve o evento em ui/dashboard.js.
+export async function askLogin(resume, reason = 'salvar') {
+  if (await isAuthenticated()) return false;
+  window.dispatchEvent(new CustomEvent('slope:login', { detail: { resume, reason } }));
+  return true;
+}
+
 export async function cloudGet(key, shared = false) {
   try {
     if (hasCloudStorage) {
@@ -93,6 +101,15 @@ export async function getUsers()                  { return (await cloudGet(USERS
 export async function setUsers(users)             { return await cloudSet(USERS_KEY, users, true); }
 export async function getSession()                { return await cloudGet(SESSION_KEY, false); }
 export async function setSession(user)            { await cloudSet(SESSION_KEY, user, false); }
+// Trabalho guardado só neste navegador (tabela comparativa, textos do relatório, registro de execuções).
+// Sai junto com a conta: em computador compartilhado, a próxima pessoa não pode ver.
+const LOCAL_WORK = ['slope_eco_models_v1', 'slope_eco_report_v1', 'slope_eco_log_v1'];
+export function hasLocalWork() {
+  try { return !['', '[]', '{}'].includes(localStorage.getItem(LOCAL_WORK[0]) || '') || !!localStorage.getItem(LOCAL_WORK[1]); } catch (_) { return false; }
+}
+export function clearLocalWork() {
+  try { LOCAL_WORK.forEach(k => localStorage.removeItem(k)); sessionStorage.removeItem('rl_pending_share'); } catch (_) { /* armazenamento bloqueado */ }
+}
 export async function clearSession()              { await cloudDel(SESSION_KEY, false); }
 export async function getUserAnalyses(uid)        { return (await cloudGet(STORAGE_KEY(uid), false)) || []; }
 export async function setUserAnalyses(uid, list)  { return await cloudSet(STORAGE_KEY(uid), list, false); }

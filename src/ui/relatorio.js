@@ -5,7 +5,7 @@ import { buildDocx, buildLatex, toBlocks } from './parecer.js';
 import { CAUSAL_SOURCES } from './causal.js';
 import { POST_SOURCES } from './leitura.js';
 import { ptText, enHtml, enDeep } from '../core/en.js';
-import { apiRequest, db } from '../services/supabaseService.js';
+import { apiRequest, askLogin } from '../services/supabaseService.js';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -294,8 +294,7 @@ export function mountRelatorio(root, ctx) {
     const m = mode(), f = F(), its = items(); btn.disabled = true;
     try {
       if (!its.length && !TEXTS.some((k) => f[k].trim())) throw new Error('rode uma análise ou escreva um texto antes.');
-      const { data: { session } } = await db.auth.getSession();
-      if (!session) throw new Error('entre com sua conta (o modo demo não salva).');
+      if (await askLogin(() => save(btn))) return;
       const { savedId, ...form } = f, pack = (g) => ({ v: 1, mode: m, form, items: its.map((x) => ({ sel: x.sel, k: x.k, html: g(x.html) })) });
       let dados = pack((h) => h), small = false;
       if (new Blob([JSON.stringify(dados)]).size > 900000) { small = true; dados = pack((h) => h.replace(/<img[^>]*>/g, '')); }

@@ -1,7 +1,7 @@
 // Modelos do Construtor na conta: salvar, listar, reabrir e excluir, sempre pelo servidor (BFF).
 // Vão a especificação (fórmula, amostra, variáveis criadas) e os resultados agregados. As linhas da base nunca são enviadas.
 
-import { apiRequest } from '../services/supabaseService.js';
+import { apiRequest, askLogin } from '../services/supabaseService.js';
 import { deleteAnalysisRequest, fetchAnalyses } from '../services/analysisService.js';
 import { exportSpec, applySpec, missingCols } from './construtor.js';
 
@@ -40,6 +40,7 @@ async function send(nome, dados, label_y) {
   return String(id || '');
 }
 async function guard(btn, fn) {
+  if (await askLogin(() => guard(btn, fn))) return;
   btn.disabled = true;
   try { await fn(); } catch (e) { C.toast(`Erro ao salvar: ${e.message}`, 'err'); } finally { btn.disabled = false; }
 }

@@ -2394,6 +2394,11 @@
     </div>
     <p class="auth-subtitle" data-i18n="auth-subtitle">Plataforma de análise estatística com sincronização em nuvem</p>
 
+    <div id="auth-ask" role="status" style="display:none;margin-bottom:16px;padding:10px 12px;border:1px solid var(--brd2);border-radius:10px;font-size:13px;line-height:1.5;color:var(--txt2);text-align:center">
+      <div id="auth-ask-msg"></div>
+      <button type="button" class="auth-link" style="background:none;border:none;cursor:pointer;font:inherit;padding:4px 0 0" id="auth-ask-back" onclick="closeAskLogin()"></button>
+    </div>
+
     <div class="auth-tabs" id="auth-tabs">
       <button class="auth-tab active" onclick="showAuthTab('login')" data-i18n="auth-tab-login">Entrar</button>
       <button class="auth-tab" onclick="showAuthTab('signup')" data-i18n="auth-tab-signup">Cadastrar</button>

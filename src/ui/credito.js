@@ -3,7 +3,7 @@
 
 import { API_BASE } from '../config/constants.js';
 import { enHtml } from '../core/en.js';
-import { db, apiRequest } from '../services/supabaseService.js';
+import { askLogin, db, apiRequest } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
 import { showToast } from './notifications.js';
 import { esc } from '../core/utils.js';
@@ -516,10 +516,9 @@ async function runAI() {
 
 const summaryOf = (r) => { const { rows, y, pd, isTest, columns, scorecard, loss, capital, stress, report, ...rest } = r; return rest; }; // só agregados
 async function save(e, btn = $('[data-act="save"]')) {
+  if (await askLogin(() => save(null, btn))) return;
   const r = S.res; S.name = $('#cr-name').value.trim() || 'Modelo de PD'; btn.disabled = true;
   try {
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) throw new Error('entre com sua conta (o modo demo não salva).');
     const dados = { ...summaryOf(r), k: r.fit.df };
     if (S.sc) dados.scorecard = stripScore(S.sc);
     if (Object.values(rep).some(Boolean)) dados.report = { ...rep };

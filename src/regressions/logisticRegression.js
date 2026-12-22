@@ -3,6 +3,7 @@
 import { mean, fmt, L, hideEl, fmtP, esc, sigStars } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
 import { showToast } from '../ui/notifications.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -345,6 +346,7 @@ async function lgGenerateAI(res) {
 
 export async function lgSaveAnalysis() {
   if (!lgLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(lgSaveAnalysis)) return;
   document.getElementById('lg-cloud-saving').style.display = 'flex';
   try {
     const res = lgLastResult;

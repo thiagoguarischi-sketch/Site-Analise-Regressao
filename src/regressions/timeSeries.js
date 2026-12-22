@@ -2,6 +2,7 @@
 
 import { arimaName, esc, L } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -839,6 +840,7 @@ async function stGenerateAI(res) {
 
 export async function stSaveAnalysis() {
   if (!stLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(stSaveAnalysis)) return;
   document.getElementById('st-cloud-saving').style.display = 'flex';
   try {
     const res = stLastResult;

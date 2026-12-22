@@ -3,6 +3,7 @@
 import { fmt, term, L, hideEl, esc } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -268,6 +269,7 @@ async function qrGenerateAI(res) {
 
 export async function qrSaveAnalysis() {
   if (!qrLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(qrSaveAnalysis)) return;
   document.getElementById('qr-cloud-saving').style.display = 'flex';
   try {
     const res = qrLastResult;

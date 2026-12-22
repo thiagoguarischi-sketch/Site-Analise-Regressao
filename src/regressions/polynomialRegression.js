@@ -2,6 +2,7 @@
 
 import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -338,6 +339,7 @@ async function poGenerateAI(res) {
 
 export async function poSaveAnalysis() {
   if (!poLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(poSaveAnalysis)) return;
   document.getElementById('po-cloud-saving').style.display = 'flex';
   try {
     const res = poLastResult;

@@ -4,6 +4,7 @@
 import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -327,6 +328,7 @@ export function setViewMode(mode) {
 
 export async function saveAnalysis() {
   if (!lastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(saveAnalysis)) return;
   showCloudSaving(true);
   try {
     const name = document.getElementById('analysis-name').value || 'Análise sem nome';
@@ -942,6 +944,7 @@ async function mGenerateAI(res) {
 
 export async function mSaveAnalysis() {
   if (!mLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(mSaveAnalysis)) return;
   document.getElementById('m-cloud-saving').style.display = 'flex';
   try {
     const res = mLastResult;

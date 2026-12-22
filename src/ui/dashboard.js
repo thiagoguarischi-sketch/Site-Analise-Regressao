@@ -4,7 +4,7 @@ import {
   signUp, signIn, signOut, getCurrentUser, authMsg,
 } from '../services/authService.js';
 import { deleteAccountRequest } from '../services/analysisService.js';
-import { db, setSession, clearSession, isAuthenticated } from '../services/supabaseService.js';
+import { db, setSession, clearSession, clearLocalWork, hasLocalWork, isAuthenticated } from '../services/supabaseService.js';
 import { showToast } from './notifications.js';
 import { L } from '../core/utils.js';
 import { loadHistory, updateProfileStats } from './tables.js';
@@ -280,7 +280,46 @@ export async function doDemo() {
   await loginUser(demoUser);
 }
 
+// ── Salvar sem conta: entrada por cima da tela, sem perder o trabalho ──
+let _ask = null; // pedidos à espera de login: [{ resume, cancel }]
+const ASK = {
+  salvar: () => L('Para salvar, entre ou crie uma conta. Seu trabalho continua aberto e será salvo em seguida.', 'To save, log in or create an account. Your work stays open and will be saved right after.'),
+  linhas: () => L('Sem conta, o cálculo aceita até 500 linhas. Entre ou crie uma conta para continuar.', 'Without an account, calculations accept up to 500 rows. Log in or create an account to continue.'),
+  recurso: () => L('ARIMA automático e teste de previsão precisam de conta. Entre ou crie uma para continuar.', 'Automatic ARIMA and forecast testing need an account. Log in or create one to continue.'),
+  cota: () => L('Você atingiu o limite de cálculos sem conta. Entre ou crie uma conta para continuar, ou espere até 15 minutos.', 'You reached the calculation limit without an account. Log in or create one to continue, or wait up to 15 minutes.'),
+};
+
+window.addEventListener('slope:login', e => {
+  const { reason, resume, cancel } = e.detail || {};
+  if (_ask) { _ask.push({ resume, cancel }); return; } // vários cálculos ao mesmo tempo: uma tela só
+  _ask = [{ resume, cancel }];
+  document.getElementById('auth-ask-msg').textContent = (ASK[reason] || ASK.salvar)();
+  document.getElementById('auth-ask-back').textContent = reason === 'salvar' ? L('← Voltar sem salvar', '← Go back without saving') : L('← Voltar', '← Go back');
+  document.getElementById('auth-ask').style.display = '';
+  document.querySelector('#form-login .btn-demo').style.display = 'none';
+  document.querySelector('#form-login .auth-divider').style.display = 'none';
+  showAuthTab('login');
+  document.getElementById('auth-overlay').classList.remove('hidden');
+  document.getElementById('login-email').focus();
+});
+
+function endAsk() {
+  const a = _ask; _ask = null;
+  document.getElementById('auth-ask').style.display = 'none';
+  document.querySelectorAll('#form-login .btn-demo, #form-login .auth-divider').forEach(n => { n.style.display = ''; });
+  return a;
+}
+export function closeAskLogin() { (endAsk() || []).forEach(a => a.cancel?.()); document.getElementById('auth-overlay').classList.add('hidden'); }
+
+// Conta confirmada pelo link do e-mail, em outra aba: esta aba entra ao voltar para ela
+window.addEventListener('focus', async () => {
+  if (!_ask || document.getElementById('btn-login').disabled || document.getElementById('btn-signup').disabled) return;
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user && _ask) await loginUser(session.user);
+});
+
 export async function loginUser(user) {
+  const ask = _ask ? endAsk() : null;
   try {
     currentUser = {
       uid: user.id || user.uid,
@@ -308,10 +347,12 @@ export async function loginUser(user) {
     document.getElementById('profile-card-password').style.display = demoOnly;
     document.getElementById('btn-excluir-conta').style.display     = demoOnly;
 
-    initRows();
+    if (!ask) initRows(); // com trabalho aberto, as tabelas ficam como estão
 
     try { await loadHistory(); } catch (e) { console.warn('loadHistory error:', e); }
     try { await updateProfileStats(); } catch (e) { console.warn('updateProfileStats error:', e); }
+
+    if (ask) { await Promise.all(ask.map(a => a.resume?.())); return; }
 
     const loadedShared = await checkPendingSharedAnalysis().catch(() => false);
     if (!loadedShared) switchTab('guia', document.getElementById('btn-guia'));
@@ -322,11 +363,13 @@ export async function loginUser(user) {
 }
 
 export async function doLogout() {
-  if (!confirm(L('Deseja sair da sua conta?', 'Log out of your account?'))) return;
+  const warn = hasLocalWork() ? L('\n\nA tabela comparativa e os textos do relatório que não foram salvos na conta serão apagados deste navegador.', '\n\nThe comparison table and report texts not saved to your account will be deleted from this browser.') : '';
+  if (!confirm(L('Deseja sair da sua conta?', 'Log out of your account?') + warn)) return;
   await signOut();
   currentUser = null;
   await clearSession();
-  window.location.href = 'landing.html';
+  clearLocalWork();
+  window.location.replace('landing.html'); // sem volta pelo botão do navegador
 }
 
 export async function deleteAccount() {
@@ -347,7 +390,7 @@ export async function deleteAccount() {
   currentUser = null;
   showToast(window.t('toast-deleted'), 'info');
   // Recarrega: dados e análises desta conta não podem ficar na memória para a próxima pessoa
-  setTimeout(() => { window.location.href = 'landing.html'; }, 1500);
+  setTimeout(() => { clearLocalWork(); window.location.replace('landing.html'); }, 1500);
 }
 
 // ── Profile ──

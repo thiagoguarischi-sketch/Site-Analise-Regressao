@@ -5,7 +5,7 @@
 import {
   showAuthTab, togglePw, updatePwStrength,
   doLogin, doSignup, doForgot, doResetPw, doDemo,
-  doLogout, deleteAccount, saveProfile, changePw,
+  doLogout, deleteAccount, saveProfile, changePw, closeAskLogin,
   tryRestoreSession, switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
 } from './ui/dashboard.js';
@@ -92,7 +92,7 @@ Object.assign(window, {
   // Auth / dashboard
   showAuthTab, togglePw, updatePwStrength,
   doLogin, doSignup, doForgot, doResetPw, doDemo,
-  doLogout, deleteAccount, saveProfile, changePw,
+  doLogout, deleteAccount, saveProfile, changePw, closeAskLogin,
   switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
   showToast, toggleTheme, applyEnglish,

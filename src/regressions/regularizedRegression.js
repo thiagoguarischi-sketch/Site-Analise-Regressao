@@ -4,6 +4,7 @@
 import { fmt, L, rmse } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
+import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
 import {
@@ -259,6 +260,7 @@ function rrRenderResults(res) {
 
 export async function rrSaveAnalysis() {
   if (!rrLastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
+  if (await askLogin(rrSaveAnalysis)) return;
   document.getElementById('rr-cloud-saving').style.display = 'flex';
   try {
     const res = rrLastResult;

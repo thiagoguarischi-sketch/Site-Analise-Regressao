@@ -1,7 +1,16 @@
 // Thin client: delegates all statistical computation to the backend.
 // Keeps proprietary algorithms server-side and out of browser DevTools.
 
-import { apiRequest } from './supabaseService.js';
+import { authHeaders } from './supabaseService.js';
+import { API_BASE } from '../config/constants.js';
+import { L } from '../core/utils.js';
+
+// Como seguir sem conta, para quem fecha a tela de entrada
+const HINT = {
+  linhas: () => L('sem conta, use até 500 linhas.', 'without an account, use up to 500 rows.'),
+  recurso: () => L('sem conta, use o ARIMA com ordens manuais. O teste de previsão exige conta.', 'without an account, use ARIMA with manual orders. Forecast testing requires an account.'),
+  cota: () => L('limite sem conta atingido. Espere até 15 minutos.', 'limit without an account reached. Wait up to 15 minutes.'),
+};
 
 /**
  * Run a statistical analysis on the server.
@@ -13,6 +22,16 @@ import { apiRequest } from './supabaseService.js';
  * @returns {Promise<object>} The result object (same shape as the former local compute functions)
  */
 export async function analyze(tipo, params, dados) {
-  const json = await apiRequest('/analyze', 'POST', { tipo, params, dados });
-  return json.result;
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(await authHeaders()) }, body: JSON.stringify({ tipo, params, dados }) });
+  } catch (_) { throw new Error(L('o servidor não respondeu.', 'the server did not respond.')); }
+  const json = await res.json().catch(() => ({}));
+  if (res.ok) return json.result;
+  if (json.code !== 'login') throw new Error(json.error || `HTTP ${res.status}`);
+  // Trava do modo demo: abre a entrada e, depois do login, refaz este mesmo cálculo
+  return new Promise((ok, no) => window.dispatchEvent(new CustomEvent('slope:login', { detail: {
+    reason: json.reason, resume: () => analyze(tipo, params, dados).then(ok, no),
+    cancel: () => no(new Error(HINT[json.reason]?.() || L('entre com sua conta para continuar.', 'log in to continue.'))),
+  } })));
 }
