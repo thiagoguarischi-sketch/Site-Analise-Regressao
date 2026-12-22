@@ -26,6 +26,7 @@ import { loadShareList, shareRerender, copyShareLink, copyShareText, previewShar
 import { loadFriendsPanel, friendsRerender, searchFriends, sendFriendRequest, acceptFriendRequest, rejectFriendRequest, removeFriend, openChat, closeChat, sendMessage } from './ui/friends.js';
 import { loadHistory, updateProfileStats } from './ui/tables.js';
 import { rethemeCharts } from './charts/tema.js';
+import { applyEnglish } from './core/en.js';
 import { yfSearchInput, yfAddTicker, yfRemoveTicker, yfLoadAll, yfSwitchView, yfToggleNormalize, yfImportOne, yfOnModelChange, yfImportPair, yfRerender } from './ui/yahooFinance.js';
 import { bcbSearchInput, bcbAddSerie, bcbRemoveSerie, bcbLoadAll, bcbSwitchView, bcbToggleNormalize, bcbImportOne, bcbOnModelChange, bcbImportPair, bcbRerender } from './ui/bcbFinance.js';
 import { crossRefresh, crossUpdateSeries, crossImportPair, crossSTModelChange, crossSTSrcChange, crossVarSrcChange, crossAddVarSeries, crossRemoveVarSeries, crossImportST } from './ui/crossImport.js';
@@ -94,7 +95,7 @@ Object.assign(window, {
   doLogout, deleteAccount, saveProfile, changePw,
   switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
-  showToast, toggleTheme,
+  showToast, toggleTheme, applyEnglish,
 
   // Linear simples — formulário e import
   initRows, addRow, addRowTop, clearRows: clearRowsWrapper, setRows, getData, updateCount, loadExample,
@@ -243,6 +244,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btn = document.getElementById('theme-toggle');
     if (btn) btn.textContent = '☀';
   }
+  window.addEventListener('slope:lang', () => rethemeCharts());
+  applyEnglish();
   mInitState();
   lgInitState();
   poInitRows();

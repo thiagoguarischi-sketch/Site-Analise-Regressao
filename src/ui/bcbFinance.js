@@ -255,7 +255,7 @@ function _renderNormal() {
           <div class="yf-card-nm">${esc(nome.length > 32 ? nome.slice(0,30)+'…' : nome)}</div>
         </div>
         <div style="text-align:right">
-          <div class="yf-card-price">${last.toLocaleString('pt-BR', {maximumFractionDigits:4})}${unit ? ' ' + unit : ''}</div>
+          <div class="yf-card-price">${last.toLocaleString(document.documentElement.lang || 'pt-BR', {maximumFractionDigits:4})}${unit ? ' ' + unit : ''}</div>
           <div style="font-size:12px;color:${pos ? 'var(--y)' : 'var(--acc)'};font-weight:600">${pos?'+':''}${chg.toFixed(2)}%</div>
         </div>
       </div>
@@ -351,7 +351,7 @@ function _renderCompare() {
             label:  ctx  => ` ${ctx.dataset.label}: ${
               _normalized
                 ? ctx.parsed.y.toFixed(2) + '%'
-                : ctx.parsed.y.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+                : ctx.parsed.y.toLocaleString(document.documentElement.lang || 'pt-BR', { maximumFractionDigits: 4 })
             }`,
           },
         },

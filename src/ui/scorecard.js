@@ -7,9 +7,9 @@ import { toNum } from './econometria.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
-const nf = (x, d = 3) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const vf = (x) => (ok(x) ? x.toLocaleString('pt-BR', { maximumFractionDigits: 4 }) : '–');
-const int = (x) => (ok(x) ? Math.round(x).toLocaleString('pt-BR') : '–');
+const nf = (x, d = 3) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const vf = (x) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { maximumFractionDigits: 4 }) : '–');
+const int = (x) => (ok(x) ? Math.round(x).toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const pf = (p) => (!ok(p) ? '–' : p < 0.001 ? '<0,001' : nf(p, 3));
 // Campos digitados em pt-BR: "3.000" é três mil
@@ -55,7 +55,7 @@ const ivWord = (x) => (x < 0.02 ? 'irrelevante' : x < 0.1 ? 'fraco' : x < 0.3 ? 
 const main = (s) => s.test || s.train || {};
 
 export function scoreSection({ r, sc, cfg, live }) {
-  const inp = (k, l, v) => `<label class="f">${l}<input type="text" inputmode="decimal" data-sc="${k}" value="${esc(String(v).replace('.', ','))}"></label>`;
+  const inp = (k, l, v) => `<label class="f">${l}<input type="text" inputmode="decimal" data-sc="${k}" value="${esc(String(v).replace('.', document.documentElement.lang === 'en' ? '.' : ','))}"></label>`;
   const config = live ? card('🎯', `Scorecard${r.demo ? ' <span class="eco-badge cat">dados fictícios</span>' : ''}`, `
     <div class="eco-note" style="margin:0 0 10px;font-size:12.5px">Transforma o risco em pontos. Mais pontos, menor risco. Usa as variáveis e as amostras da aba 1.</div>
     <div class="eco-grid2">
@@ -101,7 +101,7 @@ export function scoreSection({ r, sc, cfg, live }) {
   </div>`)}
   ${card('🧮', 'Pontuar um cliente', `<div class="eco-grid2">${used.map((v, i) => { const q = arr(v.bins).filter((b) => !b.missing), miss = arr(v.bins).some((b) => b.missing); return `<label class="f">${esc(v.name)}${v.type === 'cat'
     ? `<select data-ssim="${i}">${q.flatMap((b) => arr(b.levels)).map((l) => `<option value="v${esc(l)}">${esc(l)}</option>`).join('')}${miss ? '<option value="">sem informação</option>' : ''}</select>`
-    : `<input type="text" inputmode="decimal" data-ssim="${i}" value="${esc(String(v.median ?? '').replace('.', ','))}">`}</label>`; }).join('')}</div><div id="sc-sim" style="margin-top:12px" aria-live="polite"></div>`)}
+    : `<input type="text" inputmode="decimal" data-ssim="${i}" value="${esc(String(v.median ?? '').replace('.', document.documentElement.lang === 'en' ? '.' : ','))}">`}</label>`; }).join('')}</div><div id="sc-sim" style="margin-top:12px" aria-live="polite"></div>`)}
   ${card('💾', 'Salvar e exportar', `<div class="eco-row">${live ? '<button class="btn-primary" data-act="save">Salvar no histórico</button>' : ''}<button class="btn-ghost" data-act="xlsx">Excel</button>${live ? '<button class="btn-ghost" data-act="csv">CSV com pontuação</button>' : ''}</div>
     <div class="eco-note">Salva junto com o modelo de PD, com o nome da aba 2. Clientes sem algum dado não entram na lista exportada.</div>
     <div class="eco-note">Conferido contra optbinning, statsmodels e scikit-learn, em 3 bases simuladas. Fator ${nf(sc.factor, 4)}; deslocamento ${nf(sc.offset, 2)}; ${int(p.baseScore)} pontos = ${vf(p.baseOdds)} bons por mau.</div>`)}`;

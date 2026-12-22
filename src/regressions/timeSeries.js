@@ -252,7 +252,7 @@ function varRebuildTable(clear = false) {
     `display:grid;grid-template-columns:${gtc};gap:6px;align-items:center;padding:4px 0 2px`;
   headerEl.innerHTML =
     `<span></span>
-     <div class="data-header-label" style="text-align:center">Período</div>` +
+     <div class="data-header-label" style="text-align:center">${L('Período', 'Period')}</div>` +
     Array.from({ length: varK }, (_, i) => {
       const name = varNames[i] ?? `Var ${i + 1}`;
       return `<div class="data-header-label" style="padding:0;text-align:center">

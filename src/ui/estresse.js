@@ -7,9 +7,9 @@ import { toNum, isMiss, numReader } from './econometria.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
-const nf = (x, d = 2) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 2) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const sn = (x, d = 1) => (ok(x) ? `${x > 0 ? '+' : ''}${nf(x, d)}`.replace('-', '−') : '–');
-const int = (x) => (ok(x) ? Math.round(x).toLocaleString('pt-BR') : '–');
+const int = (x) => (ok(x) ? Math.round(x).toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const pf = (p) => (!ok(p) ? '–' : p < 0.001 ? '&lt;0,001' : nf(p, 3));
 const money = (x) => (!ok(x) ? '–' : Math.abs(x) >= 1e9 ? `${nf(x / 1e9)} bi` : Math.abs(x) >= 1e6 ? `${nf(x / 1e6)} mi` : int(x));
@@ -188,7 +188,7 @@ export const stressSummary = (st) => { const s = arr(st && st.scenarios).find((q
 export function stressSheets(st) {
   const cols = [{ name: 'Normal', ...st.base }, ...arr(st.scenarios)], L = st.link, row = (l, f) => [l, ...cols.map(f)];
   const out = [['Teste de estresse', [['Medida', ...cols.map((s) => s.name)], ...arr(L && L.vars).map((v, j) => row(v.name, (s) => (s === cols[0] ? v.ref : s.x ? s.x[j] : null))), row('Choque (log-chance)', (s) => s.shift), row('PD média', (s) => s.pd), row('PD IC 95% inf.', (s) => (s.lo ? s.lo.pd : null)), row('PD IC 95% sup.', (s) => (s.hi ? s.hi.pd : null)), row('Acréscimo da LGD', (s) => s.lgdAdd), row('Perda esperada', (s) => s.el), row('Perda inesperada', (s) => s.ul), row('Perda total', (s) => s.total),
-    ...arr(st.bands).map((b, i) => row(`Clientes na faixa ${b.label}`, (s) => arr(s.share)[i]))]]];
+    ...arr(st.bands).map((b, i) => row(`Clientes na faixa ${String(b.label).replace(/^Faixa /, '')}`, (s) => arr(s.share)[i]))]]];
   if (L) out.push(['Economia e calote', [['Série', 'Coeficiente', 'Erro-padrão', 'p-valor', 'Referência', 'Mínimo', 'Máximo'], ...L.vars.map((v) => [v.name, v.b, v.se, v.p, v.ref, v.min, v.max]), [`R² = ${nf(L.r2, 3)}`], ['Período', 'Calote ocorrido', 'Estimado pela economia'], ...L.path.map((q) => [q.label, q.obs, q.fit])]]);
   return out;
 }

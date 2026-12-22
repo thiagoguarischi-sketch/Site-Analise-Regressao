@@ -61,7 +61,7 @@ export async function callAI(prompt) {
         'Authorization': `Bearer ${session?.access_token || SUPABASE_ANON_KEY}`,
         'apikey': SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt: L(prompt, prompt + '\n\nAnswer in English.') }),
       signal: controller.signal,
     });
     clearTimeout(timeout);

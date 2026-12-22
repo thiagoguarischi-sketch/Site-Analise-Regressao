@@ -7,9 +7,9 @@ import { toNum } from './econometria.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
-const nf = (x, d = 3) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const vf = (x) => (ok(x) ? x.toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2 }) : '–');
-const int = (x) => (ok(x) ? Math.round(x).toLocaleString('pt-BR') : '–');
+const nf = (x, d = 3) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const vf = (x) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { maximumFractionDigits: Math.abs(x) >= 100 ? 0 : 2 }) : '–');
+const int = (x) => (ok(x) ? Math.round(x).toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const money = (x) => (!ok(x) ? '–' : Math.abs(x) >= 1e9 ? `${nf(x / 1e9, 2)} bi` : Math.abs(x) >= 1e6 ? `${nf(x / 1e6, 2)} mi` : int(x));
 const kpi = (b, v, note = '') => `<div class="eco-kpi"><b>${b}</b><span>${v}</span>${note ? `<div class="eco-note" style="margin-top:3px">${note}</div>` : ''}</div>`;
@@ -69,7 +69,7 @@ export function newSection({ r, sc, np }) {
   ${card('📋', 'Resumo', `<div class="eco-kpis">${kpi('Clientes com PD', `${int(good.length)} de ${int(x.n)}`)}${kpi('PD média', pc(mean, 2), `estimação: ${pc(dev.pdMean, 2)}`)}${kpi(x.score ? 'PSI dos ratings' : 'PSI da PD', nf(x.psi), psiWord(x.psi))}${x.score ? kpi('Pontuação média', int(x.score.reduce((s, v) => s + v, 0) / x.n)) : ''}${t ? kpi('Perda esperada', money(t.el), `${pc(t.elRate, 2)} de ${money(t.ead)}`) : ''}</div>
     ${[...arr(x.warnings), ...arr(np.el && np.el.warnings)].map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('')}
     <div class="eco-note">PSI: até 0,10 estável; acima de 0,25, reveja o modelo. Convenção usual. Sem calotes observados, o acerto ainda não pode ser medido.</div>`)}
-  ${card('🚦', 'Decisão', `<label class="f" style="max-width:280px">PD máxima para aprovar, %<input type="text" inputmode="decimal" id="np-cut" value="${String(c.cut).replace('.', ',')}"></label><div id="np-dec" style="margin-top:12px" aria-live="polite"></div><div class="eco-note">Regra só de risco. Não considera preço, política interna nem fraude.</div>`)}
+  ${card('🚦', 'Decisão', `<label class="f" style="max-width:280px">PD máxima para aprovar, %<input type="text" inputmode="decimal" id="np-cut" value="${String(c.cut).replace('.', document.documentElement.lang === 'en' ? '.' : ',')}"></label><div id="np-dec" style="margin-top:12px" aria-live="polite"></div><div class="eco-note">Regra só de risco. Não considera preço, política interna nem fraude.</div>`)}
   ${x.ratings ? card('🏷️', 'Ratings: antes e agora', `<div class="cr-chart"><canvas id="np-ch" role="img" aria-label="Distribuição dos ratings na estimação e na carteira nova"></canvas></div>
     <div class="eco-scroll" style="max-height:none;margin-top:10px"><table class="eco-tbl"><thead><tr><th>Rating</th><th>Clientes</th><th>Carteira nova</th><th>Estimação</th><th>PD média</th></tr></thead><tbody>${x.ratings.map((g) => `<tr><td><b>${esc(g.grade)}</b></td><td>${int(g.n)}</td><td>${pc(g.share)}</td><td>${pc(g.shareDev)}</td><td>${pc(g.pd, 2)}</td></tr>`).join('')}</tbody></table></div>`) : ''}
   ${card('🔎', 'Mudança por variável', `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>PSI</th><th>Média antes</th><th>Média agora</th><th>Sem informação</th><th>Categoria nova</th><th>Fora da faixa</th></tr></thead><tbody>${arr(x.drift).slice().sort((a, b) => (b.csi || 0) - (a.csi || 0)).map((d) => `<tr><td>${esc(d.name)}</td><td>${ok(d.csi) ? `${nf(d.csi)} <span class="eco-note" style="display:inline">${psiWord(d.csi)}</span>` : '–'}</td><td>${vf(d.meanDev)}</td><td>${vf(d.meanNew)}</td><td>${int(d.missing)}</td><td>${int(d.unseen)}</td><td>${int(d.outside)}</td></tr>`).join('')}</tbody></table></div>${x.score ? '' : '<div class="eco-note">O PSI por variável exige o scorecard.</div>'}`)}

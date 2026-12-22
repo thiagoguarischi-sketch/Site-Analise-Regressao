@@ -7,8 +7,8 @@ import { toNum } from './econometria.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
-const nf = (x, d = 2) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const int = (x) => (ok(x) ? Math.round(x).toLocaleString('pt-BR') : '–');
+const nf = (x, d = 2) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const int = (x) => (ok(x) ? Math.round(x).toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const money = (x) => (!ok(x) ? '–' : Math.abs(x) >= 1e9 ? `${nf(x / 1e9)} bi` : Math.abs(x) >= 1e6 ? `${nf(x / 1e6)} mi` : int(x));
 const ptNum = (s) => toNum(/^\s*-?\d{1,3}(\.\d{3})+\s*$/.test(s) ? s.replace(/\./g, '') : s);

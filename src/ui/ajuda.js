@@ -1,3 +1,4 @@
+import { ptText } from '../core/en.js';
 // Ajuda contextual: botão "?" ao lado dos títulos dos testes, com o que é, quando usar, como ler e cuidados.
 // Os botões são inseridos automaticamente (MutationObserver) a partir do texto do título.
 
@@ -135,7 +136,7 @@ export function initHelp(container) {
   const scan = () => {
     container.querySelectorAll('.card-title > span, h4.eco-h, summary').forEach((el) => {
       if (el.dataset.hp) return; el.dataset.hp = '1';
-      const txt = el.textContent.replace(/\s+/g, ' ').trim();
+      const txt = ptText(el).replace(/\s+/g, ' ').trim();
       const rule = RULES.find(([re]) => re.test(txt)); if (!rule) return;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'eco-help'; b.dataset.help = rule[1]; b.title = 'O que é isto?'; b.setAttribute('aria-label', 'Ajuda: ' + txt); b.textContent = '?';
       el.appendChild(b);

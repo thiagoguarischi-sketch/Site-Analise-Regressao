@@ -13,6 +13,7 @@ import { mountCartel } from './cartel.js';
 import { mountGeo } from './geo.js';
 import { mountEntrada } from './entrada.js';
 import { initHelp } from './ajuda.js';
+import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
 import { mountValidacao } from './validacao.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 
@@ -67,6 +68,7 @@ const fmtP = (p) => (p === null || p === undefined || !Number.isFinite(p)) ? '�
 const stars = (p) => (p === null || p === undefined || !Number.isFinite(p)) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '';
 
 function download(filename, content, mime = 'text/plain;charset=utf-8') {
+  if (/\.csv$/.test(filename)) content = enCsv(content);
   const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -140,7 +142,7 @@ function setTable(rows) {
   rows = rows.filter((r) => r && r.some((v) => !isMiss(v)));
   if (rows.length < 2) throw new Error('A tabela precisa de um cabeçalho e ao menos 1 linha.');
   const header = rows[0], body = rows.slice(1);
-  if (body.length > MAX_ROWS) throw new Error(`Máximo de ${MAX_ROWS.toLocaleString('pt-BR')} linhas.`);
+  if (body.length > MAX_ROWS) throw new Error(`Máximo de ${MAX_ROWS.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas.`);
   const ncol = Math.min(header.length, MAX_COLS);
   const used = new Set();
   const cols = [], data = {}, types = {};
@@ -179,7 +181,7 @@ async function importFile(file) {
     } else {
       setTable(parseDelimited(await readText(file)));
     }
-    toast(`${S.n.toLocaleString('pt-BR')} linhas × ${S.cols.length} colunas carregadas.`);
+    toast(`${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${S.cols.length} colunas carregadas.`);
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -502,7 +504,7 @@ function renderAll() {
 function renderData() {
   const info = $('#eco-datainfo'), wrap = $('#eco-gridwrap');
   if (!S.cols.length) { info.textContent = 'Nenhum dado carregado.'; wrap.innerHTML = ''; return; }
-  info.textContent = `${S.n.toLocaleString('pt-BR')} linhas × ${S.cols.length} colunas`;
+  info.textContent = `${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${S.cols.length} colunas`;
   const showC = S.cols.slice(0, GRID_COLS), showR = Math.min(S.n, GRID_ROWS);
   let h = '<div class="eco-scroll"><table class="eco-grid"><thead><tr><th style="width:44px"></th>';
   showC.forEach((c, j) => { h += `<th><input data-hc="${j}" value="${esc(c)}" title="Renomear coluna"><span class="eco-badge ${S.types[c]}">${S.types[c] === 'num' ? 'num' : 'cat'}</span></th>`; });
@@ -513,7 +515,7 @@ function renderData() {
     h += '</tr>';
   }
   h += '</tbody></table></div>';
-  if (S.n > showR || S.cols.length > showC.length) h += `<div class="eco-note">Prévia: ${showR} de ${S.n.toLocaleString('pt-BR')} linhas e ${showC.length} de ${S.cols.length} colunas. Todos os dados são usados na estimação.</div>`;
+  if (S.n > showR || S.cols.length > showC.length) h += `<div class="eco-note">Prévia: ${showR} de ${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas e ${showC.length} de ${S.cols.length} colunas. Todos os dados são usados na estimação.</div>`;
   h += `<div class="eco-row" style="margin-top:8px"><button class="btn-ghost" data-act="addrow">+ linha</button><button class="btn-ghost" data-act="addcol">+ coluna</button></div>`;
   wrap.innerHTML = h;
 }
@@ -590,7 +592,7 @@ function modelSummaryHTML(res) {
   const seLbl = { iid: 'homocedásticos', hc1: 'robustos HC1', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type] || res.se_type;
   const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
   let h = '<div class="eco-kpis">' +
-    kp('Observações (N)', res.n.toLocaleString('pt-BR')) +
+    kp('Observações (N)', res.n.toLocaleString(document.documentElement.lang || 'pt-BR')) +
     kp('R²', fmt(res.r2, 4)) + kp('R² ajustado', fmt(res.r2_adj, 4)) +
     (res.r2_within !== null ? kp('R² within', fmt(res.r2_within, 4)) : '') +
     (res.f_stat !== null ? kp('F (Wald conjunto)', `${fmt(res.f_stat, 2)} <small>p ${fmtP(res.f_p)}</small>`) : '') +
@@ -650,7 +652,7 @@ async function importOfficial() {
   try {
     const r = await api('/import-url', { params });
     setTable(r.kind === 'rows' ? r.rows : parseDelimited(r.text));
-    toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${S.n.toLocaleString('pt-BR')} linhas, ${S.cols.length} colunas.`);
+    toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas, ${S.cols.length} colunas.`);
   } catch (err) { toast(err.message, 'err'); }
 }
 
@@ -843,7 +845,7 @@ function renderDidResult() {
   const pre = res.event_study.pre_test;
   let h = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(255,194,84,.15)">🎯</div><span>Efeito médio do tratamento (DiD)</span></div>
     <div class="eco-kpis">${k ? kp('Coeficiente DiD', `${fmt(k.coef, 4)}<i class="st">${stars(k.p)}</i>`) + kp('Erro-padrão', fmt(k.se, 4)) + kp('p-valor', fmtP(k.p)) + kp('IC 95%', `[${fmt(k.ci_low, 3)}; ${fmt(k.ci_high, 3)}]`) : ''}
-    ${kp('Observações', m.n.toLocaleString('pt-BR'))}${m.treated_units !== null ? kp('Unidades tratadas / controle', `${m.treated_units} / ${m.control_units}`) : ''}${kp('R²', fmt(res.did.r2, 4))}</div>
+    ${kp('Observações', m.n.toLocaleString(document.documentElement.lang || 'pt-BR'))}${m.treated_units !== null ? kp('Unidades tratadas / controle', `${m.treated_units} / ${m.control_units}`) : ''}${kp('R²', fmt(res.did.r2, 4))}</div>
     ${m.warnings.map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('')}
     <div class="eco-row" style="margin-top:10px"><button class="btn-primary" data-act="did-add">Adicionar DiD à tabela comparativa</button></div></div>
     <div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(124,131,253,.15)">📉</div><span>Event Study</span></div>
@@ -877,7 +879,7 @@ function buildCompareTable(opts = {}) {
   const footer = [
     ...feNames.map((f) => [`EF: ${f}`, ...ms.map((m) => (m.fe.includes(f) ? 'Sim' : 'Não'))]),
     ['Erros-padrão', ...ms.map(seLabel)],
-    ['Observações (N)', ...ms.map((m) => m.n.toLocaleString('pt-BR'))],
+    ['Observações (N)', ...ms.map((m) => m.n.toLocaleString(document.documentElement.lang || 'pt-BR'))],
     ['R²', ...ms.map((m) => fmt(m.r2, 3))],
     ['R² ajustado', ...ms.map((m) => fmt(m.r2_adj, 3))],
   ];
@@ -910,14 +912,14 @@ function toLatex(t) {
   const L = [];
   L.push('% Requer: \\usepackage{booktabs}', '\\begin{table}[htbp]', '\\centering', '\\caption{Resultados das estimações}', `\\begin{tabular}{l${'c'.repeat(m)}}`, '\\toprule');
   L.push(t.header.map((x, i) => (i ? texEsc(x) : '')).join(' & ') + ' \\\\', '\\midrule');
-  L.push(t.dep.map((x, i) => (i ? texEsc(x) : 'Variável dependente')).join(' & ') + ' \\\\', '\\midrule');
+  L.push(t.dep.map((x, i) => texEsc(x)).join(' & ') + ' \\\\', '\\midrule');
   t.rows.forEach((r) => {
     L.push([texEsc(r.label), ...r.coef.map(texStars)].join(' & ') + ' \\\\');
     L.push(['', ...r.se.map(texEsc)].join(' & ') + ' \\\\');
   });
   L.push('\\midrule');
   t.footer.forEach((r) => L.push(r.map((x, i) => (i ? texEsc(x) : texEsc(x))).join(' & ') + ' \\\\'));
-  L.push('\\bottomrule', `\\multicolumn{${m + 1}}{l}{\\footnotesize ${texEsc('Erros-padrão entre parênteses.')} $^{*}p<0.10$; $^{**}p<0.05$; $^{***}p<0.01$.} \\\\`, '\\end{tabular}', '\\end{table}');
+  L.push('\\bottomrule', `\\multicolumn{${m + 1}}{l}{\\footnotesize ${texEsc(isEn() ? en('Erros-padrão entre parênteses.') : 'Erros-padrão entre parênteses.')} $^{*}p<0.10$; $^{**}p<0.05$; $^{***}p<0.01$.} \\\\`, '\\end{tabular}', '\\end{table}');
   return L.join('\n');
 }
 
@@ -974,7 +976,7 @@ function renderCompare() {
   const body = $('#eco-cmp-body'); if (!body) return;
   if (!models.length) { body.innerHTML = '<div class="eco-note">Nenhum modelo salvo ainda. Estime um modelo e clique em "Adicionar à tabela comparativa". Modelos ficam salvos neste navegador.</div>'; return; }
   const d = Number($('#eco-dec')?.value || 3);
-  const t = buildCompareTable({ decimals: d });
+  const t = enDeep(buildCompareTable({ decimals: d }));
   body.innerHTML = `<div class="eco-row" style="margin-bottom:10px">${models.map((m, i) => `<div class="eco-modelrow"><span>${i + 1}</span><input type="text" data-mname="${i}" value="${esc(m.name)}" aria-label="Nome do modelo ${i + 1}"><button class="x" data-act="rm-model" data-i="${i}" title="Remover">×</button></div>`).join('')}</div>
     <div class="eco-row" style="margin-bottom:10px"><label class="f" style="flex-direction:row;align-items:center;gap:6px">Casas decimais <select id="eco-dec">${[2, 3, 4].map((x) => `<option ${x === d ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <button class="btn-ghost" data-act="clear-models">Limpar tudo</button></div>
@@ -990,15 +992,15 @@ function renderCompare() {
       <button class="btn-ghost" data-act="script-stata">Script Stata (.do)</button>
       <button class="btn-ghost" data-act="script-r">Script R (.R)</button>
       <button class="btn-ghost" data-act="data-csv">Dados (.csv)</button></div>
-    <details><summary>Pré-visualizar código LaTeX</summary><pre>${esc(toLatex(t))}</pre></details>`;
+    <details><summary>Pré-visualizar código LaTeX</summary><pre>${esc(enLines(toLatex(t)))}</pre></details>`;
 }
 
 function exportCompare(kind) {
   if (!models.length) { toast('Adicione ao menos um modelo.', 'err'); return; }
-  const t = buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3) });
-  if (kind === 'tex') download('tabela_modelos.tex', toLatex(t), 'application/x-tex;charset=utf-8');
+  const t = enDeep(buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3) }));
+  if (kind === 'tex') download('tabela_modelos.tex', enLines(toLatex(t)), 'application/x-tex;charset=utf-8');
   else if (kind === 'tex-copy') {
-    const txt = toLatex(t);
+    const txt = enLines(toLatex(t));
     (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast('LaTeX copiado.')).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('LaTeX copiado.'); });
   } else if (kind === 'csv') download('tabela_modelos.csv', toCSV(t), 'text/csv;charset=utf-8');
   else if (kind === 'xlsx') {
@@ -1007,7 +1009,7 @@ function exportCompare(kind) {
     ws['!cols'] = t.header.map((_, i) => ({ wch: i === 0 ? 22 : 16 }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Modelos');
     XLSX.writeFile(wb, 'tabela_modelos.xlsx');
-  } else if (kind === 'html') download('tabela_modelos.html', toHTMLFile(t), 'text/html;charset=utf-8');
+  } else if (kind === 'html') download('tabela_modelos.html', enHtml(toHTMLFile(t)), 'text/html;charset=utf-8');
   else if (kind === 'png') {
     const url = tablePNG(t); const a = document.createElement('a'); a.href = url; a.download = 'tabela_modelos.png'; document.body.appendChild(a); a.click(); a.remove();
   }
@@ -1030,7 +1032,7 @@ window.ecoSetMode = setMode;
 function showSub(name) {
   subtab = name;
   $$('#eco-subtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
-  $$('.eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
+  $$('#panel-econometria .eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
   if (name === 'did') { fillDidSelects(); if (lastDid) drawEventChart(); }
   if (name === 'cmp') renderCompare();
   if (name === 'mkt') { const r = $('#eco-mkt-root'); mountMercado(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._mkRefresh) r._mkRefresh(); }

@@ -77,7 +77,7 @@ export function monopsonyMerger({ shares, eta, merge, gain = 0 }) {
 /* ───────────── interface ───────────── */
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const num = (root, id) => brNum($(id, root).value);
 const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
 const colr = (v) => `<b style="color:${v > 0.05 ? '#ff6b8a' : '#00d4a0'}">${nf(v, 2)}%</b>`;

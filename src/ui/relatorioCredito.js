@@ -6,12 +6,12 @@ import { stressReport } from './estresse.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
-const nf = (x, d = 3) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-const sg = (x) => (ok(x) ? x.toLocaleString('pt-BR', { maximumSignificantDigits: 4 }) : '–');
+const nf = (x, d = 3) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const sg = (x) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { maximumSignificantDigits: 4 }) : '–');
 // Razão de chances muito perto de 1 ganha casas até mostrar 2 algarismos do efeito
 const orx = (x) => (!ok(x) ? '–' : x !== 1 && Math.abs(x - 1) < 0.01 ? nf(x, Math.min(9, Math.ceil(-Math.log10(Math.abs(x - 1))) + 1)) : nf(x, 3));
 const nw = (s) => `<span style="white-space:nowrap">${s}</span>`;
-const int = (x) => (ok(x) ? Math.round(x).toLocaleString('pt-BR') : '–');
+const int = (x) => (ok(x) ? Math.round(x).toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const pf = (p) => (!ok(p) ? '–' : p < 0.001 ? '<0,001' : nf(p, 3));
 const main = (r) => r.test || r.train || {};
@@ -58,7 +58,7 @@ export function buildReport({ r, sc, el, cap, st, elCfg, rep, name, coefReading,
 
   S.push(`<header><h1>${esc(name || 'Modelo de PD')}</h1><div class="sub">Relatório de modelo de risco de crédito</div>
     ${r.demo ? '<div class="tag">Dados fictícios: não use para decisão real</div>' : ''}
-    ${table(['Campo', 'Informação'], [['Autor', esc(rep.author) || 'não informado'], ['Data', date.toLocaleDateString('pt-BR')], ['Identificador do modelo', id], ['Fonte dos dados', src], ['Parecer do autor', `<b>${esc(OPINIONS[rep.opinion])}</b>`]], 'txt')}</header>`);
+    ${table(['Campo', 'Informação'], [['Autor', esc(rep.author) || 'não informado'], ['Data', date.toLocaleDateString(document.documentElement.lang || 'pt-BR')], ['Identificador do modelo', id], ['Fonte dos dados', src], ['Parecer do autor', `<b>${esc(OPINIONS[rep.opinion])}</b>`]], 'txt')}</header>`);
   S.push(h2('Resumo') + ul([
     `O modelo estima a probabilidade de <b>${esc(r.target)} = ${esc(r.event)}</b> com ${int(arr(r.vars).length)} variáveis e ${int(r.n)} clientes.`, ...valReading,
     ...(sc ? [`O scorecard tem AUC de ${nf(main(sc).auc)} ${t ? 'no teste' : 'na estimação'}, contra ${nf(m.auc)} do modelo de PD.`] : []),

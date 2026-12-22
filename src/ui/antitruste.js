@@ -41,7 +41,7 @@ export const proportionalDiversion = (sB, sA) => sB / (1 - sA); // participaçõ
 /* ───────────────────────── interface ───────────────────────── */
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 // Campos digitados em português: 1.234,5 · 1.100 (mil e cem) · 1.234.567 · 1,5 · 1.5
 export const brNum = (x) => { const t = String(x ?? '').replace(/[\s%]/g, ''); return t === '' ? NaN : Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t); };
 // Coluna colada: se algum valor só faz sentido com ponto decimal (12.5), nenhum ponto é milhar

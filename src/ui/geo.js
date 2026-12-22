@@ -70,7 +70,7 @@ export function catchment(stores, clients, factor = 1, qs = [0.5, 0.8, 0.9, 0.95
 /* ───────────── interface ───────────── */
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 1) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const PAL = ['#7c83fd', '#00d4a0', '#ffc254', '#ff6b8a', '#5ac8fa', '#c084fc', '#a3e635', '#fb923c', '#94a3b8'];
 
 // Dados sintéticos (não reais): 5 redes em 40 pontos; clientes escolhem a loja com ruído.

@@ -274,7 +274,7 @@ export function buildDashSheet(kpiCards, modelLabel, tipo, equations, pivotTips,
 export function buildInsightsSheet(insights, modelLabel) {
   const rows = [];
   rows.push([cell(`🧠 AUTO REPORT — INSIGHTS — ${modelLabel}`, S.insTitle), cell('', { ...S.insTitle }), cell('', S.insTitle)]);
-  rows.push([cell(`📅 Gerado em: ${new Date().toLocaleString('pt-BR')}`, S.kpiNote), cell('', S.kpiNote), cell('', S.kpiNote)]);
+  rows.push([cell(`📅 Gerado em: ${new Date().toLocaleString(document.documentElement.lang || 'pt-BR')}`, S.kpiNote), cell('', S.kpiNote), cell('', S.kpiNote)]);
   rows.push([cell('', S.empty), cell('', S.empty), cell('', S.empty)]);
 
   insights.forEach(item => {

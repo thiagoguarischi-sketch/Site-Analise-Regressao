@@ -2,6 +2,7 @@
 // O cálculo roda no servidor (/api/credito/pd). Salvamento via BFF (tipo 'risco_credito').
 
 import { API_BASE } from '../config/constants.js';
+import { enHtml } from '../core/en.js';
 import { db, apiRequest } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
 import { showToast } from './notifications.js';
@@ -20,11 +21,11 @@ const root = () => document.getElementById('credito-root');
 const $ = (s) => root().querySelector(s);
 const $$ = (s) => [...root().querySelectorAll(s)];
 const ok = Number.isFinite;
-const nf = (x, d = 3) => (ok(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 3) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 // Efeitos pequenos (ex.: renda em reais) precisam de mais casas para não virarem 1,000
 const orf = (x) => nf(x, ok(x) && Math.abs(x - 1) < 0.01 ? 5 : 3);
 const bf = (x) => nf(x, ok(x) && x !== 0 && Math.abs(x) < 0.01 ? 6 : 4);
-const int = (x) => (ok(x) ? x.toLocaleString('pt-BR') : '–');
+const int = (x) => (ok(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR') : '–');
 const pc = (x, d = 1) => (ok(x) ? `${nf(100 * x, d)}%` : '–');
 const pf = (p) => (!ok(p) ? '–' : p < 0.001 ? '<0,001' : nf(p, 3));
 const sig = (p) => (!ok(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '');
@@ -173,7 +174,7 @@ function renderData() {
   $('#cr-info').innerHTML = `
     <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}${S.sba ? '<span class="eco-badge num">dados reais</span>' : ''}</div>${S.sba ? SBA_NOTE : ''}
     <div class="eco-scroll" style="max-height:220px"><table class="eco-tbl"><thead><tr>${S.cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead>
-    <tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${S.cols.map((c) => `<td>${c.values[i] === null ? '–' : esc(c.type === 'num' ? c.values[i].toLocaleString('pt-BR') : c.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${S.cols.map((c) => `<td>${c.values[i] === null ? '–' : esc(c.type === 'num' ? c.values[i].toLocaleString(document.documentElement.lang || 'pt-BR') : c.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   renderConfig();
 }
 const isTime = () => cfg.testFrac === 'periodo';
@@ -571,16 +572,17 @@ function exportNewXlsx() {
 
 /* ───────── relatório ───────── */
 const reportHtml = () => buildReport({ r: S.res, sc: S.sc, el: S.el, cap: S.cap, st: S.st, elCfg: S.cols.length ? elCfg : savedLoss, rep, name: S.name, coefReading: reading(S.res), valReading: valReading(S.res) });
-function renderRep() { if (!S.res) return; if (rep.opinion && rep.model !== modelId(S.res)) { rep.opinion = ''; rep.model = ''; } $('#cr-rep').innerHTML = repSection(rep, S.name, Array.isArray(S.res.pd)); $('#rep-frame').srcdoc = reportHtml(); }
+function renderRep() { if (!S.res) return; if (rep.opinion && rep.model !== modelId(S.res)) { rep.opinion = ''; rep.model = ''; } $('#cr-rep').innerHTML = repSection(rep, S.name, Array.isArray(S.res.pd)); $('#rep-frame').srcdoc = enHtml(reportHtml()); }
 let repTimer = null;
+window.addEventListener('slope:lang', () => { const f = document.getElementById('rep-frame'); if (f && S.res) f.srcdoc = enHtml(reportHtml()); });
 function editRep(el) {
   if (el.dataset.rep === 'name') { S.name = el.value.trim(); const n = $('#cr-name'); if (n) n.value = S.name || 'Modelo de PD'; } else rep[el.dataset.rep] = el.value;
   if (el.dataset.rep === 'opinion') rep.model = el.value ? modelId(S.res) : ''; // o parecer vale só para este modelo
-  clearTimeout(repTimer); repTimer = setTimeout(() => { const f = $('#rep-frame'); if (f && S.res) f.srcdoc = reportHtml(); }, 400);
+  clearTimeout(repTimer); repTimer = setTimeout(() => { const f = $('#rep-frame'); if (f && S.res) f.srcdoc = enHtml(reportHtml()); }, 400);
 }
 // Atualiza a prévia antes de imprimir, para não sair uma versão antiga
-function printRep() { clearTimeout(repTimer); const f = $('#rep-frame'); f.onload = () => { f.onload = null; f.contentWindow.focus(); f.contentWindow.print(); }; f.srcdoc = reportHtml(); }
-const saveRepHtml = () => download(`relatorio_modelo_${modelId(S.res)}.html`, reportHtml(), 'text/html;charset=utf-8');
+function printRep() { clearTimeout(repTimer); const f = $('#rep-frame'); f.onload = () => { f.onload = null; f.contentWindow.focus(); f.contentWindow.print(); }; f.srcdoc = enHtml(reportHtml()); }
+const saveRepHtml = () => download(`relatorio_modelo_${modelId(S.res)}.html`, enHtml(reportHtml()), 'text/html;charset=utf-8');
 
 /* ───────── histórico ───────── */
 export function creditSummary(d) {

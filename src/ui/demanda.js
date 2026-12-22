@@ -3,7 +3,7 @@
 
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
 const pf = (p) => (!Number.isFinite(p) ? '–' : p < 0.001 ? '<0,001' : nf(p, 3));
 const stars = (p) => (p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '');
 const list = (s) => String(s || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
@@ -111,7 +111,7 @@ export function mountDemanda(root, ctx) {
     const out = $('#dm-out', root);
     const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
     let h = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span>${esc(res.model)} — ${esc(res.estimator)}</span></div>
-      <div class="eco-kpis">${kp('Observações', res.n.toLocaleString('pt-BR'))}${kp('Mercados', res.markets)}${kp('α (sensib. ao preço)', `${nf(res.alpha, 4)} <small>EP ${nf(res.alpha_se, 4)}</small>`)}
+      <div class="eco-kpis">${kp('Observações', res.n.toLocaleString(document.documentElement.lang || 'pt-BR'))}${kp('Mercados', res.markets)}${kp('α (sensib. ao preço)', `${nf(res.alpha, 4)} <small>EP ${nf(res.alpha_se, 4)}</small>`)}
       ${(res.sigmas || []).map((s) => kp(`σ aleatório — ${esc(s.name)}`, `${nf(s.value, 4)} <small>EP ${nf(s.se, 4)}</small>`)).join('')}${res.j_stat ? kp('Estatística J (sobreid.)', `${nf(res.j_stat.stat, 2)} <small>gl ${res.j_stat.df} · p ${pf(res.j_stat.p)}</small>`) : ''}${res.sigma !== null && res.sigma !== undefined ? kp('σ (correlação no ninho)', `${nf(res.sigma, 4)} <small>EP ${nf(res.sigma_se, 4)}</small>`) : ''}
       ${kp('Elasticidade própria média', nf(res.elasticity.own_mean, 3))}${kp('Elasticidade própria mediana', nf(res.elasticity.own_median, 3))}${kp('Obs. com |ε| < 1', nf(100 * res.elasticity.inelastic_share, 1) + '%')}</div>`;
     h += res.warnings.map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('');

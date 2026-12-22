@@ -1,4 +1,5 @@
 import { collect, buildDocx, buildLatex, RECOMENDACOES } from './parecer.js';
+import { ptText, enHtml, enDeep } from '../core/en.js';
 // Relatório automático + log de auditoria. Tudo local (localStorage + download); nada é enviado a terceiros.
 
 const $ = (s, r) => (r || document).querySelector(s);
@@ -57,13 +58,16 @@ const SOURCES = [
 ];
 function capture(sel) {
   const el = document.querySelector(sel); if (!el) return null;
-  const txt = el.textContent.replace(/\s+/g, ' ').trim();
+  const txt = ptText(el).replace(/\s+/g, ' ').trim();
   if (!txt && !el.querySelector('canvas')) return null;
   if ((/^(Estimando|Analisando|Calculando|Carregue|Nenhum)/.test(txt) || /Nenhum modelo salvo/.test(txt)) && txt.length < 200) return null;
   const clone = el.cloneNode(true);
   const o = [...el.querySelectorAll('canvas')], c = [...clone.querySelectorAll('canvas')];
   o.forEach((cv, i) => { try { const img = document.createElement('img'); img.src = cv.toDataURL('image/png'); img.style.maxWidth = '100%'; c[i].replaceWith(img); } catch (_) { c[i].remove(); } });
   clone.querySelectorAll('.eco-help,.eco-helpbox').forEach((n) => n.remove());
+  clone.querySelectorAll('.eco-row').forEach((n) => { if (n.querySelector('button') && !n.querySelector('table,.eco-kpis,.eco-warn')) n.remove(); });
+  clone.querySelectorAll('.eco-modelrow,label').forEach((n) => n.remove());
+  clone.querySelectorAll('details').forEach((n) => { if (n.querySelector('pre') && !n.querySelector('table')) n.remove(); });
   clone.querySelectorAll('button,select,input,label.f,.eco-row,[data-dm],[data-md],[data-mk]').forEach((n) => { if (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'BUTTON') n.remove(); });
   return clone.innerHTML;
 }
@@ -80,10 +84,10 @@ th{background:#eee}.meta td{border:none;text-align:left;padding:1px 8px 1px 0}.n
 
 export async function buildReport(opts, S, items, log) {
   const hash = await datasetHash(S);
-  const now = new Date().toLocaleString('pt-BR');
+  const now = new Date().toLocaleString(document.documentElement.lang || 'pt-BR');
   let h = `<h1>${esc(opts.title || 'Relatório econométrico')}</h1>`;
   h += `<table class="meta"><tr><td><b>Caso / processo</b></td><td>${esc(opts.caso || '—')}</td></tr><tr><td><b>Analista</b></td><td>${esc(opts.autor || '—')}</td></tr><tr><td><b>Gerado em</b></td><td>${esc(now)}</td></tr>
-    <tr><td><b>Dados</b></td><td>${S.n.toLocaleString('pt-BR')} linhas × ${S.cols.length} colunas (${esc(S.cols.slice(0, 15).join(', '))}${S.cols.length > 15 ? '…' : ''})</td></tr>
+    <tr><td><b>Dados</b></td><td>${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${S.cols.length} colunas (${esc(S.cols.slice(0, 15).join(', '))}${S.cols.length > 15 ? '…' : ''})</td></tr>
     <tr><td><b>SHA-256 dos dados</b></td><td class="hash">${esc(hash)}</td></tr><tr><td><b>Software</b></td><td>${esc(APP_VERSION)} — cálculo local</td></tr></table>`;
   if (opts.resumo) h += `<h2>Resumo</h2><p>${esc(opts.resumo).replace(/\n/g, '<br>')}</p>`;
   items.forEach((it, i) => { h += `<h2>${i + 1}. ${esc(it.title)}</h2>${it.html}`; });
@@ -92,7 +96,7 @@ export async function buildReport(opts, S, items, log) {
   }
   if (opts.incluiLog && log.length) {
     h += `<h2>Log de auditoria (últimas ${Math.min(log.length, 60)} execuções)</h2><table class="mini"><thead><tr><th>Data/hora</th><th>Módulo</th><th>Linhas</th><th>SHA-256 (8 primeiros)</th><th>Status</th><th>Parâmetros</th></tr></thead><tbody>` +
-      log.slice(-60).reverse().map((e) => `<tr><td>${esc(new Date(e.t).toLocaleString('pt-BR'))}</td><td>${esc(e.path)}</td><td>${e.rows}</td><td class="hash">${esc(String(e.hash).slice(0, 8))}</td><td>${e.ok ? 'ok' : 'erro'}</td><td style="text-align:left">${esc(JSON.stringify(e.params).slice(0, 220))}</td></tr>`).join('') + '</tbody></table>';
+      log.slice(-60).reverse().map((e) => `<tr><td>${esc(new Date(e.t).toLocaleString(document.documentElement.lang || 'pt-BR'))}</td><td>${esc(e.path)}</td><td>${e.rows}</td><td class="hash">${esc(String(e.hash).slice(0, 8))}</td><td>${e.ok ? 'ok' : 'erro'}</td><td style="text-align:left">${esc(JSON.stringify(e.params).slice(0, 220))}</td></tr>`).join('') + '</tbody></table>';
   }
   h += `<div class="foot">Relatório gerado automaticamente por ${esc(APP_VERSION)}. Conferir os números contra os dados de origem (SHA-256 acima) antes de qualquer uso formal.</div>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(opts.title || 'Relatório')}</title><style>${CSS}</style></head><body>${h}</body></html>`;
@@ -143,7 +147,7 @@ export function mountRelatorio(root, ctx) {
     <div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(255,107,138,.15)">🧾</div><span>Log de auditoria (${log.length})</span></div>
       <div class="eco-note" style="margin:0 0 6px">Cada execução registra módulo, parâmetros, tamanho e SHA-256 dos dados enviados ao cálculo. Fica só neste navegador (últimas 200).</div>
       <div class="eco-row"><button class="btn-ghost" data-rl="logcsv">Exportar CSV</button><button class="btn-ghost" data-rl="logclear">Limpar log</button></div>
-      <div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Data/hora</th><th>Módulo</th><th>Linhas</th><th>Hash</th><th>Status</th></tr></thead><tbody>${log.slice(-40).reverse().map((e) => `<tr><td>${esc(new Date(e.t).toLocaleString('pt-BR'))}</td><td>${esc(e.path)}</td><td>${e.rows}</td><td class="mono">${esc(String(e.hash).slice(0, 10))}</td><td>${e.ok ? 'ok' : esc(e.err || 'erro')}</td></tr>`).join('') || '<tr><td colspan="5">Sem execuções registradas.</td></tr>'}</tbody></table></div></div>`;
+      <div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Data/hora</th><th>Módulo</th><th>Linhas</th><th>Hash</th><th>Status</th></tr></thead><tbody>${log.slice(-40).reverse().map((e) => `<tr><td>${esc(new Date(e.t).toLocaleString(document.documentElement.lang || 'pt-BR'))}</td><td>${esc(e.path)}</td><td>${e.rows}</td><td class="mono">${esc(String(e.hash).slice(0, 10))}</td><td>${e.ok ? 'ok' : esc(e.err || 'erro')}</td></tr>`).join('') || '<tr><td colspan="5">Sem execuções registradas.</td></tr>'}</tbody></table></div></div>`;
     Object.entries(keep).forEach(([id, v]) => { $('#' + id, root).value = v; });
     root._av = av;
   };
@@ -169,16 +173,16 @@ export function mountRelatorio(root, ctx) {
         const Sx = S();
         const form = { titulo: v('pc-titulo'), processo: v('pc-proc'), partes: v('pc-partes'), autor: v('pc-autor'), orgao: v('pc-orgao'), resumo: v('pc-resumo'), objeto: v('pc-objeto'), mercado: v('pc-mercado'), conclusao: v('pc-concl'), recomendacao: v('pc-rec'), incLimites: $('#pc-lim', root).checked, incLog: $('#pc-log', root).checked, incRefs: $('#pc-ref', root).checked };
         const hash = await datasetHash(Sx);
-        const meta = { dados: `${Sx.n.toLocaleString('pt-BR')} linhas × ${Sx.cols.length} colunas`, hash, versao: APP_VERSION + ' — cálculo local', log: loadLog() };
+        const meta = { dados: `${Sx.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${Sx.cols.length} colunas`, hash, versao: APP_VERSION + ' — cálculo local', log: loadLog() };
         if (!items.length && !form.objeto.trim() && !form.resumo.trim()) { ctx.toast('Rode análises ou preencha os textos.', 'err'); return; }
-        const P = collect(form, items, meta);
+        const P = enDeep(collect(form, items, meta));
         const base = (form.processo || 'parecer').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 40) || 'parecer';
         if (a === 'pdocx') ctx.download(`parecer_${base}.docx`, buildDocx(P));
         else ctx.download(`parecer_${base}.tex`, buildLatex(P, form), 'application/x-tex;charset=utf-8');
         return;
       }
       if (!(root._av || []).length) { ctx.toast('Nada para reportar ainda.', 'err'); return; }
-      const html = await gather();
+      const html = enHtml(await gather());
       if (a === 'html') ctx.download('relatorio.html', html, 'text/html;charset=utf-8');
       else if (a === 'doc') ctx.download('relatorio.doc', '\ufeff' + html, 'application/msword');
       else if (a === 'print') { const w = window.open('', '_blank'); if (!w) { ctx.toast('Pop-up bloqueado.', 'err'); return; } w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 400); }

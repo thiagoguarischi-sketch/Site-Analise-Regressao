@@ -1,6 +1,9 @@
 // Parecer técnico: gera minuta em Word (.docx real, OOXML) e LaTeX (.tex) a partir dos resultados na tela.
 // Tudo local: nenhum dado sai do navegador. Gráficos não são incluídos (somente texto e tabelas).
 
+import { en as tr, isEn } from '../core/en.js';
+
+const en = (s) => (isEn() ? tr(s) : s);
 /* ───────────── extração: HTML capturado → blocos ───────────── */
 const BLOCK = new Set(['DIV', 'P', 'TABLE', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'DETAILS', 'PRE', 'LI']);
 
@@ -9,7 +12,7 @@ function runsOf(node, st = {}, out = []) {
   node.childNodes.forEach((c) => {
     if (c.nodeType === 3) { const t = c.nodeValue.replace(/\s+/g, ' '); if (t) out.push({ t, ...st }); }
     else if (c.nodeType === 1) {
-      const tg = c.tagName;
+      const tg = c.tagName.toUpperCase(); // svg vem em minúsculas
       if (['SCRIPT', 'STYLE', 'CANVAS', 'IMG', 'BUTTON', 'SELECT', 'INPUT', 'SVG'].includes(tg) || (c.classList && c.classList.contains('card-title-icon'))) return;
       if (tg === 'BR') { out.push({ t: '\n', ...st }); return; }
       const s2 = { ...st };
@@ -41,7 +44,7 @@ export function htmlToBlocks(html) {
     el.childNodes.forEach((c) => {
       if (c.nodeType === 3) { const t = c.nodeValue.replace(/\s+/g, ' '); if (t.trim()) buf.push({ t }); return; }
       if (c.nodeType !== 1) return;
-      const tg = c.tagName;
+      const tg = c.tagName.toUpperCase(); // svg vem em minúsculas
       if (['SCRIPT', 'STYLE', 'CANVAS', 'IMG', 'BUTTON', 'SELECT', 'INPUT', 'SVG'].includes(tg) || (c.classList && c.classList.contains('card-title-icon'))) return;
       if (/^H[1-6]$/.test(tg)) { flush(); pushP(runsOf(c), 'h'); return; }
       if (tg === 'TABLE') {
@@ -111,7 +114,7 @@ const LIMITES = [
 export function collect(form, items, meta) {
   // form: {titulo, processo, partes, autor, orgao, objeto, mercado, resumo, conclusao, recomendacao, incLimites, incLog, incRefs}
   const secs = [];
-  const nowTxt = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+  const nowTxt = new Date().toLocaleDateString(document.documentElement.lang || 'pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
   const ident = [
     ['Processo / caso', form.processo || '—'],
     ['Partes', form.partes || '—'],
@@ -134,7 +137,7 @@ export function collect(form, items, meta) {
   if (form.incLimites) secs.push({ title: 'Limitações e ressalvas', blocks: LIMITES.map((t) => ({ k: 'li', runs: [{ t }] })) });
   if (form.incLog && meta.log && meta.log.length) {
     const rows = [{ head: true, cells: ['Data/hora', 'Módulo', 'Linhas', 'SHA-256 (8)', 'Status'].map((t) => [{ t }]) }];
-    meta.log.slice(-40).reverse().forEach((e) => rows.push({ head: false, cells: [new Date(e.t).toLocaleString('pt-BR'), e.path, String(e.rows), String(e.hash).slice(0, 8), e.ok ? 'ok' : 'erro'].map((t) => [{ t }]) }));
+    meta.log.slice(-40).reverse().forEach((e) => rows.push({ head: false, cells: [new Date(e.t).toLocaleString(document.documentElement.lang || 'pt-BR'), e.path, String(e.rows), String(e.hash).slice(0, 8), e.ok ? 'ok' : 'erro'].map((t) => [{ t }]) }));
     secs.push({ title: 'Anexo A — Registro de execuções (reprodutibilidade)', blocks: [{ k: 'table', rows }] });
   }
   if (form.incRefs) secs.push({ title: 'Referências', blocks: REFS.map((t) => ({ k: 'li', runs: [{ t }] })) });
@@ -178,7 +181,7 @@ function wTable(rows, kv) {
 function docxXML(P) {
   let b = '';
   b += wP([{ t: P.titulo }], 'Title');
-  if (P.minuta) b += wP([{ t: 'MINUTA — sujeita à revisão técnica e jurídica antes de qualquer uso formal.', i: true }], 'Sub');
+  if (P.minuta) b += wP([{ t: en('MINUTA — sujeita à revisão técnica e jurídica antes de qualquer uso formal.'), i: true }], 'Sub');
   P.secs.forEach((s, i) => {
     b += wP([{ t: `${i + 1}. ${s.title}` }], 'Heading1');
     s.blocks.forEach((k) => {
@@ -290,8 +293,8 @@ function tTable(rows, kv) {
   return t;
 }
 export function buildLatex(P, form) {
-  let t = `% Minuta de parecer gerada por Slope. Compile com pdfLaTeX (ou Overleaf).\n\\documentclass[12pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage[brazil]{babel}\n\\usepackage[a4paper,margin=2.5cm]{geometry}\n\\usepackage{booktabs,array,graphicx,float,amsmath,amssymb,fancyhdr,parskip,hyperref}\n\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\\fancyhf{}\\fancyfoot[C]{\\thepage}\\renewcommand{\\headrulewidth}{0pt}\n\\hypersetup{hidelinks}\n\\title{${texEsc(P.titulo)}}\n\\author{${texEsc([form.autor, form.orgao].filter(Boolean).join(' --- ') || '')}}\n\\date{\\today}\n\\begin{document}\n\\maketitle\n`;
-  if (P.minuta) t += '\\begin{center}\\textit{\\small Minuta --- sujeita à revisão técnica e jurídica antes de qualquer uso formal.}\\end{center}\n';
+  let t = `% Minuta de parecer gerada por Slope. Compile com pdfLaTeX (ou Overleaf).\n\\documentclass[12pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage[${document.documentElement.lang === 'en' ? 'english' : 'brazil'}]{babel}\n\\usepackage[a4paper,margin=2.5cm]{geometry}\n\\usepackage{booktabs,array,graphicx,float,amsmath,amssymb,fancyhdr,parskip,hyperref}\n\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\\fancyhf{}\\fancyfoot[C]{\\thepage}\\renewcommand{\\headrulewidth}{0pt}\n\\hypersetup{hidelinks}\n\\title{${texEsc(P.titulo)}}\n\\author{${texEsc([form.autor, form.orgao].filter(Boolean).join(' --- ') || '')}}\n\\date{\\today}\n\\begin{document}\n\\maketitle\n`;
+  if (P.minuta) t += '\\begin{center}\\textit{\\small ' + en('Minuta --- sujeita à revisão técnica e jurídica antes de qualquer uso formal.') + '}\\end{center}\n';
   P.secs.forEach((s) => {
     t += `\n\\section{${texEsc(s.title)}}\n`;
     let inList = false;
