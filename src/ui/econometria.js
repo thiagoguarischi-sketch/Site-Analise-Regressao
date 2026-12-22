@@ -442,16 +442,16 @@ function addColumns(list) {
 
 /* ───────────────────────── estimação: regressão em painel ───────────────────────── */
 function modelSummaryHTML(res) {
-  const seLbl = { iid: 'homocedásticos', hc1: 'robustos HC1', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type] || res.se_type;
+  const seLbl = { nw: `Newey-West (${res.se_lag})`, dk: `Driscoll-Kraay (${res.se_lag})`, iid: res.family ? 'clássicos' : 'homocedásticos', hc1: 'robustos HC1', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type] || res.se_type;
   const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
   const sm = res.sample || {}, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR');
   let h = '<div class="eco-kpis">' +
     kp('Observações (N)', num(res.n)) +
     (res.r2_within !== null && res.r2_within !== undefined ? kp('R² within', fmt(res.r2_within, 4)) : kp('R²', fmt(res.r2, 4))) +
     (res.f_stat !== null ? kp('F (Wald conjunto)', `${fmt(res.f_stat, 2)} <small>p ${fmtP(res.f_p)}</small>`) : '') +
-    kp('Erro-padrão', seLbl) + '</div>' +
+    (res.family === 're' ? kp('ρ (parte da unidade)', fmt(res.rho, 3)) : '') + kp('Erro-padrão', seLbl) + '</div>' +
     '<details class="eco-extra"><summary>Mais estatísticas</summary><div class="eco-kpis">' +
-    (res.r2_within !== null && res.r2_within !== undefined ? kp('R²', fmt(res.r2, 4)) : '') + kp('R² ajustado', fmt(res.r2_adj, 4)) + kp('σ residual', fmt(res.sigma, 4)) +
+    (res.r2_within !== null && res.r2_within !== undefined ? kp('R²', fmt(res.r2, 4)) : '') + (res.family === 're' ? kp('R² entre unidades', fmt(res.r2_between, 4)) + kp('σu (entre unidades)', fmt(res.sigma_u, 4)) + kp('σe (dentro)', fmt(res.sigma_e, 4)) + kp('θ (peso da média)', res.theta[0] === res.theta[2] ? fmt(res.theta[1], 3) : `${fmt(res.theta[0], 3)} – ${fmt(res.theta[2], 3)}`) + kp('Unidades', `${num(res.units)} <small>${res.t_min === res.t_max ? `T = ${res.t_min}` : `T = ${res.t_min}–${res.t_max}`}</small>`) : kp('R² ajustado', fmt(res.r2_adj, 4))) + (res.family === 're' ? '' : kp('σ residual', fmt(res.sigma, 4))) + (res.se_time ? kp('Defasagens', `${res.se_lag} <small>${res.se_lag_auto ? 'automático' : 'escolhido'}</small>`) + kp('Períodos', num(res.se_periods)) : '') +
     (res.fe.length ? kp('Efeitos fixos', res.fe.map((f) => `${esc(f.name)} (${f.levels})`).join(' + ')) : '') +
     (res.cluster.length ? kp('Clusters', res.cluster.map((c) => `${esc(c.name)} (${c.groups})`).join(' × ')) : '') +
     (res.bp_test ? kp('Breusch-Pagan', `${fmt(res.bp_test.lm, 2)} <small>gl ${res.bp_test.df} · p ${fmtP(res.bp_test.p)}</small>`) : '') + '</div></details>';
@@ -460,7 +460,7 @@ function modelSummaryHTML(res) {
   if (sm.weight) info.push(`<span>Peso:</span> <span class="mono">${esc(sm.weight)}</span>`);
   if (sm.panel) info.push(`<span>${{ numero: sm.panel.step === 1 ? '1 período = 1 unidade do tempo' : `1 período = ${num(sm.panel.step)} unidades do tempo`, mes: sm.panel.step === 1 ? '1 período = 1 mês' : `1 período = ${sm.panel.step} meses`, ordem: '1 período = a data anterior na base' }[sm.panel.kind]}</span>`);
   if (info.length) h += `<div class="eco-note" style="font-size:12px">${info.join(' · ')}</div>`;
-  const w = [];
+  const w = [...(res.warnings || []), ...(res.se_warning ? [res.se_warning] : [])];
   if (res.missing_dropped) w.push(sm.panel ? `${res.missing_dropped} linha(s) sem valor foram removidas. Defasagens perdem os primeiros períodos.` : `${res.missing_dropped} linha(s) com valor faltante foram removidas.`);
   if (res.dropped.length) w.push(`Variáveis descartadas por colinearidade: ${res.dropped.join(', ')}.`);
   if (res.bp_test && res.bp_test.p < 0.05 && res.se_type === 'iid') w.push('Breusch-Pagan rejeita homocedasticidade (p < 0,05): prefira erros-padrão robustos (HC1) ou cluster.');
@@ -508,6 +508,19 @@ function glmHTML(res) {
   return `${h}</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div><div class="eco-note" style="font-size:12px">${FAMILIES[res.family][2]}</div>`;
 }
 
+// Testes que ajudam a escolher entre linear, efeitos aleatórios e efeitos fixos
+const RE_READ = {
+  hausman: ['Hausman', 'Rejeita efeitos aleatórios: prefira efeitos fixos.', 'Não rejeita: efeitos aleatórios são aceitáveis.'],
+  mundlak: ['Mundlak (cluster pela unidade)', 'Rejeita efeitos aleatórios: prefira efeitos fixos.', 'Não rejeita: efeitos aleatórios são aceitáveis.'],
+  bplm: ['Breusch-Pagan (diferença entre unidades)', 'As unidades diferem: o modelo linear simples não basta.', 'Sem sinal de diferença: o modelo linear simples pode bastar.'],
+};
+function reHTML(res) {
+  const h = res.tests.find((t) => t.id === 'hausman'), m = res.tests.find((t) => t.id === 'mundlak'), t = (h || m) && (m || h);
+  return `<h4 class="eco-h">Fixos ou aleatórios?</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th style="text-align:left">Leitura</th></tr></thead><tbody>${res.tests.map((x) => `<tr><td>${RE_READ[x.id][0]}</td><td>${x.type}(${x.df1}${x.df2 ? `, ${x.df2}` : ''}) = ${fmt(x.stat, 2)}</td><td>${fmtP(x.p)}</td><td style="text-align:left">${RE_READ[x.id][x.p < 0.05 ? 1 : 2]}</td></tr>`).join('')}</tbody></table></div>
+    ${h && m && (h.p < 0.05) !== (m.p < 0.05) ? '<div class="eco-note" style="font-size:12px">Os dois testes discordam. O de Mundlak é mais seguro: aceita correlação e variância diferente entre unidades.</div>' : ''}${h && h.more ? '<div class="eco-note" style="font-size:12px">Hausman com a mesma variância do erro nos dois modelos (opção sigmamore do Stata), porque a versão comum não é calculável aqui.</div>' : ''}${!t ? '<div class="eco-note" style="font-size:12px">Nenhum X varia dentro das unidades: não há como comparar com efeitos fixos.</div>' : ''}
+    ${res.compare && res.compare.length ? `<details style="margin-top:8px"><summary>Comparar coeficientes</summary><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Efeitos fixos</th><th>Efeitos aleatórios</th><th>Diferença</th><th>Erro-padrão</th></tr></thead><tbody>${res.compare.map((c) => `<tr><td>${esc(c.name)}</td><td>${fmt(c.fe, 4)}</td><td>${fmt(c.re, 4)}</td><td>${fmt(c.diff, 4)}</td><td>${fmt(c.se, 4)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}<div class="eco-note" style="font-size:12px;margin-top:8px">${FAMILIES.re[2]}</div>`;
+}
+
 async function runReg() {
   const out = $('#eco-regout');
   const formula = $('#eco-formula').value.trim();
@@ -521,11 +534,11 @@ async function runReg() {
     const rhs = splitTop(splitTop(formula, '|')[0], '~').slice(1).join('~');
     const isIV = splitTop(rhs, '+').some(readIV);
     const idents = specCols(formula), params = { formula, se: B.byCluster ? 'iid' : B.se, ...specParams() };
-    const glm = !!params.family, res = await api(glm ? '/glm' : isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
+    const glm = !!params.family, re = params.family === 're', res = await api(glm ? '/glm' : isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
     lastReg = res; lastRegReq = { idents, params, isIV };
     const endoSet = new Set(res.endogenous || []);
     out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span${glm ? ` data-fam="${res.family}"` : ''}>${glm ? `<span>${famName(res)}</span>` : isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
-      ${glm ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${isIV ? ivDiagHTML(res) : ''}`}
+      ${glm && !re ? glmHTML(res) : `${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${re ? reHTML(res) : isIV ? ivDiagHTML(res) : ''}`}
       <div class="eco-row" style="margin-top:12px">
         <input type="text" id="eco-modelname" value="(${models.length + 1})" style="width:160px" aria-label="Nome do modelo">
         <button class="btn-primary" data-act="addmodel">Adicionar à tabela comparativa</button>
@@ -604,7 +617,7 @@ function modelRecord(res, name, extra = {}) {
     id: Date.now() + Math.random(), name, formula: res.formula || '', depvar: res.depvar, n: res.n,
     coefs: res.coefs.map((c) => ({ name: c.name, coef: c.coef, se: c.se, p: c.p })),
     r2: res.r2, r2_adj: res.r2_adj, r2_within: res.r2_within,
-    fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...(res.family ? { family: res.family, tau: res.tau, lower: res.lower, upper: res.upper, exposure: res.exposure || '', pseudo_r2: res.pseudo_r2, ll: res.ll } : {}), ...extra,
+    ...(res.se_time ? { se_lag: res.se_lag, se_time: res.se_time, se_unit: res.se_unit } : {}), ...(res.family === 're' ? { unit: res.unit } : {}), fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...(res.family ? { family: res.family, tau: res.tau, lower: res.lower, upper: res.upper, exposure: res.exposure || '', pseudo_r2: res.pseudo_r2, ll: res.ll } : {}), ...extra,
   };
 }
 function addModel(res, name, extra) {
@@ -766,8 +779,8 @@ function buildCompareTable(opts = {}) {
     se: ms.map((m) => { const c = m.coefs.find((x) => x.name === n); return c ? `(${fmt(c.se, d)})` : ''; }),
   }));
   const feNames = [...new Set(ms.flatMap((m) => m.fe))];
-  const seLabel = (m) => ({ iid: m.family ? 'Clássicos' : 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
-  const anyF = ms.some((m) => m.family), anyL = ms.some((m) => !m.family), num = (v, k) => (v === null || v === undefined ? '' : fmt(v, k));
+  const seLabel = (m) => ({ nw: `Newey-West (${m.se_lag})`, dk: `Driscoll-Kraay (${m.se_lag})`, iid: m.family ? 'Clássicos' : 'Homocedásticos', hc1: 'Robustos (HC1)' }[m.se_type] || `Cluster: ${m.cluster.join(', ')}`);
+  const anyF = ms.some((m) => m.family), anyL = ms.some((m) => !m.family || m.family === 're'), anyP = ms.some((m) => m.pseudo_r2 !== null && m.pseudo_r2 !== undefined), num = (v, k) => (v === null || v === undefined ? '' : fmt(v, k));
   const footer = [
     ...(anyF ? [['Modelo', ...ms.map(famName)]] : []),
     ...feNames.map((f) => [`EF: ${f}`, ...ms.map((m) => (m.fe.includes(f) ? 'Sim' : 'Não'))]),
@@ -776,7 +789,7 @@ function buildCompareTable(opts = {}) {
     ...(ms.some((m) => m.weight) ? [['Peso', ...ms.map((m) => m.weight || '–')]] : []),
     ['Observações (N)', ...ms.map((m) => m.n.toLocaleString(document.documentElement.lang || 'pt-BR'))],
     ...(anyL ? [['R²', ...ms.map((m) => num(m.r2, 3))], ['R² ajustado', ...ms.map((m) => num(m.r2_adj, 3))]] : []),
-    ...(anyF ? [['Pseudo R²', ...ms.map((m) => num(m.pseudo_r2, 3))], ['Log-verossimilhança', ...ms.map((m) => num(m.ll, 1))]] : []),
+    ...(anyP ? [['Pseudo R²', ...ms.map((m) => num(m.pseudo_r2, 3))], ['Log-verossimilhança', ...ms.map((m) => num(m.ll, 1))]] : []),
   ];
   if (ms.some((m) => m.r2_within !== null && m.r2_within !== undefined)) footer.push(['R² within', ...ms.map((m) => (m.r2_within === null || m.r2_within === undefined ? '' : fmt(m.r2_within, 3)))]);
   return {

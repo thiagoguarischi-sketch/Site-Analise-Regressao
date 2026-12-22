@@ -89,7 +89,7 @@ function capture(sel) {
   clone.querySelectorAll('button,select,input,label.f,.eco-row,[data-dm],[data-md],[data-mk]').forEach((n) => { if (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'BUTTON') n.remove(); });
   return clone.innerHTML;
 }
-const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).map((x) => ({ ...x, html: x.cmp ? compare() : capture(x.sel) })).filter((x) => x.html).map((x) => ({ ...x, k: x.k !== 'reg' ? x.k : /IV \/ 2SLS/.test(x.html) ? 'iv' : /data-fam="qreg"/.test(x.html) ? 'qr' : /data-fam="tobit"/.test(x.html) ? 'tob' : /data-fam=/.test(x.html) ? 'glm' : 'reg' }));
+const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).map((x) => ({ ...x, html: x.cmp ? compare() : capture(x.sel) })).filter((x) => x.html).map((x) => ({ ...x, k: x.k !== 'reg' ? x.k : /IV \/ 2SLS/.test(x.html) ? 'iv' : /data-fam="qreg"/.test(x.html) ? 'qr' : /data-fam="tobit"/.test(x.html) ? 'tob' : /data-fam="re"/.test(x.html) ? 're' : /data-fam=/.test(x.html) ? 'glm' : 'reg' }));
 
 const CSS = `:root{--txt:#111;--txt2:#444;--txt3:#666;--brd:#ccc;--brd2:#bbb;--bg2:#fff;--bg3:#f3f3f5;--x:#4a52d8;--y:#00806a;--acc:#c0304f;--acc2:#8a5a00}
 body{font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#111;max-width:900px;margin:24px auto;padding:0 18px}
@@ -117,12 +117,14 @@ const MODES = {
   },
 };
 // Cada item vale para os assuntos em k (ausente: sempre) e para a aba em m (ausente: as duas)
-const pick = (list, mode, ks) => list.filter((x) => (!x.m || x.m === mode) && (!x.k || x.k.some((k) => ks.has(k)))).map((x) => x.t);
+const pick = (list, mode, ks, html = '') => list.filter((x) => (!x.m || x.m === mode) && (!x.h || x.h.test(html)) && (!x.k || x.k.some((k) => ks.has(k)))).map((x) => x.t);
 const NOTES = [
   { k: ['reg', 'iv', 'did'], t: 'Erros-padrão: homocedásticos, robustos (HC1) ou agrupados, conforme indicado em cada resultado; efeitos fixos absorvidos com correção de graus de liberdade ao estilo reghdfe/fixest.' },
   { k: ['glm', 'tob'], t: 'Máxima verossimilhança: erros-padrão pela Hessiana observada, robustos ou por cluster, conforme indicado; testes z. Efeitos fixos, quando há, foram absorvidos.' },
   { k: ['qr'], t: 'Regressão quantílica: erros clássicos supõem densidade igual para todos; os robustos usam o núcleo de Powell. Janela de Hall-Sheather.' },
   { k: ['post'], t: 'Efeitos e previsões são médias sobre a amostra, com erro-padrão pelo método delta. Eles usam o mesmo tipo de erro-padrão do modelo.' },
+  { k: ['re'], t: 'Efeitos aleatórios: MQG factível de Swamy-Arora, com média harmônica de T em painel desbalanceado. Hausman compara com efeitos fixos; Mundlak testa a mesma hipótese com cluster pela unidade.' },
+  { k: ['reg', 'iv'], t: 'Newey-West e Driscoll-Kraay, quando indicados, usam o núcleo de Bartlett. O número entre parênteses é o de defasagens.', h: /Newey-West|Driscoll-Kraay/ },
   { k: ['iv'], t: 'IV/2SLS: F do 1º estágio, Durbin-Wu-Hausman e Sargan/Hansen J reportados quando aplicável.' },
   { k: ['did'], t: 'DiD e estudo de evento: efeitos fixos de unidade e de tempo; efeitos medidos em relação ao período de referência.' },
   { k: ['cs'], t: 'Adoção escalonada: cada grupo é comparado só com unidades ainda não tratadas ou nunca tratadas.' },
@@ -137,6 +139,7 @@ const LIMITS = [
   { t: 'Associação não é causa. A leitura causal depende das hipóteses de cada método.', m: 'm' },
   { k: ['glm'], t: 'Em logit, probit e modelos de contagem, o coeficiente não é o efeito direto sobre Y. O efeito depende do ponto em que é medido.' },
   { k: ['tob'], t: 'O Tobit supõe erros normais com variância constante. Se isso falhar, os coeficientes ficam enviesados.' },
+  { k: ['re'], t: 'Efeitos aleatórios supõem que as características próprias de cada unidade não têm relação com X. Se tiverem, os coeficientes ficam enviesados.' },
   { k: ['iv'], t: 'Instrumentos precisam afetar a variável endógena e não podem afetar o resultado por outro caminho. A segunda condição não é testável por completo.' },
   { k: ['did', 'cs'], t: 'DiD supõe que, sem a mudança, os grupos teriam seguido a mesma tendência. O teste de pré-tendência ajuda, mas não prova.' },
   { k: ['sc'], t: 'O controle sintético só é confiável com bom ajuste antes do tratamento.' },
@@ -147,7 +150,11 @@ const LIMITS = [
   { t: 'Antes de uso formal, replicar os resultados centrais em Stata, R ou Python e conferir contra os dados de origem.' },
 ];
 const REFS = [
-  { k: ['reg', 'iv', 'glm', 'tob'], t: 'Wooldridge, J. M. Econometric Analysis of Cross Section and Panel Data. 2nd ed. MIT Press, 2010.' },
+  { k: ['reg', 'iv', 'glm', 'tob', 're'], t: 'Wooldridge, J. M. Econometric Analysis of Cross Section and Panel Data. 2nd ed. MIT Press, 2010.' },
+  { k: ['re'], t: 'Hausman, J. A. Specification Tests in Econometrics. Econometrica, 46(6), 1978.' },
+  { k: ['re'], t: 'Mundlak, Y. On the Pooling of Time Series and Cross Section Data. Econometrica, 46(1), 1978.' },
+  { k: ['reg', 'iv'], t: 'Newey, W. K.; West, K. D. A Simple, Positive Semi-definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. Econometrica, 55(3), 1987.', h: /Newey-West/ },
+  { k: ['reg', 'iv'], t: 'Driscoll, J. C.; Kraay, A. C. Consistent Covariance Matrix Estimation with Spatially Dependent Panel Data. Review of Economics and Statistics, 80(4), 1998.', h: /Driscoll-Kraay/ },
   { k: ['qr'], t: 'Koenker, R.; Bassett, G. Regression Quantiles. Econometrica, 46(1), 1978.' },
   { k: ['iv'], t: 'Anderson, T. W.; Rubin, H. Estimation of the Parameters of a Single Equation in a Complete System of Stochastic Equations. Annals of Mathematical Statistics, 20(1), 1949.' },
   { k: ['cs'], t: 'Callaway, B.; Sant\'Anna, P. Difference-in-Differences with Multiple Time Periods. Journal of Econometrics, 225(2), 2021.' },
@@ -167,7 +174,7 @@ const lang = () => document.documentElement.lang || 'pt-BR';
 
 /* ── documento: a mesma lista de seções alimenta a prévia, o PDF, o Word e o LaTeX ── */
 function compose(mode, F, items, S, hash, log) {
-  const M = MODES[mode], ks = new Set(items.map((x) => x.k)), secs = [], num = (x) => x.toLocaleString(lang());
+  const M = MODES[mode], ks = new Set(items.map((x) => x.k)), all = items.filter((x) => x.k !== 'post').map((x) => x.html).join(''), secs = [], num = (x) => x.toLocaleString(lang());
   const id = [...M.top.filter(([k]) => F[k].trim()).map(([k, l]) => [l, F[k].trim()]), ['Data', new Date().toLocaleDateString(lang(), { day: '2-digit', month: 'long', year: 'numeric' })]];
   if (S.n) id.push(['Dados', `${num(S.n)} linhas × ${S.cols.length} colunas`]);
   secs.push({ title: 'Identificação', kv: id });
@@ -175,9 +182,9 @@ function compose(mode, F, items, S, hash, log) {
   text(0); text(1); text(2);
   items.forEach((x) => secs.push({ title: x.title, html: x.html }));
   if (F.conclusao.trim() || (M.rec && F.rec)) secs.push({ title: 'Conclusão', text: [M.rec && F.rec ? `Recomendação: ${F.rec}.` : '', F.conclusao.trim()].filter(Boolean).join('\n') });
-  if (F.metodo) { const l = pick(NOTES, mode, ks); if (l.length) secs.push({ title: 'Notas metodológicas', list: l }); }
+  if (F.metodo) { const l = pick(NOTES, mode, ks, all); if (l.length) secs.push({ title: 'Notas metodológicas', list: l }); }
   if (F.limites) secs.push({ title: 'Limitações', list: pick(LIMITS, mode, ks) });
-  if (F.refs) { const l = pick(REFS, mode, ks); if (l.length) secs.push({ title: 'Referências', list: l }); }
+  if (F.refs) { const l = pick(REFS, mode, ks, all); if (l.length) secs.push({ title: 'Referências', list: l }); }
   if (F.log) {
     secs.push({ title: 'Reprodutibilidade', kv: [['Software', APP_VERSION], ['SHA-256 dos dados', S.n ? hash : '—']],
       table: log.length ? [['Data/hora', 'Análise', 'Linhas', 'SHA-256 (8)', 'Status'], ...log.slice(-30).reverse().map((e) => [new Date(e.t).toLocaleString(lang()), runName(e.path), String(e.rows), String(e.hash).slice(0, 8), e.ok ? 'ok' : 'erro'])] : null });
@@ -216,7 +223,7 @@ function clean(html) {
 export function loadReport(a) {
   const d = a.dados || {}, m = d.mode === 'a' ? 'a' : 'm';
   forms[m] = { ...fill(m, d.form), savedId: a.id || '' };
-  kept[m] = (Array.isArray(d.items) ? d.items : []).map((x) => { const src = SOURCES.find((q) => q.sel === x.sel); return src && { ...src, k: ['iv', 'qr', 'tob', 'glm'].includes(x.k) ? x.k : src.k, html: clean(x.html), kept: true }; }).filter(Boolean);
+  kept[m] = (Array.isArray(d.items) ? d.items : []).map((x) => { const src = SOURCES.find((q) => q.sel === x.sel); return src && { ...src, k: ['iv', 'qr', 'tob', 'glm', 're'].includes(x.k) ? x.k : src.k, html: clean(x.html), kept: true }; }).filter(Boolean);
   off.clear(); keepDraft();
   window.segGo(m === 'a' ? 'antitruste' : 'econometria');
   window.slopeEco.showSub('rel');

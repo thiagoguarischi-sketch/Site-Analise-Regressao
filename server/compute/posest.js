@@ -16,6 +16,7 @@ const { PanelError, _internals: I } = P;
 const { dot, gaussInverse, encode, absorbInPlace, tCrit, tPvalue, fPvalue, chi2Pvalue, gammaQ, ibeta, compress, qrDecompose, fit, waldF,
   atomColumns, interactionColumns, expandTerm, keyAt, needCol } = I;
 const { ivFull } = require('./iv');
+const { reFull } = require('./re');
 const { glmFull, _glm: { pdf, cdf, qnorm } } = require('./glm');
 const X = require('./expr');
 
@@ -24,14 +25,15 @@ const isIV = f => /\([^()]*(?:\([^()]*\)[^()]*)*~/.test(String(f).split('~').sli
 
 /* ───────── modelo ───────── */
 function build(dados, params) {
-  const m = params.family ? glmFull(dados, params) : isIV(params.formula) ? ivFull(dados, params) : P.estimateFull(dados, params);
-  const n = m.n, fam = params.family || 'ols', lin = fam === 'ols';
+  const m = params.family === 're' ? reFull(dados, params) : params.family ? glmFull(dados, params) : isIV(params.formula) ? ivFull(dados, params) : P.estimateFull(dados, params);
+  const n = m.n, fam = params.family || 'ols', lin = fam === 'ols' || fam === 're';
   m.fam = fam; m.lin = lin; m.iv = m.method === '2SLS'; m.w = m._w || new Float64Array(n).fill(1);
   m.fes = m._fe || (m._feKeys || []).map(k => ({ name: k.name, ...encode(k.keys) }));
   m.eta = m._eta || Float64Array.from(m._y, (v, i) => v - m._e[i]);
   m.useZ = !lin && fam !== 'qreg'; m.df = m.useZ ? null : m.df_inference;
   m.crit = m.useZ ? Z95 : tCrit(0.05, m.df);
   m.mean = link(fam, m);
+  m.time = params.panel && params.panel.time; m.unitCol = params.panel && params.panel.id;
   plan(m);
   return m;
 }
@@ -161,7 +163,7 @@ function variance(m, r) {
   const cl = m._clKeys.map(k => encode(k.keys));
   const sq = (a, k) => { let t = 0; if (!k) { for (let i = 0; i < n; i++) t += (a[i] * s[i]) ** 2; return t; } const o = new Float64Array(k.G); for (let i = 0; i < n; i++) o[k.codes[i]] += a[i] * s[i]; for (const x of o) t += x * x; return t; };
   const Gm = cl.length ? Math.min(...cl.map(k => k.G)) : 0, adj = m.lin ? m._adj : cl.length ? Gm / (Gm - 1) : n / (n - 1);
-  const S = a => (cl.length < 2 ? sq(a, cl[0]) : sq(a, cl[0]) + sq(a, cl[1]) - sq(a, encode(m._clKeys[0].keys.map((k, i) => `${k}\u0001${m._clKeys[1].keys[i]}`))));
+  const S = a => (m._hac ? I.hacMeat([a], s, m._hac)[0][0] : cl.length < 2 ? sq(a, cl[0]) : sq(a, cl[0]) + sq(a, cl[1]) - sq(a, encode(m._clKeys[0].keys.map((k, i) => `${k}\u0001${m._clKeys[1].keys[i]}`))));
   return Math.max(0, v + adj * (S(a0.map((x, i) => x + pz[i])) - S(a0)));
 }
 const report = (m, r) => { if (!Number.isFinite(r.est)) throw new PanelError('Esse valor não existe na fórmula, como log de zero ou de número negativo.'); return pack(m, r.est, Math.sqrt(Math.max(0, variance(m, r)))); };
@@ -238,7 +240,7 @@ function scenario(m, q) {
   const over = overOf(m, q.at), om = rowWeights(m), a = average(m, om, over), b = average(m, om, {}), pred = report(m, a);
   if (!Object.keys(over).length) throw new PanelError('Informe o valor de ao menos uma variável.');
   const out = { pred, now: report(m, b), diff: report(m, combine(a, b, -1)) };
-  if (m.lin && !m._w && !m.fes.length) { const s = Math.sqrt(pred.se ** 2 + m.sigma ** 2); out.one = { lo: pred.est - m.crit * s, hi: pred.est + m.crit * s }; }
+  if (m.lin && !m._w && !m.fes.length) { const s = Math.sqrt(pred.se ** 2 + (m.fam === 're' ? m.sigma_u ** 2 + m.sigma_e ** 2 : m.sigma ** 2)); out.one = { lo: pred.est - m.crit * s, hi: pred.est + m.crit * s }; }
   const lo = []; // valores fora do que existe na base
   for (const u of m.units) if (typeof over[u.id] === 'number') { const v = inSample(m, u); let a1 = Infinity, b1 = -Infinity; for (const x of v) { a1 = Math.min(a1, x); b1 = Math.max(b1, x); } if (over[u.id] < a1 || over[u.id] > b1) lo.push(`${u.label} [${nice(a1)}; ${nice(b1)}]`); }
   out.outside = lo;
@@ -326,7 +328,7 @@ function resid(m) {
     const t = m.eta.map(e => (e - av) / sd), pw = [2, 3].map(k => t.map(v => v ** k)), nx = m._names.map((nm, j) => [nm, j]).filter(([nm]) => nm !== '(Intercept)');
     try {
       if (m.lin) {
-        const r = fit({ depName: 'y', y, xNames: [...nx.map(v => v[0]), 'p2', 'p3'], xCols: [...nx.map(v => m.raw[v[1]]), ...pw], noint: !m.intercept, feKeys: m._feKeys, clusterKeys: m._clKeys, se: m.se_type === 'hc1' ? 'hc1' : 'iid', w: m._w }), ix = ['p2', 'p3'].map(k => r._names.indexOf(k)).filter(k => k >= 0);
+        const tf = m._tr || (v => v), re = m.fam === 're', r = fit({ depName: 'y', y: tf(y), xNames: [...(re ? ['(Intercept)'] : []), ...nx.map(v => v[0]), 'p2', 'p3'], xCols: [...(re ? [m._one] : []), ...nx.map(v => tf(m.raw[v[1]])), ...pw.map(c => tf(c))], noint: re || !m.intercept, hac: m._hac, feKeys: m._feKeys, clusterKeys: m._clKeys, se: m.se_type === 'hc1' ? 'hc1' : 'iid', w: m._w }), ix = ['p2', 'p3'].map(k => r._names.indexOf(k)).filter(k => k >= 0);
         if (ix.length) { const f = waldF(r._b, r._V, ix, r.df_inference); if (Number.isFinite(f.f)) T.push({ id: 'reset', stat: f.f, type: 'F', df1: f.df1, df2: f.df2, p: f.p }); }
       } else {
         const ok = qrDecompose([...m.raw.map(c => Float64Array.from(c)), ...pw.map(c => Float64Array.from(c))].map(v => { if (m.fes.length) absorbInPlace(v, m.fes, pieces(m).h); return v; })).kept.filter(k => k >= m.p).map(k => pw[k - m.p]);
@@ -336,6 +338,7 @@ function resid(m) {
   }
   if (m.lin) { let a = 0, b = 0, c = 0, d = 0; for (const v of z) a += v; a /= n; for (const v of z) { const x = v - a; b += x * x; c += x ** 3; d += x ** 4; } b /= n; if (b > 1e-20) { const S = c / n / b ** 1.5, K = d / n / (b * b), JB = n / 6 * (S * S + (K - 3) ** 2 / 4); T.push({ id: 'jb', stat: JB, type: 'χ²', df1: 2, df2: null, p: chi2Pvalue(JB, 2), skew: S, kurt: K }); } }
   if ((m.fam === 'logit' || m.fam === 'probit') && Gk === 10 && !m._w) { let H = 0; for (const g of dec) H += g.n * (g.obs - g.pred) ** 2 / (g.pred * (1 - g.pred)); T.push({ id: 'hl', stat: H, type: 'χ²', df1: 8, df2: null, p: chi2Pvalue(H, 8) }); }
+  if (m.lin && m.time) { try { T.push(...serial(m)); } catch (e) { if (!(e instanceof X.ExprError || e instanceof PanelError)) throw e; } }
   out.tests = T;
   // inflação da variância
   const nx = m._names.map((nm, j) => j).filter(j => m._names[j] !== '(Intercept)');
@@ -353,6 +356,41 @@ function resid(m) {
   }
   return out;
 }
+
+/* Correlação no tempo e entre unidades. Série única: Durbin-Watson e Breusch-Godfrey. Painel: Wooldridge e CD de Pesaran */
+function serial(m) {
+  const { n } = m, ds = m._ds, T = X.timeIndex(needCol(ds, m.time), m.time), t = compress([T.idx], m._mask)[0], out = [];
+  if (t.some(v => Number.isNaN(v))) return out;
+  const uk = m.unitCol ? compress([I.groupKeys(ds, m.unitCol).keys], m._mask)[0] : null, u = uk && !uk.includes(null) ? encode(uk) : { G: 1, codes: new Uint32Array(n) }, at = new Map();
+  for (let i = 0; i < n; i++) { const k = u.codes[i] * 1e7 + t[i]; if (at.has(k)) return out; at.set(k, i); }
+  const e = m._e, noX = m._names.map((nm, j) => j).filter(j => m._names[j] !== '(Intercept)');
+  if (u.G === 1) {
+    const o = Array.from(t, (_, i) => i).sort((a, b) => t[a] - t[b]); let a = 0, b = 0; o.forEach((i, k) => { b += e[i] ** 2; if (k) a += (e[i] - e[o[k - 1]]) ** 2; });
+    if (!(b > 0)) return out;
+    const L = Math.max(1, Math.min(I.autoLag(n), Math.floor(n / 5)));
+    out.push({ id: 'dw', stat: a / b, type: 'DW', df1: null, df2: null, p: null });
+    if (!m.fes.length && !m._w) { // resíduo defasado antes do início da série vale zero
+      const es = o.map(i => e[i]), lag = Array.from({ length: L }, (_, q) => Float64Array.from(es, (_, k) => (k > q ? es[k - q - 1] : 0))), r = fit({ depName: 'e', y: Float64Array.from(es), xNames: [...noX.map(String), ...lag.map((_, q) => `l${q}`)], xCols: [...noX.map(j => Float64Array.from(o, i => m.raw[j][i])), ...lag], noint: !m.intercept });
+      let mean = 0; if (m.intercept) { for (const v of es) mean += v; mean /= n; } let tss = 0; for (const v of es) tss += (v - mean) ** 2;
+      const lm = n * (1 - r.rss / tss); out.push({ id: 'bg', stat: lm, type: 'χ²', df1: L, df2: null, p: chi2Pvalue(lm, L), lags: L });
+    }
+    return out;
+  }
+  // Wooldridge (2002), como xtserial: na primeira diferença, a correlação do resíduo seria −0,5 sem correlação serial
+  const cur = [], prev = []; for (let i = 0; i < n; i++) { const j = at.get(u.codes[i] * 1e7 + t[i] - 1); if (t[i] > 0 && j !== undefined) { cur.push(i); prev.push(j); } }
+  if (!m._w && !m.iv && cur.length > noX.length + 10) {
+    const df = v => Float64Array.from(cur, (i, k) => v[i] - v[prev[k]]), r1 = noX.length ? tryFit({ depName: 'd', y: df(m._y), xNames: noX.map(String), xCols: noX.map(j => df(m.raw[j])), noint: true }) : null, de = r1 ? r1._e : df(m._y), pos = new Map(cur.map((i, k) => [i, k])), a = [], b = [], g = [];
+    cur.forEach((i, k) => { const q = pos.get(prev[k]); if (q !== undefined) { a.push(de[k]); b.push(de[q]); g.push(String(u.codes[i])); } });
+    if (new Set(g).size > 2) { const r = tryFit({ depName: 'e', y: Float64Array.from(a), xNames: ['l'], xCols: [Float64Array.from(b)], noint: true, clusterKeys: [{ name: 'u', keys: g }] }); if (r) { const F = ((r._b[0] + 0.5) ** 2) / r._V[0][0]; out.push({ id: 'wool', stat: F, type: 'F', df1: 1, df2: r.df_inference, p: fPvalue(F, 1, r.df_inference) }); } }
+  }
+  if (u.G <= 400) { // CD de Pesaran (2015), com os períodos em comum de cada par
+    const by = Array.from({ length: u.G }, () => new Map()); for (let i = 0; i < n; i++) by[u.codes[i]].set(t[i], e[i]);
+    let s = 0, c = 0; for (let a = 0; a < u.G; a++) for (let b = a + 1; b < u.G; b++) { const x = [], y = []; for (const [k, v] of by[a]) { const w = by[b].get(k); if (w !== undefined) { x.push(v); y.push(w); } } const q = x.length; if (q < 3) continue; let mx = 0, my = 0; for (let k = 0; k < q; k++) { mx += x[k]; my += y[k]; } mx /= q; my /= q; let xx = 0, yy = 0, xy = 0; for (let k = 0; k < q; k++) { xx += (x[k] - mx) ** 2; yy += (y[k] - my) ** 2; xy += (x[k] - mx) * (y[k] - my); } if (xx > 0 && yy > 0) { s += Math.sqrt(q) * xy / Math.sqrt(xx * yy); c++; } }
+    if (c > 2) { const z = s / Math.sqrt(c); out.push({ id: 'cd', stat: z, type: 'z', df1: null, df2: null, p: 2 * cdf(-Math.abs(z)) }); }
+  }
+  return out;
+}
+const tryFit = o => { try { return fit(o); } catch (e) { if (e instanceof PanelError) return null; throw e; } };
 
 /* ───────── ŷ e resíduo por linha ───────── */
 function save(m) {

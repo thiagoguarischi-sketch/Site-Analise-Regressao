@@ -101,7 +101,7 @@ function ivFull(dados, params = {}) {
   const w = ds.w && n ? unitMean(compress([ds.w], mask)[0]) : null, sw = w ? Float64Array.from(w, Math.sqrt) : null;
   if (n < 5) throw new PanelError('Observações insuficientes.');
 
-  const se = params.se === 'hc1' ? 'hc1' : 'iid';
+  const se = params.se === 'hc1' ? 'hc1' : 'iid', hac = I.hacOf(ds, params, f, mask);
   const hasFE = feKeys.length > 0;
   const hasInt = !hasFE && !f.noint;
   const fe = feKeys.map(x => ({ name: x.name, ...encode(x.keys) }));
@@ -183,7 +183,11 @@ function ivFull(dados, params = {}) {
   const vcovFor = (cols, pdim, bread, kcount) => {
     const sw = (meat) => symMatMul(symMatMul(bread, meat, pdim), bread, pdim);
     let adjUsed = n / (n - kcount), V, seType = se, dfInf = n - kcount, clusterInfo = [], psdFixed = false, nestedFE = [];
-    if (clKeys.length) {
+    if (hac) {
+      seType = hac.kind; let f = n / (n - kcount);
+      if (hac.kind === 'dk') { f = hac.T / (hac.T - 1) * ((n - 1) / (n - kcount)); dfInf = hac.T - 1; }
+      adjUsed = f; const psd = makePSD(sw(scaleM(I.hacMeat(cols, e, hac), f)), pdim); V = psd.V; psdFixed = psd.fixed;
+    } else if (clKeys.length) {
       seType = clKeys.length === 1 ? 'cluster' : 'cluster2';
       const cl = clKeys.map(c => ({ name: c.name, ...encode(c.keys) }));
       for (const c of cl) if (c.G < 2) throw new PanelError(`Cluster "${c.name}" tem apenas 1 grupo.`);
@@ -254,7 +258,7 @@ function ivFull(dados, params = {}) {
     if (!kNames.includes(ec.name)) return;
     const r = fit({
       depName: ec.name, y: Float64Array.from(endo[j]), xNames: [...keptExogNames, ...instKeepNames],
-      xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w,
+      xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w, hac,
     });
     const iIdx = instKeepNames.map(nm => r._names.indexOf(nm)).filter(i => i >= 0);
     const W = iIdx.length ? waldF(r._b, r._V, iIdx, r.df_inference) : { f: NaN, df1: 0, df2: r.df_inference, p: NaN };
@@ -272,7 +276,7 @@ function ivFull(dados, params = {}) {
       depName: f.lhs, y: Float64Array.from(y),
       xNames: [...keptExogNames, ...kNames.filter((nm, i) => kEndo[i]), ...vhatNames],
       xCols: [...keptExogCols, ...endo.filter((_, j) => kNames.includes(endoC[j].name)), ...vhats],
-      noint: f.noint, feKeys, clusterKeys: clKeys, se, w,
+      noint: f.noint, feKeys, clusterKeys: clKeys, se, w, hac,
     });
     const vi = vhatNames.map(nm => cf._names.indexOf(nm)).filter(i => i >= 0);
     if (vi.length) {
@@ -289,14 +293,15 @@ function ivFull(dados, params = {}) {
     const g = new Float64Array(q);
     for (let a = 0; a < q; a++) g[a] = dot(zc[a], e);
     let J, label;
-    if (se === 'iid' && !clKeys.length) {
+    if (se === 'iid' && !clKeys.length && !hac) {
       // Sargan = e'Z(Z'Z)^-1Z'e / (e'e/n)
       let ess = 0;
       for (const qv of Qz) { const c = dot(qv, e); ess += c * c; }
       J = ess / (rss / n); label = 'Sargan';
     } else {
       let S;
-      if (clKeys.length) {
+      if (hac) S = makePSD(I.hacMeat(zc, e, hac), q).V;
+      else if (clKeys.length) {
         const cl = clKeys.map(c => encode(c.keys));
         if (cl.length === 1) S = meatClusterCols(zc, e, cl[0].codes, cl[0].G, n);
         else {
@@ -332,7 +337,7 @@ function ivFull(dados, params = {}) {
     const xe = endo[j0]; const ci = coefs.find(c => c.endogenous);
     const arP = (b0) => {
       const y0 = Float64Array.from(y, (v, i) => v - b0 * xe[i]);
-      const r = fit({ depName: 'ar', y: y0, xNames: [...keptExogNames, ...instKeepNames], xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w });
+      const r = fit({ depName: 'ar', y: y0, xNames: [...keptExogNames, ...instKeepNames], xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w, hac });
       const iIdx = instKeepNames.map(nm => r._names.indexOf(nm)).filter(i2 => i2 >= 0);
       if (!iIdx.length) return { f: NaN, p: NaN, df1: 0, df2: r.df_inference };
       return waldF(r._b, r._V, iIdx, r.df_inference);
@@ -373,7 +378,7 @@ function ivFull(dados, params = {}) {
     formula: f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
       (f.fe.length || f.cluster.length ? ' | ' + (f.fe.length ? f.fe.join(' + ') : '0') : '') +
       (f.cluster.length ? ' | ' + f.cluster.join(' + ') : ''),
-    _names: kNames, _b: b, _V: V, _Xk: Xh, _B: B, _adj: vc.adjUsed, _e: sw ? e.map((v, i) => v / sw[i]) : e, _ds: ds, _f: f, _mask: mask, _terms: [...parsed.exog, ...parsed.endo], _y: y, _w: w, _feKeys: feKeys, _clKeys: clKeys, _yFull: dep[0].v,
+    _names: kNames, _b: b, _V: V, _Xk: Xh, _B: B, _adj: vc.adjUsed, _e: sw ? e.map((v, i) => v / sw[i]) : e, _ds: ds, _f: f, _mask: mask, _terms: [...parsed.exog, ...parsed.endo], _y: y, _w: w, _hac: hac, ...I.hacInfo(hac), _feKeys: feKeys, _clKeys: clKeys, _yFull: dep[0].v,
   };
 }
 

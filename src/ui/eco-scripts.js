@@ -139,8 +139,8 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     } catch (_) { L.push(`* (${k + 1}) ${md.name || ''}: modelo sem fórmula reproduzível (${md.formula}).`, ''); return; }
     const w = md.weight ? ctx.value(md.weight) : '';
     L.push(`* (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`);
-    if (ctx.uses() || /(^|[^\w.])[LFDS]\d*\./.test(ctx.if_)) {
-      const id = md.panel && md.panel.id ? ctx.group(md.panel.id) : '', cmd = id ? `xtset ${id} slope_t` : 'tsset slope_t';
+    if (md.family !== 're' && (md.se_type === 'nw' || md.se_type === 'dk' || ctx.uses() || /(^|[^\w.])[LFDS]\d*\./.test(ctx.if_))) {
+      const pid = (md.panel && md.panel.id) || md.se_unit, id = pid ? ctx.group(pid) : '', cmd = id ? `xtset ${id} slope_t` : 'tsset slope_t';
       if (cmd !== set) { if (id && ctx.pre.has(id)) emit(id, ctx.pre.get(id)); L.push(cmd); set = cmd; }
     }
     for (const [nm, lines] of ctx.pre) emit(nm, lines);
@@ -151,8 +151,15 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
     const nocons = spec.noint && !hasFE ? ' noconstant' : '';
     const sample = `${ctx.if_ ? ` if ${ctx.if_}` : ''}${w ? ` [aweight=${w}]` : ''}`;
     let cmd;
-    const fam = md.family;
-    if (fam) {
+    const fam = md.family, bw = (md.se_lag || 0) + 1, hac = md.se_type === 'nw' ? ` bw(${bw}) kernel(bartlett) robust` : md.se_type === 'dk' ? ` dkraay(${bw})` : '';
+    if (fam === 're') {
+      const u = ctx.group(md.unit), X = exog.join(' '); if (ctx.pre.has(u)) emit(u, ctx.pre.get(u));
+      const cmd0 = `xtset ${u}${/[LFDS]\d*\./.test(md.formula) ? ' slope_t' : ''}`; if (cmd0 !== set) { L.push(cmd0); set = cmd0; }
+      if (md.se_type === 'hc1') L.push('* no Stata, vce(robust) aqui é cluster pela unidade: o erro-padrão difere do robusto do Slope');
+      if (cl.length === 2) L.push('* cluster duplo não existe neste comando do Stata: usado só o primeiro');
+      L.push(`xtreg ${dep} ${X}${ctx.if_ ? ` if ${ctx.if_}` : ''}, fe`, `estimates store fe${k + 1}`, `xtreg ${dep} ${X}${ctx.if_ ? ` if ${ctx.if_}` : ''}, re`, `estimates store re${k + 1}`, `hausman fe${k + 1} re${k + 1}`, `estimates restore re${k + 1}`, 'xttest0');
+      cmd = `xtreg ${dep} ${X}${ctx.if_ ? ` if ${ctx.if_}` : ''}, re${cl.length ? ` vce(cluster ${cl[0]})` : md.se_type === 'hc1' ? ' vce(robust)' : ''}`;
+    } else if (fam) {
       const X = exog.join(' '), dum = fe.map((v) => ` i.${v}`).join(''), wt = w ? ` [pweight=${w}]` : '', smp = `${ctx.if_ ? ` if ${ctx.if_}` : ''}${wt}`, ex = md.exposure ? ` exposure(${md.exposure})` : '', two = cl.length === 2;
       const y = (fam === 'logit' || fam === 'probit') && types[spec.dep] === 'cat' ? ctx.binary(spec.dep) : dep.replace(/^i\./, '');
       if (two && fam !== 'poisson') L.push('* cluster duplo não existe neste comando do Stata: usado só o primeiro');
@@ -163,12 +170,14 @@ export function stataCode(models, types, dataFile = 'dados.csv') {
       else cmd = `${fam === 'nbreg' ? 'nbreg' : fam} ${y} ${X}${dum}${smp},${fam === 'tobit' ? `${md.lower === null ? '' : ` ll(${md.lower})`}${md.upper === null ? '' : ` ul(${md.upper})`}` : ''}${v1}${ex}${nocons}`.replace(/,$/, '');
     } else if (isIV) {
       const core = `${dep} ${exog.join(' ')} (${endo.join(' ')} = ${inst.join(' ')})${sample}`;
-      cmd = hasFE ? `ivreghdfe ${core}, absorb(${fe.join(' ')}) small${se ? ' ' + se : ''}` : `ivreg2 ${core}, small${se ? ' ' + se : ''}${nocons}`;
-    } else if (hasFE) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, absorb(${fe.join(' ')}) keepsingletons${vce}`;
+      cmd = hasFE ? `ivreghdfe ${core}, absorb(${fe.join(' ')}) small${se ? ' ' + se : ''}${hac}` : `ivreg2 ${core}, small${se ? ' ' + se : ''}${hac}${nocons}`;
+    } else if (md.se_type === 'nw') cmd = hasFE ? `ivreghdfe ${dep} ${exog.join(' ')}${sample}, absorb(${fe.join(' ')}) small${hac}` : `newey ${dep} ${exog.join(' ')}${sample}, lag(${bw - 1}) force${nocons}`;
+    else if (md.se_type === 'dk') cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, ${hasFE ? `absorb(${fe.join(' ')}) keepsingletons` : 'noabsorb'} vce(dkraay ${bw})`;
+    else if (hasFE) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, absorb(${fe.join(' ')}) keepsingletons${vce}`;
     else if (cl.length === 2) cmd = `reghdfe ${dep} ${exog.join(' ')}${sample}, noabsorb${vce}`;
     else cmd = `regress ${dep} ${exog.join(' ')}${sample}${vce || nocons ? ',' : ''}${vce}${nocons}`;
     L.push(cmd, `estimates store m${k + 1}`);
-    if (md.family && md.family !== 'qreg') L.push('* efeitos marginais médios (variáveis 0/1 entram como contínuas; escreva i.x para a mudança de 0 para 1)', `margins, dydx(*)${md.family === 'tobit' ? ` predict(ystar(${md.lower === null ? '.' : md.lower},${md.upper === null ? '.' : md.upper}))` : ''}`);
+    if (md.family && !['qreg', 're'].includes(md.family)) L.push('* efeitos marginais médios (variáveis 0/1 entram como contínuas; escreva i.x para a mudança de 0 para 1)', `margins, dydx(*)${md.family === 'tobit' ? ` predict(ystar(${md.lower === null ? '.' : md.lower},${md.upper === null ? '.' : md.upper}))` : ''}`);
     L.push(''); stored.push(`m${k + 1}`);
   });
   if (stored.length > 1) L.push(`esttab ${stored.join(' ')}, se star(* 0.10 ** 0.05 *** 0.01) b(4) se(4) r2 ar2 obslast`);
@@ -239,8 +248,16 @@ export function rCode(models, types, dataFile = 'dados.csv') {
     let f = `${dep} ~ ${(exog.length ? exog.join(' + ') : '1') + (spec.noint && !spec.fe.length ? ' - 1' : '')}`;
     if (spec.fe.length || iv) f += ` | ${spec.fe.length ? spec.fe.map(combo).join(' + ') : '0'}`;
     if (iv) f += ` | ${iv}`;
-    const vc = spec.cluster.length ? `~${spec.cluster.map(combo).join(' + ')}` : (md.se_type === 'hc1' ? '"hetero"' : '"iid"');
+    const vc = spec.cluster.length ? `~${spec.cluster.map(combo).join(' + ')}` : (md.se_type === 'nw' ? `NW(${md.se_lag}) ~ ${(md.panel && md.panel.id) || md.se_unit || 'slope_u'} + slope_t` : md.se_type === 'dk' ? `DK(${md.se_lag}) ~ slope_t` : md.se_type === 'hc1' ? '"hetero"' : '"iid"');
+    const pid = (md.panel && md.panel.id) || md.se_unit || '';
     body.push(`# (${k + 1}) ${md.name && md.name !== `(${k + 1})` ? md.name + ' — ' : ''}${md.formula}`, ...ctx.pre.values());
+    if (md.family === 're') {
+      const D = ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df';
+      body.push('library(plm)  # em painel desbalanceado, o plm calcula σu por outra regra', `p${k + 1} <- pdata.frame(${D}, index = "${md.unit}")`, `m${k + 1} <- plm(${f.split(' | ')[0]}, data = p${k + 1}, model = "random")`, spec.cluster.length ? `summary(m${k + 1}, vcov = vcovHC(m${k + 1}, type = "sss", cluster = "group"))  # cluster pela unidade` : md.se_type === 'hc1' ? `summary(m${k + 1}, vcov = vcovHC(m${k + 1}, method = "white1", type = "HC1"))` : `summary(m${k + 1})`, `phtest(plm(${f.split(' | ')[0]}, data = p${k + 1}, model = "within"), m${k + 1})`, '');
+      return;
+    }
+    if (md.se_type === 'nw' && !pid) body.push('df$slope_u <- 1');
+    if (md.se_type === 'nw') body.push('# o ajuste para amostra pequena difere na ordem de 1/n');
     if (md.family) {
       const base = f.split(' | ')[0], D = ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df', wt = w ? `, weights = ~${w}` : '', off = md.exposure ? `, offset = ~log(${md.exposure})` : '';
       const y2 = types[spec.dep] === 'cat' ? base.replace(dep, `(as.integer(factor(${spec.dep})) - 1)`) : base, tail = f.slice(base.length), vv = spec.cluster.length ? vc : md.se_type === 'iid' ? '"iid"' : '"hetero"';
@@ -255,7 +272,7 @@ export function rCode(models, types, dataFile = 'dados.csv') {
       body.push(''); if (!['tobit', 'qreg'].includes(md.family) && !(md.family === 'nbreg' && w)) names.push(`m${k + 1}`);
       return;
     }
-    body.push(`m${k + 1} <- feols(${f}, data = ${ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df'}, vcov = ${vc}${w ? `, weights = ~${w}` : ''})`, '');
+    body.push(`m${k + 1} <- feols(${f}, data = ${ctx.F ? `df[which(with(df, ${ctx.F})), ]` : 'df'}, vcov = ${vc}${md.se_type === 'nw' ? ', ssc = ssc(adj = TRUE, cluster.adj = FALSE, fixef.K = "full")' : ''}${w ? `, weights = ~${w}` : ''})`, '');
     names.push(`m${k + 1}`);
   });
   if (body.join('').includes('slope_lag(')) L.push('', '# defasagem pelo tempo, não pela linha: período ausente vira NA', 'slope_lag <- function(x, k, id, t) x[match(paste(id, t - k), paste(id, t))]');

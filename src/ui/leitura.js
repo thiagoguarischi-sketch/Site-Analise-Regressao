@@ -144,6 +144,10 @@ function scenario() {
 
 /* ── resíduos ── */
 const READ = {
+  dw: ['Durbin-Watson', '', 'Perto de 2, não há correlação entre períodos seguidos.'],
+  bg: ['Breusch-Godfrey (correlação no tempo)', 'Há correlação entre períodos. Use erros Newey-West.', 'Sem sinal de correlação entre períodos.'],
+  wool: ['Wooldridge (correlação no tempo)', 'Há correlação entre períodos. Use cluster pela unidade ou Newey-West.', 'Sem sinal de correlação entre períodos.'],
+  cd: ['Pesaran CD (choques comuns)', 'As unidades se movem juntas. Use Driscoll-Kraay ou efeito fixo de tempo.', 'Sem sinal de choques comuns.'],
   reset: ['RESET (forma da equação)', 'A forma da equação pode estar errada. Teste log, quadrado ou interação.', 'Sem sinal de forma errada.'],
   jb: ['Jarque-Bera (normalidade)', 'Resíduos não são normais. Em amostra grande, isso pesa pouco.', 'Compatível com a normal.'],
   hl: ['Hosmer-Lemeshow (calibração)', 'As probabilidades previstas não batem com as observadas.', 'As probabilidades previstas batem com as observadas.'],
@@ -151,9 +155,9 @@ const READ = {
 function resid() {
   const out = $('#pe-res-out');
   run(out, { kind: 'resid' }, (r) => {
-    const q = r.family === 'qreg', glm = !['ols', 'qreg'].includes(r.family), hiV = (r.vif || []).filter((v) => v.vif > 10), fig = (id, t, n) => `<div class="pe-fig"><h4>${t}</h4><div class="eco-note" style="font-size:12px">${n}</div><div class="pe-cv"><canvas id="${id}" role="img" aria-label="${t}"></canvas></div></div>`;
+    const q = r.family === 'qreg', glm = !['ols', 're', 'qreg'].includes(r.family), hiV = (r.vif || []).filter((v) => v.vif > 10), fig = (id, t, n) => `<div class="pe-fig"><h4>${t}</h4><div class="eco-note" style="font-size:12px">${n}</div><div class="pe-cv"><canvas id="${id}" role="img" aria-label="${t}"></canvas></div></div>`;
     out.innerHTML = `<div class="pe-grid">${fig('pe-c1', 'Resíduo × previsão', 'O ideal é uma nuvem sem desenho em torno de zero.')}${r.qq ? fig('pe-c2', 'Normalidade (Q-Q)', 'O ideal são pontos sobre a reta.') : ''}${fig('pe-c3', q ? 'Parcela abaixo do quantil' : 'Previsto × observado', q ? 'O ideal são pontos sobre a linha do quantil.' : 'Médias em dez grupos. O ideal são pontos sobre a reta.')}</div>
-      ${r.tests.length ? `<div class="eco-scroll" style="max-height:none;margin-top:14px"><table class="eco-tbl"><thead><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th style="text-align:left">Leitura</th></tr></thead><tbody>${r.tests.map((t) => `<tr><td>${READ[t.id][0]}</td><td>${t.type}(${t.df1}${t.df2 ? `, ${t.df2}` : ''}) = ${f2(t.stat)}</td><td>${pf(t.p)}</td><td style="text-align:left">${READ[t.id][t.p < 0.05 ? 1 : 2]}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.tests.length ? `<div class="eco-scroll" style="max-height:none;margin-top:14px"><table class="eco-tbl"><thead><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th style="text-align:left">Leitura</th></tr></thead><tbody>${r.tests.map((t) => `<tr><td>${READ[t.id][0]}</td><td>${t.type}${t.df1 ? `(${t.df1}${t.df2 ? `, ${t.df2}` : ''})` : ''} = ${f2(t.stat)}</td><td>${pf(t.p)}</td><td style="text-align:left">${READ[t.id][t.p !== null && t.p < 0.05 ? 1 : 2]}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${hiV.length ? `<div class="eco-warn"><span>Variáveis de X muito parecidas entre si (VIF acima de 10):</span> <span class="mono">${esc(hiV.slice(0, 8).map((v) => v.name).join(', '))}</span>. <span>Os erros-padrão delas ficam grandes.</span></div>` : ''}
       ${r.vif ? `<details style="margin-top:10px"><summary>Colinearidade (VIF)</summary><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Variável</th><th>VIF</th></tr></thead><tbody>${r.vif.slice(0, 40).map((v) => `<tr><td class="mono">${esc(v.name)}</td><td>${f2(v.vif)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
       ${r.cook ? `<details style="margin-top:10px"><summary>Observações influentes (distância de Cook)</summary><div class="eco-note" style="margin:6px 0">${C.t('{0} linha(s) acima do corte de {1}. As cinco maiores:', num(r.cook.over), nf(r.cook.cut))}</div><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Linha</th><th>Cook</th><th>Observado</th><th>Previsto</th></tr></thead><tbody>${r.cook.top.map((v) => `<tr><td>${num(v.row)}</td><td>${nf(v.d)}</td><td>${nf(v.y)}</td><td>${nf(v.pred)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}

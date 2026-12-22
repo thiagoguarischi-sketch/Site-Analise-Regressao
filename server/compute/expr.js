@@ -286,4 +286,4 @@ function evaluate(node, ds, { strict = false, keyAt } = {}) {
   return { num: out.num, v: out.v, invalid: src.invalid };
 }
 
-module.exports = { ExprError, parse, evaluate, buildPanel, quantile };
+module.exports = { ExprError, parse, evaluate, buildPanel, timeIndex, quantile };

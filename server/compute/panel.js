@@ -566,7 +566,44 @@ function isNested(feCodes, clusterCodes) { // cada nível de FE cai em um único
  * feKeys: [{name, keys[]}], clusterKeys: [{name, keys[]}] — todas com n linhas, sem faltantes.
  * w: pesos (MQP), já com média 1. O ajuste é o MQO de √w·y em √w·X, como aweight/pweight do Stata.
  */
-function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKeys = [], se = 'iid', nMissingDropped = 0, w = null }) {
+/* Erros-padrão com dependência no tempo, núcleo de Bartlett.
+ *   nw  Newey-West: correlação entre períodos da mesma unidade
+ *   dk  Driscoll-Kraay: também entre unidades, no mesmo período e em períodos próximos (com defasagem 0, é cluster por tempo)
+ * hac = { kind, lag, unit, t }: unit e t são códigos por linha; a distância é medida no tempo, então período ausente não vira vizinho. */
+function hacMeat(cols, e, hac) {
+  const p = cols.length, n = e.length, L = hac.lag, M = Array.from({ length: p }, () => new Float64Array(p));
+  const add = (u, v, k) => { for (let a = 0; a < p; a++) for (let b = 0; b < p; b++) M[a][b] += k * (u[a] * v[b] + (u === v ? 0 : v[a] * u[b])); };
+  const rows = new Map(), dk = hac.kind === 'dk';
+  for (let i = 0; i < n; i++) {
+    const key = dk ? hac.t[i] : hac.unit[i] * 1e7 + hac.t[i]; let r = rows.get(key);
+    if (!r) rows.set(key, r = new Float64Array(p));
+    for (let a = 0; a < p; a++) r[a] += cols[a][i] * e[i];
+  }
+  for (const [key, r] of rows) {
+    add(r, r, 1);
+    const t = dk ? key : key % 1e7;
+    for (let l = 1; l <= L && l <= t; l++) { const q = rows.get(key - l); if (q) add(r, q, 1 - l / (L + 1)); }
+  }
+  return M;
+}
+const autoLag = T => Math.floor(4 * (T / 100) ** (2 / 9)); // regra de Newey e West (1994), a mesma do xtscc
+// Lê o pedido de erro-padrão e prepara os códigos; devolve null quando não é nw nem dk
+function hacOf(ds, params, f, mask) {
+  const kind = params.se; if ((kind !== 'nw' && kind !== 'dk') || f.cluster.length) return null;
+  const p = params.panel || {}, nm = kind === 'nw' ? 'Newey-West' : 'Driscoll-Kraay';
+  if (!p.time) throw new PanelError(`${nm} precisa da coluna de tempo. Escolha ao lado do erro-padrão.`);
+  const info = kind === 'nw' ? ds.panel() : null, idx = info ? info.idx : X.timeIndex(needCol(ds, p.time), p.time).idx, uk = kind === 'nw' && p.id ? groupKeys(ds, p.id).keys : null;
+  const t = compress([idx], mask)[0], unit = uk ? encode(compress([uk], mask)[0]).codes : new Uint32Array(t.length);
+  if (t.some(v => Number.isNaN(v))) throw new PanelError(`"${p.time}" tem valores faltantes nas linhas usadas. ${nm} precisa do período de cada linha.`);
+  let T; if (kind === 'dk') T = new Set(t).size; else { const c = new Map(); for (const u of unit) c.set(u, (c.get(u) || 0) + 1); T = Math.max(...c.values()); }
+  if (T < 3) throw new PanelError(`${nm} precisa de ao menos 3 períodos.`);
+  const raw = params.lag, auto = raw === null || raw === undefined || raw === '', lag = auto ? autoLag(T) : Number(raw);
+  if (!Number.isInteger(lag) || lag < 0 || lag >= T) throw new PanelError(`O número de defasagens deve ser inteiro, de 0 a ${T - 1}.`);
+  return { kind, lag, auto, T, unit, t, name: p.time, unitName: p.id || '' };
+}
+const hacInfo = h => (h ? { se_unit: h.unitName, se_time: h.name, se_lag: h.lag, se_lag_auto: h.auto, se_periods: h.T, ...(h.kind === 'dk' && h.T < 20 ? { se_warning: `Driscoll-Kraay foi feito para muitos períodos. Aqui há só ${h.T}: use com cautela.` } : {}) } : {});
+
+function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKeys = [], se = 'iid', nMissingDropped = 0, w = null, hac = null }) {
   const n = y.length;
   if (n < 3) throw new PanelError('Observações insuficientes.');
   const hasFE = feKeys.length > 0;
@@ -668,7 +705,13 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
   const scaleM = (M, f) => M.map(r => r.map(x => x * f));
 
   let adjUsed = n / (n - K), V, seType = se, dfInf = dfResid, clusterInfo = [], psdFixed = false, nestedFE = [];
-  if (clusterKeys.length) {
+  if (hac) {
+    seType = hac.kind;
+    let f = n / (n - K);
+    if (hac.kind === 'dk') { f = hac.T / (hac.T - 1) * ((n - 1) / (n - K)); dfInf = hac.T - 1; } // mesmo ajuste do fixest
+    adjUsed = f;
+    const psd = makePSD(sandwich(scaleM(hacMeat(Xk, e, hac), f)), p); V = psd.V; psdFixed = psd.fixed;
+  } else if (clusterKeys.length) {
     seType = clusterKeys.length === 1 ? 'cluster' : 'cluster2';
     const cl = clusterKeys.map(c => ({ name: c.name, keys: c.keys, ...encode(c.keys) }));
     for (const c of cl) if (c.G < 2) throw new PanelError(`Cluster "${c.name}" tem apenas 1 grupo.`);
@@ -880,12 +923,13 @@ function estimateFull(dados, params = {}) {
   const clKeys = clFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
 
   let se = params.se === 'hc1' ? 'hc1' : 'iid';
-  const w = ds.w ? unitMean(compress([ds.w], mask)[0]) : null;
+  const w = ds.w ? unitMean(compress([ds.w], mask)[0]) : null, hac = hacOf(ds, params, f, mask);
   const res = fit({
     depName: f.lhs, y, xNames: xs.map(c => c.name), xCols: xc, noint: f.noint,
-    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.kept - mask.count, w,
+    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.kept - mask.count, w, hac,
   });
-  Object.assign(res, { _ds: ds, _f: f, _mask: mask, _terms: f.terms, _y: y, _w: w, _feKeys: feKeys, _clKeys: clKeys, _yFull: yFull });
+  Object.assign(res, hacInfo(hac));
+  Object.assign(res, { _ds: ds, _f: f, _mask: mask, _terms: f.terms, _y: y, _w: w, _feKeys: feKeys, _clKeys: clKeys, _yFull: yFull, _hac: hac });
   res.sample = ds.sample(mask.count);
   if (ds.cuts) res.cuts = ds.cuts;
   res.formula = f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
@@ -1063,5 +1107,5 @@ function estimateDiD(dados, params = {}) {
 module.exports = {
   PanelError, estimate, estimateFull, transform, estimateDiD, parseFormula, buildDataset,
   // exportados para testes
-  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean, gammaQ },
+  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean, gammaQ, jacobiEigen, hacMeat, hacOf, hacInfo, autoLag },
 };
