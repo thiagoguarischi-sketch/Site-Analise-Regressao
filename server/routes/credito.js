@@ -8,6 +8,7 @@ const { fitScorecard } = require('../compute/scorecard');
 const { expectedLoss } = require('../compute/loss');
 const { unexpectedLoss } = require('../compute/capital');
 const { scorePortfolio } = require('../compute/scoring');
+const { stressTest } = require('../compute/stress');
 const { PanelError } = require('../compute/panel');
 
 const router = express.Router();
@@ -41,5 +42,6 @@ router.post('/scorecard', limiter, authUnlessLocal, handle(fitScorecard));
 router.post('/perda', limiter, authUnlessLocal, handle(expectedLoss));
 router.post('/capital', limiter, authUnlessLocal, handle(unexpectedLoss));
 router.post('/pontuar', limiter, authUnlessLocal, handle(scorePortfolio));
+router.post('/estresse', limiter, authUnlessLocal, handle(stressTest));
 
 module.exports = router;

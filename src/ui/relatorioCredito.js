@@ -2,6 +2,7 @@
 // Só apresenta o que já foi calculado nas outras abas; o parecer é sempre do autor, nunca automático.
 
 import { esc } from '../core/utils.js';
+import { stressReport } from './estresse.js';
 
 const ok = Number.isFinite;
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -49,7 +50,7 @@ const ul = (a) => (a.length ? `<ul>${a.map((x) => `<li>${x}</li>`).join('')}</ul
 const para = (s) => esc(s).split(/\n+/).filter(Boolean).map((p) => `<p>${p}</p>`).join('');
 const CSS = `@page{size:A4;margin:17mm 16mm}*{box-sizing:border-box}body{font:11pt/1.5 "Segoe UI",Arial,sans-serif;color:#1d1c2b;max-width:800px;margin:0 auto;padding:28px 24px;background:#fff}h1{font-size:21pt;line-height:1.2;margin:0 0 4px}h2{font-size:14pt;margin:26px 0 8px;padding-bottom:4px;border-bottom:1.5px solid #5A62F0;break-after:avoid}h3{font-size:11.5pt;margin:16px 0 6px;break-after:avoid}p{margin:6px 0}ul{margin:6px 0;padding-left:20px}.sub{color:#55536B}.tag{display:inline-block;border:1px solid #B26B00;color:#8A5200;border-radius:4px;padding:1px 8px;font-size:9.5pt;margin-top:6px}table{border-collapse:collapse;width:100%;font-size:9.5pt;margin:8px 0 12px;font-variant-numeric:tabular-nums}th,td{padding:4px 7px;text-align:right;border-bottom:1px solid #DDDDE6;vertical-align:top}th{background:#F1F1F8;font-weight:600}th:first-child,td:first-child,.txt td,.txt th,.l2 td:nth-child(2),.l2 th:nth-child(2){text-align:left}thead{display:table-header-group}tr{break-inside:avoid}.figs{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:8px 0;break-inside:avoid}figcaption{font-weight:600;font-size:10pt;margin-bottom:2px}svg{width:100%;height:auto}svg text{font:8.5px "Segoe UI",Arial,sans-serif;fill:#55536B}.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:9pt;color:#55536B}.lg i{display:inline-block;width:14px;height:9px;margin-right:5px;vertical-align:middle}.warn{border-left:3px solid #B26B00;background:#FFF8EC;padding:6px 10px;margin:6px 0;break-inside:avoid}.note{font-size:9.5pt;color:#55536B}@media(max-width:600px){.figs{grid-template-columns:1fr}body{padding:16px 12px}table{display:block;overflow-x:auto}}@media print{body{padding:0;max-width:none}}`;
 
-export function buildReport({ r, sc, el, cap, elCfg, rep, name, coefReading, valReading, date = new Date() }) {
+export function buildReport({ r, sc, el, cap, st, elCfg, rep, name, coefReading, valReading, date = new Date() }) {
   const a = r.train || {}, t = r.test, m = main(r), f = r.fit || {}, time = r.split === 'periodo', id = modelId(r);
   const src = r.sba ? 'Amostra real e pública da U.S. Small Business Administration (EUA)' : r.demo ? 'Dados fictícios, gerados para demonstração' : 'Base importada pelo usuário';
   const how = time ? `Por período: estimação antes de ${esc(r.cutLabel)}, teste de ${esc(r.cutLabel)} em diante (coluna ${esc(r.dateCol)})` : t ? `Sorteio estratificado de ${pc(r.testFrac, 0)} para teste (semente ${esc(r.seed)})` : 'Sem amostra de teste';
@@ -100,6 +101,8 @@ export function buildReport({ r, sc, el, cap, elCfg, rep, name, coefReading, val
     S.push(h2('Perda inesperada') + `<p>Modelo de um fator (Vasicek). Confiança: ${pc(p.conf)}. Correlação: ${M[p.rhoMode] || '–'}, média de ${pc(cap.rhoMean)}. ${cap.mc ? `Simulação com ${int(cap.mc.sims)} cenários.` : 'Fórmula para carteira pulverizada.'}</p>`
       + table(['Medida', 'Valor', '% da exposição'], [['Perda esperada', int(cap.el), pc(cap.el / cap.ead, 2)], ['Perda no cenário extremo', int(v.var), pc(v.var / cap.ead, 2)], ['<b>Perda inesperada</b>', `<b>${int(v.ul)}</b>`, pc(v.ulRate, 2)]]) + (b ? `<p>Perda ocorrida no ${esc(b.sample)}: ${int(b.realized)}. Intervalo de 95% com correlação: ${int(b.lo)} a ${int(b.hi)}.</p>` : ''));
   }
+  const str = st && st.base ? stressReport(st, table) : null;
+  if (str) S.push(h2('Teste de estresse') + str.html);
   const lim = [];
   if (r.demo) lim.push('Os dados são fictícios. Os resultados não descrevem clientes reais.');
   if (!t) lim.push('Não houve amostra de teste. As métricas são otimistas.'); else if (!time) lim.push('O teste foi sorteado. O desempenho em período posterior não foi avaliado.');
@@ -109,8 +112,9 @@ export function buildReport({ r, sc, el, cap, elCfg, rep, name, coefReading, val
   lim.push('Bases só com clientes aprovados não informam o comportamento dos recusados.');
   if (el) lim.push('LGD, exposição e CCF são hipóteses do autor. A perda não tem desconto a valor presente.');
   if (cap) lim.push('A correlação é hipótese. LGD e exposição ficam fixas no cenário extremo.');
+  if (str) lim.push(...str.limits);
   lim.push('Não substitui validação independente nem atende, por si só, a exigências regulatórias (Basileia, IFRS 9 ou Resolução CMN 4.966).');
-  const miss = [!sc && 'scorecard', !(el && el.total) && 'perda esperada', !(cap && cap.formula) && 'perda inesperada'].filter(Boolean);
+  const miss = [!sc && 'scorecard', !(el && el.total) && 'perda esperada', !(cap && cap.formula) && 'perda inesperada', !str && 'teste de estresse'].filter(Boolean);
   if (miss.length) lim.push(`Não calculado neste relatório: ${miss.join(', ')}.`);
   S.push(h2('Limitações') + ul(lim));
   S.push(h2('Observações do autor') + (rep.notes.trim() ? para(rep.notes) : '<p class="note">Nenhuma.</p>'));

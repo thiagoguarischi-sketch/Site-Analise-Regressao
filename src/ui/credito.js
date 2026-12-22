@@ -12,6 +12,7 @@ import { scoreSection, scoreSummary, scoreRequest, scoreParams, scoreDefaults, d
 import { lossSection, lossDefaults, lossParams, lossRequest, lossColumns, drawLossChart, lossSheets, lossSummary, stripLoss, isExposure } from './perda.js';
 import { capSection, capDefaults, capParams, capRequest, drawCapChart, capSheets, capSummary, stripCap } from './capital.js';
 import { newSection, newConfig, newLossCfg, newParams, newRequest, newPd, newRows, newSheets, renderDecision, drawNewChart } from './carteira.js';
+import { stressSection, stressDefaults, stressTable, bcbTable, stressParams, stressRequest, drawStressCharts, stripStress, stressSummary, stressSheets } from './estresse.js';
 import { repSection, repDefaults, buildReport, modelId } from './relatorioCredito.js';
 import { isDateCol, periodsOf, suggestCut } from './datas.js';
 
@@ -30,8 +31,8 @@ const sig = (p) => (!ok(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ?
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 const MAX_ROWS = 50000, MAX_LEVELS = 30, SAVE_LIMIT = 900000, LIST = 50;
-const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, np: null, sba: false, name: '' };
-let charts = {}, runId = 0, scCfg = scoreDefaults(), elCfg = null, capCfg = capDefaults(), savedLoss = null, rep = repDefaults();
+const S = { cols: [], n: 0, demo: false, sub: 'dados', res: null, sc: null, el: null, cap: null, st: null, np: null, sba: false, name: '' };
+let charts = {}, runId = 0, scCfg = scoreDefaults(), elCfg = null, capCfg = capDefaults(), stCfg = stressDefaults(), savedLoss = null, rep = repDefaults();
 
 /* ───────── dados ───────── */
 function buildCols(rows) {
@@ -50,7 +51,7 @@ function buildCols(rows) {
 }
 function setTable(rows, demo = false) {
   const { cols, n } = buildCols(rows);
-  S.cols = cols; S.n = n; S.sba = false; savedLoss = null; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults();
+  S.cols = cols; S.n = n; S.sba = false; savedLoss = null; S.demo = demo; S.res = null; scCfg = scoreDefaults(); elCfg = lossDefaults(cols, null, demo); capCfg = capDefaults(); stCfg = stressDefaults();
   autoConfig(); renderData(); clearResults();
 }
 const levelsOf = (c) => [...new Set(c.values.filter((v) => v !== null).map(String))];
@@ -136,7 +137,7 @@ html.light #credito-root .eco-warn{color:#8A5A00}
 #credito-root .eco-tbl td{white-space:nowrap}
 </style>
 <div class="eco-sub" id="cr-sub">
-  <button data-sub="dados">1 · Dados</button><button data-sub="pd">2 · Modelo de PD</button><button data-sub="val">3 · Validação</button><button data-sub="score">4 · Scorecard</button><button data-sub="loss">5 · Perda Esperada</button><button data-sub="cap">6 · Perda Inesperada</button><button data-sub="new">7 · Carteira Nova</button><button data-sub="rep">8 · Relatório</button>
+  <button data-sub="dados">1 · Dados</button><button data-sub="pd">2 · Modelo de PD</button><button data-sub="val">3 · Validação</button><button data-sub="score">4 · Scorecard</button><button data-sub="loss">5 · Perda Esperada</button><button data-sub="cap">6 · Perda Inesperada</button><button data-sub="new">7 · Carteira Nova</button><button data-sub="rep">8 · Relatório</button><button data-sub="str">9 · Estresse</button>
 </div>
 <div class="eco-sec" data-sec="dados">
   ${card('🏦', 'Base de clientes', `
@@ -156,7 +157,8 @@ html.light #credito-root .eco-warn{color:#8A5A00}
 <div class="eco-sec" data-sec="loss"><div id="cr-loss">${empty}</div></div>
 <div class="eco-sec" data-sec="cap"><div id="cr-cap">${empty}</div></div>
 <div class="eco-sec" data-sec="new"><div id="cr-new">${empty}</div></div>
-<div class="eco-sec" data-sec="rep"><div id="cr-rep">${empty}</div></div>`;
+<div class="eco-sec" data-sec="rep"><div id="cr-rep">${empty}</div></div>
+<div class="eco-sec" data-sec="str"><div id="cr-str">${empty}</div></div>`;
 }
 
 function showSub(name) {
@@ -165,7 +167,7 @@ function showSub(name) {
   $$('.eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
   if (name === 'rep') renderRep(); else if (name !== 'dados' && name !== 'pd') drawCharts();
 }
-function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap = null; S.np = null; $('#cr-new').innerHTML = empty; $('#cr-rep').innerHTML = empty; $('#cr-loss').innerHTML = empty; $('#cr-cap').innerHTML = empty; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; $('#cr-score').innerHTML = empty; killCharts(); }
+function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap = null; S.st = null; S.np = null; $('#cr-str').innerHTML = empty; $('#cr-new').innerHTML = empty; $('#cr-rep').innerHTML = empty; $('#cr-loss').innerHTML = empty; $('#cr-cap').innerHTML = empty; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; $('#cr-score').innerHTML = empty; killCharts(); }
 
 function renderData() {
   $('#cr-info').innerHTML = `
@@ -212,12 +214,13 @@ const post = (path, params, names) => {
   if (rest.cut !== undefined && rest.cut !== null) { const c = S.cols.find((q) => q.name === dateCol); if (!c) throw new Error('A coluna de data não está na base.'); const p = periodsOf(c); dados.time = p.time; dados.period = p.period; }
   return postRaw(path, { dados, params: rest });
 };
-async function postRaw(path, body) {
+const postRaw = (path, body) => postTo(`/credito/${path}`, body);
+async function postTo(path, body) {
   const headers = { 'Content-Type': 'application/json' };
   try { const { data: { session } } = await db.auth.getSession(); if (session) headers.Authorization = `Bearer ${session.access_token}`; } catch (_) { /* modo demo */ }
   let r;
   try {
-    r = await fetch(`${API_BASE}/credito/${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    r = await fetch(`${API_BASE}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
   } catch (_) { throw new Error('O servidor local não respondeu. Abra o iniciar-slope.bat e recarregue.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Erro HTTP ${r.status}`);
@@ -274,7 +277,30 @@ async function runCap(change) {
     capCfg = next; S.cap = res; renderCap(); if (S.sub === 'cap') drawCharts();
   } catch (e) { if (id === runId) { if (msg) { msg.className = 'eco-msg err'; msg.textContent = e.message; } showToast(e.message, 'err'); } } finally { btns.forEach((b) => { b.disabled = false; }); }
 }
-function renderCap() { if (!S.el) S.cap = null; $('#cr-cap').innerHTML = capSection({ r: S.res, el: S.el, cap: S.cap, cfg: capCfg, live: Array.isArray(S.res.pd) }); }
+// O estresse usa a carteira da aba 5 e a correlação da aba 6: mudou uma delas, o resultado sai da tela
+function renderStress() { $('#cr-str').innerHTML = stressSection({ r: S.res, el: S.el, st: S.st, cfg: stCfg, live: Array.isArray(S.res.pd) }); }
+const keepStress = () => { try { stCfg = stressParams($('#cr-str'), stCfg); } catch (_) { /* valor inválido: avisa ao calcular */ } };
+async function runStress() {
+  const id = ++runId, box = $('#cr-str'), btns = [...box.querySelectorAll('button, input, select')], msg = $('#st-msg');
+  msg.className = 'eco-msg'; msg.textContent = 'Calculando…';
+  try {
+    const next = stressParams(box, stCfg), q = stressRequest(S.el, next, capCfg);
+    btns.forEach((b) => { b.disabled = true; });
+    const res = await postRaw('estresse', q);
+    if (id !== runId) return;
+    stCfg = next; S.st = { ...res, cfg: next }; renderStress(); if (S.sub === 'str') drawCharts();
+  } catch (e) { if (id === runId) { msg.className = 'eco-msg err'; msg.textContent = e.message; showToast(e.message, 'err'); } } finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+async function loadStress(fn) {
+  const box = $('#cr-str'), btns = [...box.querySelectorAll('button')], msg = $('#st-msg'); keepStress();
+  btns.forEach((b) => { b.disabled = true; }); if (msg) { msg.className = 'eco-msg'; msg.textContent = 'Carregando séries…'; }
+  try { stCfg = await fn(stCfg); S.st = null; renderStress(); drawCharts(); showToast(`${int(stCfg.table.labels.length)} períodos carregados.`, 'ok'); }
+  catch (e) { btns.forEach((b) => { b.disabled = false; }); if (msg && msg.isConnected) { msg.className = 'eco-msg err'; msg.textContent = e.message; } showToast(e.message, 'err'); }
+}
+const fetchSgs = async (code, from, to) => { const r = await postTo('/econometria/import-url', { params: { preset: 'sgs', code, from, to } }); if (r.kind !== 'rows') throw new Error('O Banco Central respondeu em formato inesperado.'); return r.rows.slice(1); };
+const loadUs = async (cur) => { const r = await fetch('dados/economia_eua.csv'); if (!r.ok) throw new Error('Arquivo de séries não encontrado na pasta dados.');
+  return { ...stressTable(parseDelimited(await r.text()), 'baixas anuais da base completa da SBA e macrodata (FRED e BLS)', cur), vars: { pib_real_12m_pct: 'nivel' } }; };
+function renderCap() { S.st = null; renderStress(); if (!S.el) S.cap = null; $('#cr-cap').innerHTML = capSection({ r: S.res, el: S.el, cap: S.cap, cfg: capCfg, live: Array.isArray(S.res.pd) }); }
 // Qualquer mudança no modelo invalida a pontuação da carteira nova, mas mantém os dados importados
 function setNew(cols, n, demo) {
   const base = S.cols.length ? elCfg : savedLoss, id = S.np ? S.np.cfg.id : cfg.id;
@@ -453,6 +479,7 @@ function drawCharts() {
   if (S.sub === 'score') { if (S.sc) charts = drawScoreCharts($('#cr-score'), S.sc); return; }
   if (S.sub === 'loss') { if (S.el) charts = drawLossChart($('#cr-loss'), S.el); return; }
   if (S.sub === 'cap') { if (S.cap) charts = drawCapChart($('#cr-cap'), S.cap); return; }
+  if (S.sub === 'str') { if (S.st) charts = drawStressCharts($('#cr-str'), S.st); return; }
   if (S.sub === 'new') { if (S.np) charts = drawNewChart($('#cr-new'), S.np); return; }
   if (!$('#cr-roc')) return;
   const r = S.res, m = main(r), light = document.documentElement.classList.contains('light');
@@ -486,7 +513,7 @@ async function runAI() {
   if (S.res === r && box.isConnected) box.innerHTML = html;
 }
 
-const summaryOf = (r) => { const { rows, y, pd, isTest, columns, scorecard, loss, capital, report, ...rest } = r; return rest; }; // só agregados
+const summaryOf = (r) => { const { rows, y, pd, isTest, columns, scorecard, loss, capital, stress, report, ...rest } = r; return rest; }; // só agregados
 async function save(e, btn = $('[data-act="save"]')) {
   const r = S.res; S.name = $('#cr-name').value.trim() || 'Modelo de PD'; btn.disabled = true;
   try {
@@ -497,6 +524,7 @@ async function save(e, btn = $('[data-act="save"]')) {
     if (Object.values(rep).some(Boolean)) dados.report = { ...rep };
     if (S.el) dados.loss = stripLoss(S.el, elCfg);
     if (S.cap) dados.capital = stripCap(S.cap, capCfg);
+    if (S.st) dados.stress = stripStress(S.st, stCfg);
     let full = true;
     if (Array.isArray(r.pd)) {
       const columns = S.cols.filter((c) => c.name === r.target || c.name === r.dateCol || r.vars.includes(c.name) || (S.el && lossColumns(elCfg).includes(c.name)));
@@ -525,6 +553,7 @@ function exportXlsx() {
   if (S.sc) scoreSheets(S.sc).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 14));
   if (S.el) lossSheets(S.el).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 14));
   if (S.cap) capSheets(S.cap).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 14));
+  if (S.st) stressSheets(S.st).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 16));
   if (Array.isArray(r.pd)) add('PD por cliente', clientRows(), 14);
   XLSX.writeFile(wb, 'risco_credito_pd.xlsx');
 }
@@ -541,7 +570,7 @@ function exportNewXlsx() {
 }
 
 /* ───────── relatório ───────── */
-const reportHtml = () => buildReport({ r: S.res, sc: S.sc, el: S.el, cap: S.cap, elCfg: S.cols.length ? elCfg : savedLoss, rep, name: S.name, coefReading: reading(S.res), valReading: valReading(S.res) });
+const reportHtml = () => buildReport({ r: S.res, sc: S.sc, el: S.el, cap: S.cap, st: S.st, elCfg: S.cols.length ? elCfg : savedLoss, rep, name: S.name, coefReading: reading(S.res), valReading: valReading(S.res) });
 function renderRep() { if (!S.res) return; if (rep.opinion && rep.model !== modelId(S.res)) { rep.opinion = ''; rep.model = ''; } $('#cr-rep').innerHTML = repSection(rep, S.name, Array.isArray(S.res.pd)); $('#rep-frame').srcdoc = reportHtml(); }
 let repTimer = null;
 function editRep(el) {
@@ -557,7 +586,7 @@ const saveRepHtml = () => download(`relatorio_modelo_${modelId(S.res)}.html`, re
 export function creditSummary(d) {
   const m = main(d || {});
   return [['Clientes', int(d.n)], ['Inadimplência', pc(d.rate)], ['AUC', nf(m.auc)], ['Gini', nf(m.gini)], ['KS', pc(m.ks)], ['Amostra das métricas', d.test ? 'teste' : 'estimação'],
-    ...scoreSummary(d.scorecard), ...lossSummary(d.loss), ...capSummary(d.capital),
+    ...scoreSummary(d.scorecard), ...lossSummary(d.loss), ...capSummary(d.capital), ...stressSummary(d.stress),
     ...arr(d.coef).slice(0, 40).map((c) => [String(c?.label ?? ''), `β = ${bf(c?.b)}`])];
 }
 export function loadCreditAnalysis(a) {
@@ -572,14 +601,14 @@ export function loadCreditAnalysis(a) {
     clearResults(); renderData();
     const saved = d.scorecard && d.scorecard.params, sl = d.loss && d.loss.cfg, sk = sl && d.capital && d.capital.cfg;
     elCfg = lossDefaults(S.cols, sl, S.demo);
-    const keep = elCfg; capCfg = capDefaults(sk);
+    const keep = elCfg, ss = sl && d.stress && d.stress.cfg; capCfg = capDefaults(sk); stCfg = stressDefaults(ss);
     run().then(async (done) => { // refaz as etapas salvas, na ordem
       if (done && saved) { scCfg = scoreDefaults(saved); renderScore(); done = await runScore(scCfg); }
-      if (done && sl) { elCfg = keep; renderLoss(); done = await runLoss(keep); if (done && sk) await runCap(capCfg); }
+      if (done && sl) { elCfg = keep; renderLoss(); done = await runLoss(keep); if (done && sk) await runCap(capCfg); if (done && ss) { renderStress(); await runStress(); } }
     });
   } else if (d.train && arr(d.coef).length && arr(d.spec).length) {
     S.cols = []; S.n = 0; $('#cr-info').innerHTML = '<div class="eco-note">Modelo salvo sem a base de clientes.</div>'; $('#cr-config').innerHTML = '';
-    clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; S.sc = d.scorecard && typeof d.scorecard === 'object' && Array.isArray(d.scorecard.vars) ? d.scorecard : null; S.el = d.loss && typeof d.loss === 'object' && d.loss.total ? d.loss : null; elCfg = lossDefaults([], (d.loss || {}).cfg); savedLoss = (d.loss || {}).cfg || null; S.cap = S.el && d.capital && d.capital.formula ? d.capital : null; renderResults(); showSub('pd');
+    clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; S.sc = d.scorecard && typeof d.scorecard === 'object' && Array.isArray(d.scorecard.vars) ? d.scorecard : null; S.el = d.loss && typeof d.loss === 'object' && d.loss.total ? d.loss : null; elCfg = lossDefaults([], (d.loss || {}).cfg); savedLoss = (d.loss || {}).cfg || null; S.cap = S.el && d.capital && d.capital.formula ? d.capital : null; renderResults(); if (S.el && d.stress && d.stress.base && Array.isArray(d.stress.scenarios)) { S.st = d.stress; renderStress(); } showSub('pd');
   } else throw new Error('Análise de crédito incompleta.');
 }
 
@@ -591,11 +620,19 @@ function mount() {
   h.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sub) showSub(b.dataset.sub);
-    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), sba: () => load(loadSba), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'rep-print': printRep, 'rep-html': saveRepHtml, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
+    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), sba: () => load(loadSba), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), st: runStress, 'st-bcb': () => loadStress((c) => bcbTable(fetchSgs, c)), 'st-us': () => loadStress(loadUs), 'st-file': () => $('#st-file').click(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'rep-print': printRep, 'rep-html': saveRepHtml, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
   });
   h.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'cr-file') { const f = t.files[0]; t.value = ''; if (f) load(async () => setTable(await readRows(f))); }
+    if (t.id === 'st-file') { const f = t.files[0]; t.value = ''; if (f) loadStress(async (c) => stressTable(await readRows(f), f.name, c)); }
+    if (t.matches('select[data-st], [data-stv], [data-stk]')) {
+      keepStress(); const k = t.dataset.st, v = t.value; let sel;
+      if (t.dataset.stv) { const n = t.dataset.stv; if (t.checked) { if (Object.keys(stCfg.vars).length >= 4) showToast('Use até 4 séries econômicas.', 'err'); else stCfg.vars[n] = 'dif'; } else { delete stCfg.vars[n]; delete stCfg.custom[n]; } sel = `[data-stv="${CSS.escape(n)}"]`; }
+      else if (t.dataset.stk) { stCfg.vars[t.dataset.stk] = v; delete stCfg.custom[t.dataset.stk]; sel = `[data-stk="${CSS.escape(t.dataset.stk)}"]`; }
+      else { stCfg = { ...stCfg, [k]: k === 'k' || k === 'lag' ? Number(v) : v }; if (k === 'k') stCfg.lag = 0; if (k === 'target') { delete stCfg.vars[v]; delete stCfg.custom[v]; } sel = `[data-st="${k}"]`; }
+      if (k !== 'bcb') { S.st = null; renderStress(); drawCharts(); const f = $(`#cr-str ${sel}`); if (f) f.focus(); }
+    }
     if (t.id === 'np-file') { const f = t.files[0]; t.value = ''; if (f) loadNew(() => readRows(f)); }
     if (t.dataset.map || t.dataset.np) { S.np.cfg = newParams($('#cr-new'), S.np.cfg); if (t.dataset.np !== 'id') { S.np.res = null; S.np.el = null; } const k = t.dataset.map ? `[data-map="${CSS.escape(t.dataset.map)}"]` : `[data-np="${t.dataset.np}"]`; renderNew(); if (S.sub === 'new') drawCharts(); const f = $(k); if (f) f.focus(); }
     if (t.matches('select[data-el]')) { elCfg = lossParams($('#cr-loss'), elCfg, false); if (t.dataset.el === 'lgdCat') elCfg.lgdMap = []; S.el = null; renderLoss(); const f = $(`[data-el="${t.dataset.el}"]`); if (f) f.focus(); }
