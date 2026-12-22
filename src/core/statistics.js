@@ -73,10 +73,13 @@ export function normalQ(p) {
   return x;
 }
 
+// erf por série de termos positivos (precisão de máquina); satura em |x| >= 6.
 export function erf(x) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t * 0.254829592 * Math.exp(-x * x);
-  return Math.sign(x) * y;
+  const a = Math.abs(x);
+  if (a >= 6) return Math.sign(x);
+  let term = a, s = a;
+  for (let n = 1; n < 300 && term > s * 1e-17; n++) { term *= 2 * a * a / (2 * n + 1); s += term; }
+  return Math.sign(x) * Math.min(1, 2 / Math.sqrt(Math.PI) * Math.exp(-a * a) * s);
 }
 
 export function sigmoid(z) {

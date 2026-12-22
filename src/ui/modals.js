@@ -11,6 +11,7 @@ import {
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
 import { loadSerieAnalysis }      from '../regressions/timeSeries.js';
+import { loadCreditAnalysis, creditSummary } from './credito.js';
 
 export async function viewAnalysis(id) {
   try {
@@ -44,6 +45,8 @@ export async function viewAnalysis(id) {
         <div class="modal-row"><span class="modal-row-key">X</span><span class="modal-row-val">${esc(a.label_x || 'X')}</span></div>
         <div class="modal-row"><span class="modal-row-key">Y</span><span class="modal-row-val">${esc(a.label_y || 'Y')}</span></div>
       `;
+    } else if (a.tipo === 'risco_credito') {
+      rows = creditSummary(d).map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
     } else if (isLogistica) {
       rows = `
         <div class="modal-row"><span class="modal-row-key">R² McFadden</span><span class="modal-row-val" style="color:var(--y)">${fmt(d.mcFaddenR2)}</span></div>
@@ -121,7 +124,8 @@ export async function viewAnalysis(id) {
       `;
     }
 
-    const tipoLabel = isSimples ? 'Regressão Linear'
+    const tipoLabel = a.tipo === 'risco_credito' ? 'Risco de Crédito (PD)'
+                    : isSimples ? 'Regressão Linear'
                     : isLogistica ? 'Regressão Logística'
                     : isPolinomial ? `Reg. Polinomial Grau ${d.degree ?? '?'}`
                     : a.tipo === 'serie'
@@ -171,6 +175,7 @@ export async function editAnalysis(id) {
     else if (a.tipo === 'logistica')  await loadLogisticAnalysis(a);
     else if (a.tipo === 'polinomial') await loadPolynomialAnalysis(a);
     else if (a.tipo === 'serie')      await loadSerieAnalysis(a);
+    else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
   } catch (err) {
     console.error('editAnalysis error:', err);
     showToast(window.t('toast-load-analysis-err'), 'err');

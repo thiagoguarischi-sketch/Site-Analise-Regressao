@@ -39,10 +39,13 @@ export async function loadHistory() {
       const isSerie = a.tipo === 'serie';
       const isQuantilica = a.tipo === 'quantilica';
       const isRegularizada = a.tipo === 'regularizada';
+      const isCredito = a.tipo === 'risco_credito';
 
       const serieModelo = isSerie ? (a.dados?.modelo ?? 'classic') : null;
 
-      const r2Val = isSimples
+      const r2Val = isCredito
+        ? (Number.isFinite((a.dados?.test || a.dados?.train)?.auc) ? (a.dados.test || a.dados.train).auc.toFixed(3) : '—')
+        : isSimples
         ? (a.dados?.r2?.toFixed(3) ?? '—')
         : isLogistica
           ? (a.dados?.mcFaddenR2?.toFixed(3) ?? '—')
@@ -56,7 +59,7 @@ export async function loadHistory() {
                 ? (a.dados?.ridge?.r2?.toFixed(3) ?? '—')
                 : (a.dados?.r2adj?.toFixed(3) ?? '—');
 
-      const r2Label = isSimples ? 'R²'
+      const r2Label = isCredito ? 'AUC' : isSimples ? 'R²'
                     : isLogistica ? 'R²McF'
                     : isSerie
                       ? (serieModelo === 'var' || serieModelo === 'arima' || serieModelo === 'garch' ? 'AIC' : 'CV')
@@ -64,7 +67,7 @@ export async function loadHistory() {
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
-      const badgeClass = isSimples ? 'history-badge-simples'
+      const badgeClass = isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
                        : isLogistica ? 'history-badge-logistica'
                        : isPolinomial ? 'history-badge-polinomial'
                        : isSerie ? 'history-badge-serie'
@@ -72,7 +75,7 @@ export async function loadHistory() {
                        : isRegularizada ? 'history-badge-regularizada'
                        : 'history-badge-multipla';
 
-      const tipoLabel = isSimples ? window.t('hist-tipo-simples')
+      const tipoLabel = isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
                       : isLogistica ? window.t('hist-tipo-logistica')
                       : isPolinomial ? `${window.t('hist-tipo-polinomial')} ${a.dados?.degree ?? '?'}`
                       : isSerie

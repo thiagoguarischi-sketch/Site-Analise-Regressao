@@ -200,7 +200,17 @@ function renderLogisticResults(res) {
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${k}</div><div class="metric-lab">${window.t('reg-predictors')}</div></div>
   `;
 
+  const en = (localStorage.getItem('slope-lang') || 'pt') === 'en';
+  const fitWarn = res.separation
+    ? (en ? 'Perfect separation: the usual estimator has no finite solution. Firth penalized estimates are shown; interpret with caution.'
+          : 'Separação perfeita: o estimador usual não tem solução finita. Foram usadas estimativas penalizadas de Firth; interprete com cautela.')
+    : res.collinear
+      ? (en ? 'Redundant variables (perfect collinearity): coefficients are not identified. Remove one of them.'
+            : 'Variáveis redundantes (colinearidade perfeita): coeficientes não identificados. Remova uma delas.')
+      : res.converged === false ? (en ? 'The model did not converge.' : 'O modelo não convergiu.') : '';
+
   document.getElementById('lg-global-tests').innerHTML = `
+    ${fitWarn ? `<div class="alert alert-err" style="margin-bottom:8px">⚠️ ${fitWarn}</div>` : ''}
     <div class="alert ${pChi < 0.05 ? 'alert-ok' : 'alert-err'}">
       <b>${window.t('test-chi2-lr')}:</b> χ²(${k})=${chiStat.toFixed(4)}, p=${fmtP(pChi)}
       — ${window.t('anova-regression')} ${pChi < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}

@@ -9,6 +9,8 @@ import {
   tryRestoreSession, switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
 } from './ui/dashboard.js';
+import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, event study)
+import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { showToast } from './ui/notifications.js';
 
