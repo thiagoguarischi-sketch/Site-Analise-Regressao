@@ -31,6 +31,12 @@ function olsFit(Xs, Y) {
   if (!Cinv || Cinv.some((r, j) => !(r[j] > 0) || r[j] > 1e9)) return null;
   const zy = Z.map(z => { let t = 0; for (let i = 0; i < n; i++) t += z[i] * (Y[i] - ym); return t; });
   const g = Cinv.map(r => r.reduce((a, v, j) => a + v * zy[j], 0));
+  // Refinamento: reestima sobre o resíduo e soma a correção (recupera casas com X quase colineares)
+  for (let it = 0; it < 3; it++) {
+    const e = Y.map((y, i) => (y - ym) - g.reduce((a, v, j) => a + v * Z[j][i], 0));
+    const ze = Z.map(z => { let t = 0; for (let i = 0; i < n; i++) t += z[i] * e[i]; return t; });
+    Cinv.forEach((r, i) => { g[i] += r.reduce((a, v, j) => a + v * ze[j], 0); });
+  }
   const slopes = g.map((v, j) => v / s[j]);
   const beta = [ym - slopes.reduce((a, b, j) => a + b * m[j], 0), ...slopes];
   const yhat = Y.map((_, i) => ym + g.reduce((a, v, j) => a + v * Z[j][i], 0));

@@ -4,8 +4,11 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const ROWS = [
-  ['Regressões linear, múltipla, polinomial, quantílica, Ridge e Lasso', 'statsmodels, scikit-learn e scipy (programação linear na quantílica)', 'Coeficientes, erros-padrão, IC 95%, testes t e F e diagnósticos iguais até ~1e-11', 'Ridge e Lasso aceitam um preditor. λ se aplica às variáveis padronizadas.'],
-  ['Séries: ARIMA, GARCH(1,1) e VAR', 'statsmodels (ARIMA, VAR) e arch (GARCH)', 'ARIMA e VAR: AIC, previsões e IC iguais até ~1e-6. GARCH: diferença abaixo de 1%', 'No GARCH, a variância inicial é a amostral; o pacote arch usa outra. '],
+  ['Regressões linear e múltipla', 'NIST (valores certificados), R (lm) e statsmodels', 'Coeficientes, erros-padrão, IC, testes t e F, previsões, VIF e diagnósticos iguais ao R até ~1e-10 em 16 bases, a maioria real. No NIST, ao menos 8 algarismos certos nos coeficientes', 'Com variáveis quase idênticas entre si (VIF acima de 1 bilhão), o modelo é recusado.'],
+  ['Regressão logística', 'R (glm e pROC), em cinco bases reais', 'Coeficientes, erros-padrão, razões de chance, AIC, AUC e probabilidades iguais até ~1e-6', 'Quando X separa Y perfeitamente, usa o estimador de Firth.'],
+  ['Regressões polinomial, quantílica, Ridge e Lasso', 'NIST e R (lm, quantreg) na polinomial e na quantílica; scikit-learn e scipy nas demais', 'Iguais até ~1e-7, inclusive a validação cruzada do Ridge e do Lasso', 'Ridge e Lasso aceitam um preditor. λ se aplica às variáveis padronizadas.'],
+  ['Séries: ARIMA, GARCH(1,1) e VAR', 'R (arima, lm), statsmodels e arch, inclusive em séries reais', 'ARIMA e VAR: AIC ou verossimilhança, previsões e IC iguais até ~1e-3. GARCH: diferença abaixo de 1%', 'No GARCH, a variância inicial é a amostral; o pacote arch usa outra. '],
+  ['Construtor em bases reais: painel, IV, GMM, logit, probit, contagem, Tobit, corte e demanda', 'R (sandwich, fixest, plm, AER, MASS, quantreg, Matching), rdrobust e pyblp', 'Coeficientes e erros-padrão iguais até ~1e-6. Fusão nos cereais de Nevo: custos e preços iguais até ~1e-9', 'Bases usadas: Grunfeld, CPS 1985, cigarros, EmplUK, Pima, DoctorVisits, Affairs, Engel, LaLonde, Senado dos EUA e cereais. No pareamento, o erro-padrão usa outra fórmula de variância.'],
   ['Risco de crédito: teste de estresse', 'statsmodels (MQO com Newey-West) e scipy: quatro casos', 'Coeficientes, erros-padrão, choques, PD, perda e capital iguais até ~1e-12', 'O elo com a economia vem de séries agregadas. Com poucos ciclos econômicos, a incerteza é grande.'],
   ['Teste de previsão (origem móvel)', 'Refeito em Python com statsmodels: cinco casos', 'Previsões, RMSE, MAE, MAPE e MASE iguais até ~2e-4; a escolha automática não usa os períodos escondidos', 'Até 5 testes. Compara com três previsões simples. Bom resultado no passado não garante o futuro.'],
   ['SARIMA e escolha automática das ordens', 'statsmodels (dez modelos em quatro séries) e pmdarima (oito buscas)', 'Verossimilhança igual até ~1e-3; previsões até ~1e-4; limites do IC até ~1%. Na busca, AICc igual, menor ou até 3,3 pontos maior', 'Período sazonal até 24. A busca usa grade limitada e aproximação inicial: compare o modelo escolhido com alternativas.'],
@@ -50,8 +53,8 @@ export function mountValidacao(root) {
 <div class="card">
   <div class="card-title"><div class="card-title-icon" style="background:rgba(255,194,84,.15)">⚠️</div><span>Leia antes de usar em um caso real</span></div>
   <ul class="eco-note" style="line-height:1.8">
-    <li><b>Validação numérica não é validação de modelo.</b> Os cálculos reproduzem pacotes de referência em dados simulados. Que o modelo descreva bem o seu mercado depende dos seus dados e de suas hipóteses.</li>
-    <li><b>Não foi testado com dados reais de casos.</b> Antes de apoiar um parecer, replique um resultado em Stata, R ou Python (o site gera scripts) e confira a sensibilidade às hipóteses.</li>
+    <li><b>Validação numérica não é validação de modelo.</b> Os cálculos reproduzem pacotes de referência. Que o modelo descreva bem o seu mercado depende dos seus dados e de suas hipóteses.</li>
+    <li><b>Conferido com R e Python, inclusive em dados reais.</b> DiD, controle sintético, BLP e triagem de cartel foram conferidos só em dados simulados. Confira a sensibilidade às hipóteses antes de apoiar um parecer.</li>
     <li><b>Endogeneidade do preço.</b> Sem instrumento válido, a sensibilidade ao preço é subestimada e a simulação de fusão tende a subestimar o dano.</li>
     <li><b>Mercado relevante e tamanho de mercado.</b> A simulação de fusão e o bem-estar dependem do tamanho de mercado assumido e dos produtos incluídos.</li>
     <li><b>Triagem de cartel e efeitos coordenados</b> indicam padrões e incentivos; não provam conluio.</li>

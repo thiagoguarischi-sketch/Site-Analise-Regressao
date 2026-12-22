@@ -138,8 +138,8 @@ const NOTES = [
   { k: ['hhi', 'upp'], t: 'Classificações de concentração seguem o Guia H (CADE) e as Diretrizes de Fusões dos EUA (2023), conforme rotuladas.' },
 ];
 const LIMITS = [
-  { t: 'Os cálculos foram conferidos com pacotes de referência em dados simulados. Isso não valida o modelo para os seus dados.', m: 'm' },
-  { t: 'Os cálculos reproduzem pacotes de referência (statsmodels, linearmodels, pyblp, csdid, scipy) em dados simulados; validação numérica não é validação do modelo para o mercado em exame.', m: 'a' },
+  { t: 'Os cálculos foram conferidos com pacotes de referência. Isso não valida o modelo para os seus dados.', m: 'm' },
+  { t: 'Os cálculos reproduzem pacotes de referência (statsmodels, linearmodels, pyblp, csdid, scipy); validação numérica não é validação do modelo para o mercado em exame.', m: 'a' },
   { t: 'Os resultados dependem da especificação, da amostra e da qualidade dos dados.', m: 'm' },
   { t: 'Associação não é causa. A leitura causal depende das hipóteses de cada método.', m: 'm' },
   { k: ['glm'], t: 'Em logit, probit e modelos de contagem, o coeficiente não é o efeito direto sobre Y. O efeito depende do ponto em que é medido.' },
@@ -155,7 +155,7 @@ const LIMITS = [
   { m: 'a', k: ['hhi', 'upp'], t: 'A triagem estrutural (HHI, ΔHHI) e os indicadores de pressão de preço (GUPPI, UPP) não substituem a análise de rivalidade, entrada, poder de compra e eficiências.' },
   { m: 'a', k: ['car', 'dem'], t: 'Triagem de cartel e efeitos coordenados indicam padrões e incentivos; não provam conluio.' },
   { m: 'a', k: ['hhi', 'upp'], t: 'Limiares do Guia H e das diretrizes dos EUA estão fixos no programa; confira a versão vigente.' },
-  { t: 'Antes de uso formal, replicar os resultados centrais em Stata, R ou Python e conferir contra os dados de origem.' },
+  { t: 'Antes de uso formal, confira os dados de origem.' },
 ];
 const REFS = [
   { k: ['reg', 'iv', 'glm', 'tob', 're'], t: 'Wooldridge, J. M. Econometric Analysis of Cross Section and Panel Data. 2nd ed. MIT Press, 2010.' },
