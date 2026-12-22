@@ -62,7 +62,7 @@ function find(s) {
 
 // Devolve o texto em inglês, ou o próprio texto quando não há tradução
 export function en(text) {
-  if (!dict || typeof text !== 'string' || text.length < 2 || isName(text.trim())) return text;
+  if (!dict || typeof text !== 'string' || text.length < 2 || text.length > 5000 || isName(text.trim())) return text;
   if (cache.has(text)) return cache.get(text);
   let out = text;
   if (NUM.test(text)) out = text.replace(',', '.');
@@ -80,7 +80,7 @@ export function en(text) {
 const done = new WeakMap(), attrs = new WeakMap(), vals = new WeakMap();
 const ATTRS = ['title', 'placeholder', 'aria-label'];
 // Fora da tradução: textos com chave própria, código, conteúdo do curso e nomes dados pelo usuário
-const SKIP = 'script,style,textarea,code,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label';
+const SKIP = 'script,style,textarea,code,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm';
 const COLUMN = 'option,th,.eco-chip,.mono,td'; // onde uma palavra solta minúscula costuma ser nome de coluna
 
 const UI = /^(sim|não|referência|estimação|teste|nenhum|nenhuma)$/;

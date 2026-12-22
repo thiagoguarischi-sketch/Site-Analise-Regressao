@@ -1,5 +1,5 @@
-// Parecer técnico: gera minuta em Word (.docx real, OOXML) e LaTeX (.tex) a partir dos resultados na tela.
-// Tudo local: nenhum dado sai do navegador. Gráficos não são incluídos (somente texto e tabelas).
+// Relatório em Word (.docx real, OOXML) e LaTeX (.tex, ou .zip com as figuras quando há gráficos).
+// Tudo local: nenhum dado sai do navegador.
 
 import { en as tr, isEn } from '../core/en.js';
 
@@ -45,6 +45,7 @@ export function htmlToBlocks(html) {
       if (c.nodeType === 3) { const t = c.nodeValue.replace(/\s+/g, ' '); if (t.trim()) buf.push({ t }); return; }
       if (c.nodeType !== 1) return;
       const tg = c.tagName.toUpperCase(); // svg vem em minúsculas
+      if (tg === 'IMG' && /^data:image\/png/.test(c.src)) { flush(); blocks.push({ k: 'img', src: c.src }); return; }
       if (['SCRIPT', 'STYLE', 'CANVAS', 'IMG', 'BUTTON', 'SELECT', 'INPUT', 'SVG'].includes(tg) || (c.classList && c.classList.contains('card-title-icon'))) return;
       if (/^H[1-6]$/.test(tg)) { flush(); pushP(runsOf(c), 'h'); return; }
       if (tg === 'TABLE') {
@@ -67,7 +68,7 @@ export function htmlToBlocks(html) {
         if (parts.length) pushP([{ t: parts.join(' · ') }]);
         return;
       }
-      const hasBlock = [...c.children].some((x) => BLOCK.has(x.tagName) || x.querySelector('table,ul,ol,h1,h2,h3,h4'));
+      const hasBlock = [...c.children].some((x) => BLOCK.has(x.tagName) || x.tagName === 'IMG' || x.querySelector('table,ul,ol,h1,h2,h3,h4,img'));
       if (tg === 'DETAILS') { flush(); walk(c); return; }
       if (tg === 'SUMMARY') { flush(); pushP(runsOf(c), 'h'); return; }
       if (BLOCK.has(tg) && !hasBlock) { flush(); pushP(runsOf(c)); return; }
@@ -80,72 +81,16 @@ export function htmlToBlocks(html) {
   return blocks;
 }
 
-/* ───────────── modelo do parecer ───────────── */
-const REC = {
-  nenhuma: '',
-  sem: 'Aprovação sem restrições',
-  com: 'Aprovação com restrições (remédios)',
-  rep: 'Reprovação',
-  aprof: 'Aprofundar a instrução (não conclusivo)',
+/* ───────────── seções do relatório → blocos ───────────── */
+// doc: { titulo, minuta, secs: [{ title, kv | text | list | table | html }] }
+const BODY = {
+  kv: (x) => [{ k: 'kv', rows: x }],
+  text: (x) => String(x).split(/\n{2,}|\r?\n/).map((t) => t.trim()).filter(Boolean).map((t) => ({ k: 'p', runs: [{ t }] })),
+  list: (x) => x.map((t) => ({ k: 'li', runs: [{ t }] })),
+  table: (x) => [{ k: 'table', rows: x.map((r, i) => ({ head: !i, cells: r.map((t) => [{ t }]) })) }],
+  html: htmlToBlocks,
 };
-export const RECOMENDACOES = REC;
-
-const REFS = [
-  'CADE. Guia de Análise de Atos de Concentração Horizontal (Guia H). Brasília: CADE, 2016.',
-  'U.S. Department of Justice; Federal Trade Commission. Merger Guidelines. 2023.',
-  'Lei nº 12.529, de 30 de novembro de 2011 (Lei de Defesa da Concorrência).',
-  'Berry, S. Estimating Discrete-Choice Models of Product Differentiation. RAND Journal of Economics, 25(2), 1994.',
-  'Berry, S.; Levinsohn, J.; Pakes, A. Automobile Prices in Market Equilibrium. Econometrica, 63(4), 1995.',
-  'Farrell, J.; Shapiro, C. Antitrust Evaluation of Horizontal Mergers: An Economic Alternative to Market Definition. B.E. Journal of Theoretical Economics, 10(1), 2010.',
-  'Callaway, B.; Sant\'Anna, P. Difference-in-Differences with Multiple Time Periods. Journal of Econometrics, 225(2), 2021.',
-  'Sun, L.; Abraham, S. Estimating Dynamic Treatment Effects in Event Studies with Heterogeneous Treatment Effects. Journal of Econometrics, 225(2), 2021.',
-  'Anderson, T. W.; Rubin, H. Estimation of the Parameters of a Single Equation in a Complete System of Stochastic Equations. Annals of Mathematical Statistics, 20(1), 1949.',
-];
-
-const LIMITES = [
-  'Os cálculos reproduzem pacotes de referência (statsmodels, linearmodels, pyblp, csdid, scipy) em dados simulados; validação numérica não é validação do modelo para o mercado em exame.',
-  'Resultados dependem do mercado relevante e do tamanho de mercado assumidos, das margens, da diversão e dos instrumentos empregados.',
-  'A triagem estrutural (HHI, ΔHHI) e os indicadores de pressão de preço (GUPPI, UPP) não substituem a análise de rivalidade, entrada, poder de compra e eficiências.',
-  'Triagem de cartel e efeitos coordenados indicam padrões e incentivos; não provam conluio.',
-  'Limiares do Guia H e das diretrizes dos EUA estão fixos no programa; confira a versão vigente.',
-  'Antes de uso formal, replicar os resultados centrais em Stata, R ou Python e conferir contra os dados de origem.',
-];
-
-export function collect(form, items, meta) {
-  // form: {titulo, processo, partes, autor, orgao, objeto, mercado, resumo, conclusao, recomendacao, incLimites, incLog, incRefs}
-  const secs = [];
-  const nowTxt = new Date().toLocaleDateString(document.documentElement.lang || 'pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-  const ident = [
-    ['Processo / caso', form.processo || '—'],
-    ['Partes', form.partes || '—'],
-    ['Elaborado por', [form.autor, form.orgao].filter(Boolean).join(' — ') || '—'],
-    ['Data', nowTxt],
-    ['Base de dados', meta.dados],
-    ['SHA-256 dos dados', meta.hash],
-    ['Software', meta.versao],
-  ];
-  secs.push({ title: 'Identificação', blocks: [{ k: 'kv', rows: ident }] });
-  if (form.resumo && form.resumo.trim()) secs.push({ title: 'Sumário executivo', blocks: textBlocks(form.resumo) });
-  if (form.objeto && form.objeto.trim()) secs.push({ title: 'Objeto da operação', blocks: textBlocks(form.objeto) });
-  if (form.mercado && form.mercado.trim()) secs.push({ title: 'Mercado relevante', blocks: textBlocks(form.mercado) });
-  items.forEach((it) => secs.push({ title: it.title, blocks: htmlToBlocks(it.html), analysis: true }));
-  if (form.conclusao && form.conclusao.trim() || (form.recomendacao && REC[form.recomendacao])) {
-    const b = textBlocks(form.conclusao || '');
-    if (form.recomendacao && REC[form.recomendacao]) b.unshift({ k: 'p', runs: [{ t: 'Recomendação: ', b: true }, { t: REC[form.recomendacao] }] });
-    secs.push({ title: 'Conclusão', blocks: b });
-  }
-  if (form.incLimites) secs.push({ title: 'Limitações e ressalvas', blocks: LIMITES.map((t) => ({ k: 'li', runs: [{ t }] })) });
-  if (form.incLog && meta.log && meta.log.length) {
-    const rows = [{ head: true, cells: ['Data/hora', 'Módulo', 'Linhas', 'SHA-256 (8)', 'Status'].map((t) => [{ t }]) }];
-    meta.log.slice(-40).reverse().forEach((e) => rows.push({ head: false, cells: [new Date(e.t).toLocaleString(document.documentElement.lang || 'pt-BR'), e.path, String(e.rows), String(e.hash).slice(0, 8), e.ok ? 'ok' : 'erro'].map((t) => [{ t }]) }));
-    secs.push({ title: 'Anexo A — Registro de execuções (reprodutibilidade)', blocks: [{ k: 'table', rows }] });
-  }
-  if (form.incRefs) secs.push({ title: 'Referências', blocks: REFS.map((t) => ({ k: 'li', runs: [{ t }] })) });
-  return { titulo: form.titulo || 'Parecer técnico econômico', secs, minuta: true };
-}
-function textBlocks(txt) {
-  return String(txt).split(/\n{2,}|\r?\n/).map((s) => s.trim()).filter(Boolean).map((s) => ({ k: 'p', runs: [{ t: s }] }));
-}
+export const toBlocks = (doc) => ({ titulo: doc.titulo, minuta: doc.minuta, secs: doc.secs.map((x) => ({ title: x.title, blocks: Object.keys(BODY).filter((k) => x[k]).flatMap((k) => BODY[k](x[k])) })) });
 
 /* ───────────── Word (.docx) ───────────── */
 const xe = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
@@ -178,7 +123,15 @@ function wTable(rows, kv) {
   return x + '</w:tbl>' + '<w:p><w:pPr><w:pStyle w:val="Tab"/></w:pPr></w:p>';
 }
 
-function docxXML(P) {
+// PNG em data URL → bytes e tamanho na página (até 16 cm de largura e 20 de altura)
+function picture(src) {
+  const data = Uint8Array.from(atob(src.split(',')[1]), (ch) => ch.charCodeAt(0)), dv = new DataView(data.buffer);
+  const w = dv.getUint32(16), h = dv.getUint32(20), cm = 360000, f = Math.min(16 * cm / w, 20 * cm / h);
+  return { data, cx: Math.round(w * f), cy: Math.round(h * f) };
+}
+const wPic = (p, n) => `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${p.cx}" cy="${p.cy}"/><wp:docPr id="${n}" name="Fig ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="fig${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${p.cx}" cy="${p.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+
+function docxXML(P, pics) {
   let b = '';
   b += wP([{ t: P.titulo }], 'Title');
   if (P.minuta) b += wP([{ t: en('MINUTA — sujeita à revisão técnica e jurídica antes de qualquer uso formal.'), i: true }], 'Sub');
@@ -188,6 +141,7 @@ function docxXML(P) {
       if (k.k === 'p') b += wP(k.runs, 'Normal');
       else if (k.k === 'h') b += wP(k.runs, 'Heading2');
       else if (k.k === 'li') b += wP([{ t: '• ' }, ...k.runs], 'Normal', '<w:ind w:left="360" w:hanging="240"/>');
+      else if (k.k === 'img') { const p = picture(k.src); pics.push(p); b += wPic(p, pics.length); }
       else if (k.k === 'table') b += wTable(k.rows, false);
       else if (k.k === 'kv') b += wTable(k.rows.map((r) => ({ head: false, cells: r.map((t) => [{ t }]) })), true);
     });
@@ -206,7 +160,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles
 <w:style w:type="paragraph" w:styleId="Tab"><w:name w:val="Tab"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="18"/></w:rPr></w:style>
 </w:styles>`;
 const FOOTER = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">Página </w:t></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
-const CT = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
+const CT = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
 const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
 const DOCRELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`;
 
@@ -231,7 +185,11 @@ export function zipStore(files) { // files: [{name, data(Uint8Array)}]
 export function buildDocx(P) {
   const enc = new TextEncoder();
   const f = (name, s) => ({ name, data: enc.encode(s) });
-  const blob = zipStore([f('[Content_Types].xml', CT), f('_rels/.rels', RELS), f('word/document.xml', docxXML(P)), f('word/styles.xml', STYLES), f('word/footer1.xml', FOOTER), f('word/_rels/document.xml.rels', DOCRELS)]);
+  const pics = [], body = docxXML(P, pics);
+  const rels = DOCRELS.replace('</Relationships>', pics.map((_, i) => `<Relationship Id="rImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/fig${i + 1}.png"/>`).join('') + '</Relationships>');
+  const lang = isEn() ? 'en-US' : 'pt-BR';
+  const blob = zipStore([f('[Content_Types].xml', CT), f('_rels/.rels', RELS), f('word/document.xml', body), f('word/styles.xml', STYLES.replace('w:lang w:val="pt-BR"', `w:lang w:val="${lang}"`)), f('word/footer1.xml', FOOTER.replace('Página ', `${en('Página')} `)), f('word/_rels/document.xml.rels', rels),
+    ...pics.map((p, i) => ({ name: `word/media/fig${i + 1}.png`, data: p.data }))]);
   return new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
 
@@ -292,8 +250,10 @@ function tTable(rows, kv) {
   t += '\\bottomrule\n\\end{tabular}' + (wrap ? '}' : '') + '\n\\end{table}\n';
   return t;
 }
+// Devolve { tex, zip }: zip só existe quando há gráficos (relatorio.tex + fig1.png…, pronto para o Overleaf)
 export function buildLatex(P, form) {
-  let t = `% Minuta de parecer gerada por Slope. Compile com pdfLaTeX (ou Overleaf).\n\\documentclass[12pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage[${document.documentElement.lang === 'en' ? 'english' : 'brazil'}]{babel}\n\\usepackage[a4paper,margin=2.5cm]{geometry}\n\\usepackage{booktabs,array,graphicx,float,amsmath,amssymb,fancyhdr,parskip,hyperref}\n\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\\fancyhf{}\\fancyfoot[C]{\\thepage}\\renewcommand{\\headrulewidth}{0pt}\n\\hypersetup{hidelinks}\n\\title{${texEsc(P.titulo)}}\n\\author{${texEsc([form.autor, form.orgao].filter(Boolean).join(' --- ') || '')}}\n\\date{\\today}\n\\begin{document}\n\\maketitle\n`;
+  const pics = [];
+  let t = `% ${en('Relatório gerado pelo Slope.')} ${en('Compile com pdfLaTeX ou no Overleaf.')}\n\\documentclass[12pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage[${document.documentElement.lang === 'en' ? 'english' : 'brazil'}]{babel}\n\\usepackage[a4paper,margin=2.5cm]{geometry}\n\\usepackage{booktabs,array,graphicx,float,amsmath,amssymb,fancyhdr,parskip,hyperref}\n\\setlength{\\parindent}{0pt}\n\\pagestyle{fancy}\\fancyhf{}\\fancyfoot[C]{\\thepage}\\renewcommand{\\headrulewidth}{0pt}\n\\hypersetup{hidelinks}\n\\title{${texEsc(P.titulo)}}\n\\author{${texEsc([form.autor, form.orgao].filter(Boolean).join(' --- ') || '')}}\n\\date{\\today}\n\\begin{document}\n\\maketitle\n`;
   if (P.minuta) t += '\\begin{center}\\textit{\\small ' + en('Minuta --- sujeita à revisão técnica e jurídica antes de qualquer uso formal.') + '}\\end{center}\n';
   P.secs.forEach((s) => {
     t += `\n\\section{${texEsc(s.title)}}\n`;
@@ -303,6 +263,7 @@ export function buildLatex(P, form) {
       if (k.k === 'li') { if (!inList) { t += '\\begin{itemize}\n'; inList = true; } t += `\\item ${tRuns(k.runs)}\n`; return; }
       closeList();
       if (k.k === 'p') t += `${tRuns(k.runs)}\n\n`;
+      else if (k.k === 'img') { pics.push(picture(k.src).data); t += `\\begin{center}\\includegraphics[width=\\linewidth]{fig${pics.length}.png}\\end{center}\n\n`; }
       else if (k.k === 'h') t += `\\subsection*{${tRuns(k.runs)}}\n`;
       else if (k.k === 'table') t += tTable(k.rows, false);
       else if (k.k === 'kv') t += tTable(k.rows.map((r) => ({ head: false, cells: r.map((x) => [{ t: x }]) })), true);
@@ -310,5 +271,6 @@ export function buildLatex(P, form) {
     closeList();
   });
   t += '\n\\end{document}\n';
-  return t;
+  const enc = new TextEncoder();
+  return { tex: t, zip: pics.length ? zipStore([{ name: 'relatorio.tex', data: enc.encode(t) }, ...pics.map((data, i) => ({ name: `fig${i + 1}.png`, data }))]) : null };
 }

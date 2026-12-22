@@ -45,6 +45,7 @@ export async function loadHistory() {
       const isQuantilica = a.tipo === 'quantilica';
       const isRegularizada = a.tipo === 'regularizada';
       const isCredito = a.tipo === 'risco_credito';
+      const isReport = a.tipo === 'relatorio';
 
       const serieModelo = isSerie ? (a.dados?.modelo ?? 'classic') : null;
 
@@ -72,7 +73,7 @@ export async function loadHistory() {
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
-      const badgeClass = isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
+      const badgeClass = isReport ? 'history-badge-serie' : isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
                        : isLogistica ? 'history-badge-logistica'
                        : isPolinomial ? 'history-badge-polinomial'
                        : isSerie ? 'history-badge-serie'
@@ -80,7 +81,7 @@ export async function loadHistory() {
                        : isRegularizada ? 'history-badge-regularizada'
                        : 'history-badge-multipla';
 
-      const tipoLabel = isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
+      const tipoLabel = isReport ? L('Relatório', 'Report') : isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
                       : isLogistica ? window.t('hist-tipo-logistica')
                       : isPolinomial ? `${window.t('hist-tipo-polinomial')} ${a.dados?.degree ?? '?'}`
                       : isSerie
@@ -101,7 +102,7 @@ export async function loadHistory() {
       card.innerHTML = `
         <span class="history-badge ${badgeClass}">${tipoLabel}</span>
         <div class="history-title">${esc(a.nome)}</div>
-        <div class="history-desc">${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}</div>
+        <div class="history-desc">${isReport ? `${Array.isArray(_dd.items) ? _dd.items.length : 0} ${L('resultado(s)', 'result(s)')}` : `${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}`}</div>
         <div class="history-date">${window.t('hist-saved-on')} ${dataFormatada}</div>
         <div class="history-actions">
           <button class="btn-primary" style="font-size:12px;padding:6px 14px" onclick="viewAnalysis('${safeId(a.id)}')">🔍 ${window.t('hist-btn-view')}</button>

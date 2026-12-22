@@ -12,11 +12,11 @@
  */
 const P = require('./panel');
 const I = P._internals;
-const { PanelError, buildDataset, parseFormula } = P;
+const { PanelError, parseFormula } = P;
 const {
   LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace,
   isNested, connectedComponents, waldF, compress, buildMask, atomColumns, regressorColumns,
-  needCol, keyAt, splitTop, tCrit, tPvalue, chi2Pvalue, fit,
+  splitTop, prepare, groupKeys, unitMean, tCrit, tPvalue, chi2Pvalue, fit,
 } = I;
 
 const colsFor = (ds, terms) => (terms.length ? regressorColumns(ds, terms) : []);
@@ -66,7 +66,7 @@ function meatClusterCols(cols, e, codes, G, n) {
 const scaleM = (M, f) => M.map(r => Array.from(r, x => x * f));
 
 function estimateIV(dados, params = {}) {
-  const ds = buildDataset(dados && dados.columns);
+  const ds = prepare(dados, params);
   const f = parseFormula(params.formula);
   const parsed = parseIVTerms(f.terms);
 
@@ -84,11 +84,10 @@ function estimateIV(dados, params = {}) {
   if (!endoC.length) throw new PanelError('Nenhuma variável endógena.');
   if (exogC.length + endoC.length > LIMITS.MAX_X) throw new PanelError(`Máximo de ${LIMITS.MAX_X} regressores.`);
 
-  const feFull = f.fe.map(nm => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
-  const clFull = f.cluster.map(nm => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
+  const feFull = f.fe.map(nm => groupKeys(ds, nm)), clFull = f.cluster.map(nm => groupKeys(ds, nm));
 
   const numeric = [dep[0].v, ...exogC.map(c => c.v), ...endoC.map(c => c.v), ...instC.map(c => c.v)];
-  const mask = buildMask(ds.n, numeric, [...feFull.map(x => x.keys), ...clFull.map(x => x.keys)]);
+  const mask = buildMask(ds.n, [...numeric, ...(ds.w ? [ds.w] : [])], [...feFull.map(x => x.keys), ...clFull.map(x => x.keys)], ds.keep);
   const comp = compress(numeric, mask);
   const y = comp[0];
   const nEx = exogC.length, nEn = endoC.length;
@@ -98,6 +97,7 @@ function estimateIV(dados, params = {}) {
   const feKeys = feFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
   const clKeys = clFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
   const n = y.length;
+  const w = ds.w && n ? unitMean(compress([ds.w], mask)[0]) : null, sw = w ? Float64Array.from(w, Math.sqrt) : null;
   if (n < 5) throw new PanelError('Observações insuficientes.');
 
   const se = params.se === 'hc1' ? 'hc1' : 'iid';
@@ -111,10 +111,10 @@ function estimateIV(dados, params = {}) {
   }
 
   // ---- variáveis de trabalho (absorvendo FE) ----
-  const absorbAll = (arrs) => arrs.map(a => { const v = Float64Array.from(a); if (hasFE) absorbInPlace(v, fe); return v; });
+  const absorbAll = (arrs) => arrs.map(a => { const v = Float64Array.from(a); if (hasFE) absorbInPlace(v, fe, w); if (w) for (let i = 0; i < n; i++) v[i] *= sw[i]; return v; });
   const yw = absorbAll([y])[0];
   const exw = absorbAll(exog), enw = absorbAll(endo), inw = absorbAll(inst);
-  const one = new Float64Array(n).fill(1);
+  const one = sw || new Float64Array(n).fill(1);
 
   // X = [(const), exog, endo]; Z = [(const), exog, inst]
   const xNames = [...(hasInt ? ['(Intercept)'] : []), ...exogC.map(c => c.name), ...endoC.map(c => c.name)];
@@ -227,10 +227,11 @@ function estimateIV(dados, params = {}) {
 
   // R²
   let ymean = 0;
-  for (let i = 0; i < n; i++) ymean += y[i];
+  const wt = w ? (i) => w[i] : () => 1;
+  for (let i = 0; i < n; i++) ymean += wt(i) * y[i];
   ymean /= n;
   let tssTotal = 0;
-  if (hasInt || hasFE) for (let i = 0; i < n; i++) tssTotal += (y[i] - ymean) ** 2; else for (let i = 0; i < n; i++) tssTotal += y[i] * y[i];
+  if (hasInt || hasFE) for (let i = 0; i < n; i++) tssTotal += wt(i) * (y[i] - ymean) ** 2; else for (let i = 0; i < n; i++) tssTotal += wt(i) * y[i] * y[i];
   const dfc = (hasInt || hasFE) ? n - 1 : n;
   const r2 = tssTotal > 0 ? 1 - rss / tssTotal : NaN;
   const r2adj = tssTotal > 0 ? 1 - (1 - r2) * dfc / dfResid : NaN;
@@ -251,7 +252,7 @@ function estimateIV(dados, params = {}) {
     if (!kNames.includes(ec.name)) return;
     const r = fit({
       depName: ec.name, y: Float64Array.from(endo[j]), xNames: [...keptExogNames, ...instKeepNames],
-      xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se,
+      xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w,
     });
     const iIdx = instKeepNames.map(nm => r._names.indexOf(nm)).filter(i => i >= 0);
     const W = iIdx.length ? waldF(r._b, r._V, iIdx, r.df_inference) : { f: NaN, df1: 0, df2: r.df_inference, p: NaN };
@@ -269,7 +270,7 @@ function estimateIV(dados, params = {}) {
       depName: f.lhs, y: Float64Array.from(y),
       xNames: [...keptExogNames, ...kNames.filter((nm, i) => kEndo[i]), ...vhatNames],
       xCols: [...keptExogCols, ...endo.filter((_, j) => kNames.includes(endoC[j].name)), ...vhats],
-      noint: f.noint, feKeys, clusterKeys: clKeys, se,
+      noint: f.noint, feKeys, clusterKeys: clKeys, se, w,
     });
     const vi = vhatNames.map(nm => cf._names.indexOf(nm)).filter(i => i >= 0);
     if (vi.length) {
@@ -329,7 +330,7 @@ function estimateIV(dados, params = {}) {
     const xe = endo[j0]; const ci = coefs.find(c => c.endogenous);
     const arP = (b0) => {
       const y0 = Float64Array.from(y, (v, i) => v - b0 * xe[i]);
-      const r = fit({ depName: 'ar', y: y0, xNames: [...keptExogNames, ...instKeepNames], xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se });
+      const r = fit({ depName: 'ar', y: y0, xNames: [...keptExogNames, ...instKeepNames], xCols: [...keptExogCols, ...keptInstCols], noint: f.noint, feKeys, clusterKeys: clKeys, se, w });
       const iIdx = instKeepNames.map(nm => r._names.indexOf(nm)).filter(i2 => i2 >= 0);
       if (!iIdx.length) return { f: NaN, p: NaN, df1: 0, df2: r.df_inference };
       return waldF(r._b, r._V, iIdx, r.df_inference);
@@ -366,7 +367,7 @@ function estimateIV(dados, params = {}) {
     f_stat: Fw ? Fw.f : null, f_df1: Fw ? Fw.df1 : null, f_df2: Fw ? Fw.df2 : null, f_p: Fw ? Fw.p : null,
     rss, sigma: Math.sqrt(rss / dfResid),
     first_stage: firstStage, min_first_stage_f: minF, weak_instruments: minF !== null && minF < 10,
-    ar, wu_hausman: wu, overid, missing_dropped: ds.n - mask.count, psd_corrected: vc.psdFixed,
+    ar, wu_hausman: wu, overid, missing_dropped: ds.kept - mask.count, sample: ds.sample(mask.count), cuts: ds.cuts, psd_corrected: vc.psdFixed,
     formula: f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
       (f.fe.length || f.cluster.length ? ' | ' + (f.fe.length ? f.fe.join(' + ') : '0') : '') +
       (f.cluster.length ? ' | ' + f.cluster.join(' + ') : ''),

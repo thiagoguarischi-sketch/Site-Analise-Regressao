@@ -16,24 +16,14 @@ import { initHelp } from './ajuda.js';
 import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
 import { mountValidacao } from './validacao.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
+import { identsOf, readIV, splitTop } from '../core/expr.js';
+import { B, BUILDER_CSS, builderHTML, createVar, dataEdited, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
 
 /* ───────────────────────── utilidades ───────────────────────── */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FUNCS = new Set(['log', 'ln', 'sqrt', 'sq', 'exp', 'I', 'factor', 'C', 'i']);
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_ROWS = 100000, MAX_COLS = 200, GRID_ROWS = 200, GRID_COLS = 60;
-
-function splitTop(s, ch) {
-  const out = []; let depth = 0, cur = '';
-  for (const c of s) {
-    if (c === '(') depth++; else if (c === ')') depth--;
-    if (c === ch && depth === 0) { out.push(cur); cur = ''; } else cur += c;
-  }
-  out.push(cur);
-  return out;
-}
 
 function isMiss(v) { return v === null || v === undefined || (typeof v === 'string' && /^\s*(|na|nan|null|\.)\s*$/i.test(v)); }
 function toNum(v) {
@@ -83,10 +73,9 @@ function toast(msg, kind = 'ok') {
 }
 
 /* ───────────────────────── estado ───────────────────────── */
-const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set() }; // typed: numéricas que viraram categoria por um valor digitado
-const B = { dep: '', terms: [], fe: [], cluster: [], noint: false, se: 'iid' };
+const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), gen: [], base: '' }; // typed: numéricas que viraram categoria por um valor digitado; gen: variáveis criadas { name, expr }
 let models = loadModels();
-let lastRegReq = null, lastReg = null, lastDid = null, chartMain = null, subtab = 'dados', syncing = false;
+let lastRegReq = null, lastReg = null, lastDid = null, chartMain = null, subtab = 'dados';
 
 function loadModels() { try { return JSON.parse(localStorage.getItem('slope_eco_models_v1') || '[]'); } catch (_) { return []; } }
 function saveModels() { try { localStorage.setItem('slope_eco_models_v1', JSON.stringify(models)); } catch (_) { /* opcional */ } }
@@ -154,12 +143,18 @@ function setTable(rows) {
     if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : read(v))); types[name] = 'num'; }
     else { data[name] = raw.map((v) => (isMiss(v) ? null : String(v).trim())); types[name] = 'cat'; }
   }
-  S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set();
+  S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set(); S.gen = []; S.base = baseId();
   clearOutputs();
   resetBuilder();
   renderAll();
 }
 
+// Identifica a base carregada (FNV-1a): o mesmo arquivo dá o mesmo código; editar células não muda a base
+function baseId() {
+  const s = JSON.stringify([S.cols, S.cols.map((c) => S.data[c])]); let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16) + s.length.toString(36);
+}
 // Resultados na tela são dos dados anteriores: saem, para o relatório não os associar aos dados novos (SHA-256)
 function clearOutputs() {
   lastReg = lastRegReq = lastDid = null; if (chartMain) { chartMain.destroy(); chartMain = null; }
@@ -209,103 +204,8 @@ function blankTable() {
   S.cols = rows[0].slice(); S.data = {}; S.types = {};
   S.cols.forEach((c) => { S.data[c] = new Array(20).fill(null); S.types[c] = 'num'; });
   S.types.grupo = 'cat';
-  S.n = 20; S.typed = new Set(); clearOutputs();
+  S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; clearOutputs();
   resetBuilder(); renderAll();
-}
-
-/* ───────────────────────── construtor ⇄ fórmula ───────────────────────── */
-function resetBuilder() {
-  B.dep = ''; B.terms = []; B.fe = []; B.cluster = []; B.noint = false;
-  if (S.cols.length) {
-    const nums = S.cols.filter((c) => S.types[c] === 'num');
-    const y = nums.find((c) => /^y$|resultado|outcome|dep/i.test(c)) || nums[nums.length - 1];
-    B.dep = y || '';
-    B.terms = nums.filter((c) => /^x\d*$/i.test(c) && c !== y).slice(0, 4);
-  }
-}
-
-function formulaFromBuilder() {
-  if (!B.dep && !B.terms.length) return '';
-  let f = `${B.dep || 'y'} ~ ${B.terms.length ? B.terms.join(' + ') : '1'}${B.noint ? ' - 1' : ''}`;
-  if (B.fe.length || B.cluster.length) f += ` | ${B.fe.length ? B.fe.join(' + ') : '0'}`;
-  if (B.cluster.length) f += ` | ${B.cluster.join(' + ')}`;
-  return f;
-}
-
-function parseFormulaClient(str) {
-  const parts = splitTop(str, '|').map((s) => s.trim());
-  if (parts.length > 3) throw new Error('Use no máximo 3 partes:  y ~ x1 + x2 | efeitos fixos | cluster');
-  const tilde = splitTop(parts[0], '~');
-  if (tilde.length !== 2) throw new Error('Formato esperado:  y ~ x1 + x2 | efeitos fixos | cluster');
-  const dep = tilde[0].trim();
-  if (!dep) throw new Error('Falta a variável dependente antes do "~".');
-  let noint = false; const terms = [];
-  for (const tok of splitTop(tilde[1], '+')) {
-    let t = tok.trim(); if (!t) continue;
-    const m = t.match(/^(.*?)\s*-\s*1$/);
-    if (m) { noint = true; t = m[1].trim(); if (!t) continue; }
-    if (t === '0') { noint = true; continue; }
-    if (t === '1') continue;
-    terms.push(t);
-  }
-  const list = (s) => (!s || s === '0') ? [] : splitTop(s, '+').map((x) => x.trim()).filter(Boolean);
-  return { dep, terms, noint, fe: list(parts[1]), cluster: list(parts[2]) };
-}
-
-function identsOf(str) {
-  const cleaned = str.replace(/(^|[^\w.])i\./g, '$1');
-  return (cleaned.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []).filter((x) => !FUNCS.has(x));
-}
-
-function onFormulaInput() {
-  if (syncing) return;
-  const inp = $('#eco-formula'), msg = $('#eco-formula-msg');
-  const str = inp.value;
-  if (!str.trim()) { msg.textContent = ''; msg.className = 'eco-msg'; return; }
-  try {
-    const p = parseFormulaClient(str);
-    const all = [...identsOf(p.dep), ...p.terms.flatMap(identsOf), ...p.fe, ...p.cluster];
-    const unknown = [...new Set(all.filter((x) => !S.cols.includes(x)))];
-    B.dep = p.dep; B.terms = p.terms; B.noint = p.noint; B.fe = p.fe; B.cluster = p.cluster;
-    renderSlots();
-    if (unknown.length) { msg.textContent = `Variável(is) não encontrada(s) nos dados: ${unknown.join(', ')}`; msg.className = 'eco-msg err'; }
-    else { msg.textContent = '✓ Fórmula válida — o construtor foi atualizado.'; msg.className = 'eco-msg ok'; }
-    syncSE();
-  } catch (e) { msg.textContent = e.message; msg.className = 'eco-msg err'; }
-}
-
-function builderChanged() {
-  syncing = true;
-  const inp = $('#eco-formula');
-  if (inp) inp.value = formulaFromBuilder();
-  syncing = false;
-  const msg = $('#eco-formula-msg');
-  if (msg) { msg.textContent = ''; msg.className = 'eco-msg'; }
-  renderSlots(); syncSE();
-}
-
-function syncSE() {
-  const sel = $('#eco-se'); if (!sel) return;
-  sel.value = B.se;
-  sel.disabled = B.cluster.length > 0;
-  $('#eco-se-note').textContent = B.cluster.length ? `Cluster em ${B.cluster.length === 1 ? 'uma via' : 'duas vias'} (substitui a opção acima).` : '';
-}
-
-function addToSlot(slot, value) {
-  value = (value || '').trim();
-  if (!value) return;
-  if (slot === 'dep') B.dep = value;
-  else if (slot === 'terms') { if (!B.terms.includes(value)) B.terms.push(value); }
-  else {
-    if (!IDENT.test(value) || !S.cols.includes(value)) { toast('Use o nome de uma coluna (sem funções).', 'err'); return; }
-    if (slot === 'cluster' && B.cluster.length >= 2 && !B.cluster.includes(value)) { toast('Cluster: no máximo 2 variáveis.', 'err'); return; }
-    if (!B[slot].includes(value)) B[slot].push(value);
-  }
-  builderChanged();
-}
-function removeFromSlot(slot, value) {
-  if (slot === 'dep') B.dep = ''; else B[slot] = B[slot].filter((x) => x !== value);
-  builderChanged();
 }
 
 /* ───────────────────────── renderização: esqueleto ───────────────────────── */
@@ -331,12 +231,6 @@ const CSS = `
 .eco-chip.cat{border-color:rgba(255,194,84,.5);color:var(--acc2)}
 .eco-chip .t{font-size:10px;opacity:.7}
 .eco-chip button{background:none;border:none;color:inherit;cursor:pointer;padding:0 0 0 2px;font-size:14px;line-height:1}
-.eco-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:12px}
-.eco-slot{border:1.5px dashed var(--brd2);border-radius:var(--eco-r);padding:10px;background:var(--bg2);transition:border-color .15s,background .15s}
-.eco-slot.over{border-color:var(--x);background:rgba(124,131,253,.08)}
-.eco-slot-h{font-size:12px;font-weight:600;margin-bottom:8px;color:var(--txt2)}
-.eco-add{display:flex;gap:6px;margin-top:8px}.eco-add select,.eco-add input{flex:1}
-.eco-add button{padding:6px 10px}
 .eco-msg{font-size:12px;min-height:16px;margin-top:6px;color:var(--txt2)}.eco-msg.err{color:var(--acc)}.eco-msg.ok{color:var(--y)}
 .eco-scroll{overflow:auto;max-height:420px;border:1px solid var(--brd);border-radius:var(--eco-r)}
 .eco-grid{border-collapse:collapse;font-size:12px;width:max-content;min-width:100%}
@@ -369,17 +263,17 @@ const CSS = `
 .eco-toast.show{opacity:1;transform:none}.eco-toast.err{border-color:var(--acc);color:var(--acc)}.eco-toast.ok{border-color:var(--y)}
 .eco details{margin-top:10px}.eco summary{cursor:pointer;color:var(--txt2);font-size:12px}
 .eco pre{background:var(--bg2);border:1px solid var(--brd);border-radius:var(--r-md);padding:10px;overflow:auto;font-size:12px;max-height:260px}
-`;
+${BUILDER_CSS}`;
 
 function skeleton() {
   return `
 <div class="eco">
   <div class="eco-sub" id="eco-subtabs">
     <button data-sub="dados" data-g="ma" data-om="1" data-oa="1"><i class="n"></i>Dados</button>
-    <button data-sub="reg" data-g="ma" data-om="2" data-oa="8"><i class="n"></i>Regressão em painel / IV</button>
-    <button data-sub="did" data-g="m" data-om="3"><i class="n"></i>DiD e Event Study</button>
-    <button data-sub="cmp" data-g="ma" data-om="4" data-oa="10"><i class="n"></i>Tabela comparativa <span id="eco-cmp-count"></span></button>
-    <button data-sub="mod" data-g="ma" data-om="5" data-oa="9"><i class="n"></i><span data-lm>DiD moderno e sintético</span><span data-la>Fusões já feitas (DiD / sintético)</span></button>
+    <button data-sub="reg" data-g="ma" data-om="2" data-oa="8"><i class="n"></i>Personalizar</button>
+    <button data-sub="did" data-g="m" data-om="3"><i class="n"></i>DiD</button>
+    <button data-sub="cmp" data-g="ma" data-om="4" data-oa="10"><i class="n"></i>Comparar <span id="eco-cmp-count"></span></button>
+    <button data-sub="mod" data-g="ma" data-om="5" data-oa="9"><i class="n"></i><span data-lm>DiD moderno</span><span data-la>Fusões já feitas</span></button>
     <button data-sub="anti" data-g="a" data-oa="2"><i class="n"></i>Concentração e poder de mercado</button>
     <button data-sub="dem" data-g="a" data-oa="3"><i class="n"></i>Demanda e fusão</button>
     <button data-sub="mkt" data-g="a" data-oa="4"><i class="n"></i>Mercado relevante</button>
@@ -387,7 +281,7 @@ function skeleton() {
     <button data-sub="ent" data-g="a" data-oa="6"><i class="n"></i>Entrada e poder de compra</button>
     <button data-sub="car" data-g="a" data-oa="7"><i class="n"></i>Triagem de cartel</button>
     <button data-sub="rel" data-g="ma" data-om="6" data-oa="11"><i class="n"></i>Relatório</button>
-    <button data-sub="val" data-g="ma" data-om="7" data-oa="12"><i class="n"></i>Validação e limitações</button>
+    <button data-sub="val" data-g="ma" data-om="7" data-oa="12"><i class="n"></i>Validação</button>
   </div>
 
   <section class="eco-sec" data-sec="dados">
@@ -399,7 +293,7 @@ function skeleton() {
         <button class="btn-ghost" data-act="blank">Grade em branco</button>
         <span id="eco-datainfo" class="eco-note" style="margin:0"></span>
       </div>
-      <details open>
+      <details>
         <summary>Colar da planilha (copie as células com cabeçalho e cole abaixo)</summary>
         <textarea id="eco-paste" placeholder="id&#9;ano&#9;y&#9;x1&#10;1&#9;2010&#9;3,2&#9;0,5"></textarea>
         <div class="eco-row" style="margin-top:6px"><button class="btn-ghost" data-act="usepaste">Usar texto colado</button></div>
@@ -421,34 +315,7 @@ function skeleton() {
   </section>
 
   <section class="eco-sec" data-sec="reg">
-    <div class="card">
-      <div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">🧮</div><span>Construtor de modelo</span></div>
-      <div class="eco-note" style="margin:0 0 6px">Arraste as variáveis para as caixas, ou escreva a fórmula direto. Os dois modos ficam sincronizados.</div>
-      <div id="eco-palette" class="eco-chips"></div>
-      <div class="eco-slots" id="eco-slots"></div>
-      <div style="margin-top:14px">
-        <label class="f">Fórmula (estilo R/Stata) — <span class="mono">y ~ x1 + x2 | efeitos_fixos | cluster</span>
-          <input type="text" id="eco-formula" class="mono" placeholder="y ~ x1 + x2 | id + ano | id" spellcheck="false" autocomplete="off">
-        </label>
-        <div id="eco-formula-msg" class="eco-msg"></div>
-        <details><summary>Sintaxe aceita</summary>
-          <div class="eco-note" style="line-height:1.7">
-            <span class="mono">x1 + x2</span> variáveis · <span class="mono">log(x)</span>, <span class="mono">sqrt(x)</span>, <span class="mono">sq(x)</span>, <span class="mono">exp(x)</span>, <span class="mono">x^2</span> transformações ·
-            <span class="mono">x1:x2</span> interação · <span class="mono">x1*x2</span> = x1 + x2 + x1:x2 · <span class="mono">i.setor</span> dummies de uma variável ·
-            colunas de texto viram dummies automaticamente · <span class="mono">- 1</span> remove o intercepto ·
-            2ª parte = efeitos fixos (uma ou mais colunas; <span class="mono">0</span> = nenhum) · 3ª parte = cluster (1 ou 2 colunas).
-          </div>
-        </details>
-      </div>
-      <div class="eco-row" style="margin-top:12px">
-        <label class="f" style="min-width:230px">Erros-padrão
-          <select id="eco-se"><option value="iid">Homocedásticos (clássicos)</option><option value="hc1">Robustos (HC1 / White)</option></select>
-        </label>
-        <label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:18px"><input type="checkbox" id="eco-noint"> sem intercepto</label>
-        <button class="btn-primary" data-act="estimate" style="margin-top:18px">Estimar modelo</button>
-      </div>
-      <div id="eco-se-note" class="eco-note"></div>
-    </div>
+${builderHTML()}
     <div id="eco-regout"></div>
   </section>
 
@@ -496,9 +363,7 @@ function skeleton() {
 
 /* ───────────────────────── renderização: dados ───────────────────────── */
 function renderAll() {
-  renderData(); renderPalette(); renderSlots(); fillDidSelects();
-  const inp = $('#eco-formula'); if (inp) { syncing = true; inp.value = formulaFromBuilder(); syncing = false; }
-  syncSE(); renderCompare();
+  renderData(); renderBuilder(); fillDidSelects(); renderCompare();
 }
 
 function renderData() {
@@ -507,11 +372,11 @@ function renderData() {
   info.textContent = `${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${S.cols.length} colunas`;
   const showC = S.cols.slice(0, GRID_COLS), showR = Math.min(S.n, GRID_ROWS);
   let h = '<div class="eco-scroll"><table class="eco-grid"><thead><tr><th style="width:44px"></th>';
-  showC.forEach((c, j) => { h += `<th><input data-hc="${j}" value="${esc(c)}" title="Renomear coluna"><span class="eco-badge ${S.types[c]}">${S.types[c] === 'num' ? 'num' : 'cat'}</span></th>`; });
+  showC.forEach((c, j) => { h += `<th><input data-hc="${j}" value="${esc(c)}" title="Renomear coluna"><span class="eco-badge ${S.types[c]}">${isGen(c) ? 'ƒ' : S.types[c] === 'num' ? 'num' : 'cat'}</span></th>`; });
   h += '</tr></thead><tbody>';
   for (let i = 0; i < showR; i++) {
     h += `<tr><td class="rn">${i + 1}</td>`;
-    showC.forEach((c, j) => { const v = S.data[c][i]; h += `<td><input data-r="${i}" data-c="${j}" value="${v === null || v === undefined ? '' : esc(v)}"></td>`; });
+    showC.forEach((c, j) => { const v = S.data[c][i]; h += `<td><input data-r="${i}" data-c="${j}" value="${v === null || v === undefined ? '' : esc(v)}"${isGen(c) ? ' readonly tabindex="-1" title="Variável criada: muda com os dados de origem"' : ''}></td>`; });
     h += '</tr>';
   }
   h += '</tbody></table></div>';
@@ -520,8 +385,9 @@ function renderData() {
   wrap.innerHTML = h;
 }
 
+const isGen = (c) => S.gen.some((g) => g.name === c);
 function setCell(r, c, text) {
-  const name = S.cols[c]; if (name === undefined) return;
+  const name = S.cols[c]; if (name === undefined || isGen(name)) return;
   const v = text.trim();
   if (S.types[name] === 'num') {
     if (isMiss(v)) S.data[name][r] = null;
@@ -557,52 +423,31 @@ function onGridPaste(e) {
       setCell(r, c, rows[i][j]);
     }
   }
-  renderAll();
-}
-
-/* ───────────────────────── renderização: construtor ───────────────────────── */
-function chip(name, withX, slot) {
-  const ty = S.types[name] || (IDENT.test(name) ? '' : 'term');
-  return `<span class="eco-chip ${ty === 'num' || ty === 'cat' ? ty : ''}" draggable="${withX ? 'false' : 'true'}" data-col="${esc(name)}">${esc(name)}${ty === 'num' || ty === 'cat' ? `<span class="t">${ty}</span>` : ''}${withX ? `<button data-act="slot-rm" data-slot="${slot}" data-val="${esc(name)}" title="Remover">×</button>` : ''}</span>`;
-}
-function renderPalette() {
-  const el = $('#eco-palette'); if (!el) return;
-  el.innerHTML = S.cols.length ? S.cols.map((c) => chip(c, false)).join('') : '<span class="eco-note">Carregue dados na aba "1 · Dados".</span>';
-}
-function renderSlots() {
-  const el = $('#eco-slots'); if (!el) return;
-  const opts = (list) => `<option value="">— escolher —</option>` + list.map((c) => `<option>${esc(c)}</option>`).join('');
-  const nums = S.cols.filter((c) => S.types[c] === 'num');
-  const slot = (key, title, items, selectList, extra = '') => `
-    <div class="eco-slot" data-slot="${key}"><div class="eco-slot-h">${title}</div>
-      <div class="eco-chips">${items.map((x) => chip(x, true, key)).join('') || '<span class="eco-note" style="margin:0">solte aqui</span>'}</div>
-      <div class="eco-add"><select data-sel="${key}">${opts(selectList)}</select><button class="btn-ghost" data-act="slot-add" data-slot="${key}">+</button></div>${extra}</div>`;
-  el.innerHTML =
-    slot('dep', 'Dependente (Y)', B.dep ? [B.dep] : [], nums) +
-    slot('terms', 'Independentes (X) e controles', B.terms, S.cols,
-      `<div class="eco-add"><input type="text" data-term placeholder="termo livre: log(x1), x1*x2, i.setor"><button class="btn-ghost" data-act="term-add">+</button></div>
-       <div class="eco-add" title="Variável instrumental (2SLS): endógena ~ instrumentos"><select data-iv-endo>${opts(nums)}</select><input type="text" data-iv-inst placeholder="instrumentos: z1, z2"><button class="btn-ghost" data-act="iv-add">+ IV</button></div>`) +
-    slot('fe', 'Efeitos fixos (absorvidos)', B.fe, S.cols) +
-    slot('cluster', 'Cluster dos erros-padrão (até 2)', B.cluster, S.cols);
-  const nb = $('#eco-noint'); if (nb) nb.checked = B.noint;
+  renderAll(); dataEdited();
 }
 
 /* ───────────────────────── estimação: regressão em painel ───────────────────────── */
 function modelSummaryHTML(res) {
   const seLbl = { iid: 'homocedásticos', hc1: 'robustos HC1', cluster: 'cluster (1 via)', cluster2: 'cluster (2 vias)' }[res.se_type] || res.se_type;
   const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
+  const sm = res.sample || {}, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR');
   let h = '<div class="eco-kpis">' +
-    kp('Observações (N)', res.n.toLocaleString(document.documentElement.lang || 'pt-BR')) +
-    kp('R²', fmt(res.r2, 4)) + kp('R² ajustado', fmt(res.r2_adj, 4)) +
-    (res.r2_within !== null ? kp('R² within', fmt(res.r2_within, 4)) : '') +
+    kp('Observações (N)', num(res.n)) +
+    (res.r2_within !== null && res.r2_within !== undefined ? kp('R² within', fmt(res.r2_within, 4)) : kp('R²', fmt(res.r2, 4))) +
     (res.f_stat !== null ? kp('F (Wald conjunto)', `${fmt(res.f_stat, 2)} <small>p ${fmtP(res.f_p)}</small>`) : '') +
-    kp('Erro-padrão', seLbl) +
-    (res.fe.length ? kp('Efeitos fixos', res.fe.map((f) => `${f.name} (${f.levels})`).join(' + ')) : '') +
-    (res.cluster.length ? kp('Clusters', res.cluster.map((c) => `${c.name} (${c.groups})`).join(' × ')) : '') +
-    kp('σ residual', fmt(res.sigma, 4)) +
-    (res.bp_test ? kp('Breusch-Pagan', `${fmt(res.bp_test.lm, 2)} <small>gl ${res.bp_test.df} · p ${fmtP(res.bp_test.p)}</small>`) : '') + '</div>';
+    kp('Erro-padrão', seLbl) + '</div>' +
+    '<details class="eco-extra"><summary>Mais estatísticas</summary><div class="eco-kpis">' +
+    (res.r2_within !== null && res.r2_within !== undefined ? kp('R²', fmt(res.r2, 4)) : '') + kp('R² ajustado', fmt(res.r2_adj, 4)) + kp('σ residual', fmt(res.sigma, 4)) +
+    (res.fe.length ? kp('Efeitos fixos', res.fe.map((f) => `${esc(f.name)} (${f.levels})`).join(' + ')) : '') +
+    (res.cluster.length ? kp('Clusters', res.cluster.map((c) => `${esc(c.name)} (${c.groups})`).join(' × ')) : '') +
+    (res.bp_test ? kp('Breusch-Pagan', `${fmt(res.bp_test.lm, 2)} <small>gl ${res.bp_test.df} · p ${fmtP(res.bp_test.p)}</small>`) : '') + '</div></details>';
+  const info = [];
+  if (sm.filter) info.push(`<span>Filtro:</span> <span class="mono">${esc(sm.filter)}</span> <span>(${num(sm.kept)} de ${num(sm.total)} linhas)</span>`);
+  if (sm.weight) info.push(`<span>Peso:</span> <span class="mono">${esc(sm.weight)}</span>`);
+  if (sm.panel) info.push(`<span>${{ numero: sm.panel.step === 1 ? '1 período = 1 unidade do tempo' : `1 período = ${num(sm.panel.step)} unidades do tempo`, mes: sm.panel.step === 1 ? '1 período = 1 mês' : `1 período = ${sm.panel.step} meses`, ordem: '1 período = a data anterior na base' }[sm.panel.kind]}</span>`);
+  if (info.length) h += `<div class="eco-note" style="font-size:12px">${info.join(' · ')}</div>`;
   const w = [];
-  if (res.missing_dropped) w.push(`${res.missing_dropped} linha(s) com valor faltante foram removidas.`);
+  if (res.missing_dropped) w.push(sm.panel ? `${res.missing_dropped} linha(s) sem valor foram removidas. Defasagens perdem os primeiros períodos.` : `${res.missing_dropped} linha(s) com valor faltante foram removidas.`);
   if (res.dropped.length) w.push(`Variáveis descartadas por colinearidade: ${res.dropped.join(', ')}.`);
   if (res.bp_test && res.bp_test.p < 0.05 && res.se_type === 'iid') w.push('Breusch-Pagan rejeita homocedasticidade (p < 0,05): prefira erros-padrão robustos (HC1) ou cluster.');
   if (res.instruments_dropped && res.instruments_dropped.length) w.push(`Instrumentos descartados por colinearidade: ${res.instruments_dropped.join(', ')}.`);
@@ -625,14 +470,16 @@ async function runReg() {
   const formula = $('#eco-formula').value.trim();
   if (!S.cols.length) { toast('Carregue dados primeiro.', 'err'); return; }
   if (!formula) { toast('Monte o modelo ou escreva a fórmula.', 'err'); return; }
-  const idents = [...new Set(formula.split('|').flatMap((part, k) => (k === 0 ? identsOf(part) : identsOf(part))))].filter((x) => S.cols.includes(x));
+  if (B.byCluster && !B.cluster.length) { toast('Escolha a variável do cluster.', 'err'); return; }
   out.innerHTML = '<div class="eco-note">Estimando…</div>';
   try {
     // (log(p) ~ z) também é IV: procura um "~" dentro de parênteses nos termos
+    await varsReady(); // variáveis criadas em dia com a grade
     const rhs = splitTop(splitTop(formula, '|')[0], '~').slice(1).join('~');
-    const isIV = splitTop(rhs, '+').some((t) => { t = t.trim(); return t.startsWith('(') && t.endsWith(')') && splitTop(t.slice(1, -1), '~').length === 2; });
-    const res = await api(isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params: { formula, se: $('#eco-se').value } });
-    lastReg = res; lastRegReq = { idents, formula, se: $('#eco-se').value, isIV };
+    const isIV = splitTop(rhs, '+').some(readIV);
+    const idents = specCols(formula), params = { formula, se: B.byCluster ? 'iid' : B.se, ...specParams() };
+    const res = await api(isIV ? '/iv' : '/estimate', { dados: { columns: columnsPayload(idents) }, params });
+    lastReg = res; lastRegReq = { idents, params, isIV };
     const endoSet = new Set(res.endogenous || []);
     out.innerHTML = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span>${isIV ? 'IV / 2SLS' : 'Resultado'} — <span class="mono">${esc(res.formula)}</span></span></div>
       ${modelSummaryHTML(res)}${coefTableHTML(res, (n) => n + (endoSet.has(n) ? ' (endógena)' : ''))}${isIV ? ivDiagHTML(res) : ''}
@@ -661,13 +508,13 @@ async function robustRun(kind) {
   const R = lastRegReq; o.innerHTML = '<div class="eco-note">Calculando…</div>';
   try {
     if (kind === 'robust-ar') {
-      const r = await api('/iv', { dados: { columns: columnsPayload(R.idents) }, params: { formula: R.formula, se: R.se, ar: {} } });
+      const r = await api('/iv', { dados: { columns: columnsPayload(R.idents) }, params: { ...R.params, ar: {} } });
       const a = r.ar; if (!a) { o.innerHTML = '<div class="eco-warn">Anderson-Rubin exige uma única variável endógena e ao menos um instrumento.</div>'; return; }
       const seg = a.empty ? 'conjunto vazio (modelo rejeitado para todo β: instrumentos inválidos ou mal-especificação)' : a.set.map((s) => `${s.open_lo ? '(−∞' : '[' + fmt(s.lo, 4)}; ${s.open_hi ? '+∞)' : fmt(s.hi, 4) + ']'}`).join(' ∪ ');
       o.innerHTML = `<div class="eco-kpis"><div class="eco-kpi"><b>AR: H0 coef. = 0</b><span>F = ${fmt(a.f_zero, 2)} · p ${fmtP(a.p_zero)}</span></div><div class="eco-kpi"><b>IC ${fmt(100 * (1 - a.alpha), 0)}% Anderson-Rubin</b><span>${seg}</span></div><div class="eco-kpi"><b>IC Wald (2SLS)</b><span>[${fmt(a.wald_ci[0], 4)}; ${fmt(a.wald_ci[1], 4)}]</span></div></div>
         <div class="eco-note">${a.unbounded ? 'Conjunto ilimitado: com estes instrumentos o coeficiente não é identificado de forma confiável.' : 'Conjunto limitado.'} Se o IC de AR for bem mais largo que o de Wald, os instrumentos são fracos e o IC de Wald é otimista. Variável: ${esc(a.coef)}.</div>`;
     } else {
-      const r = await api('/wild', { dados: { columns: columnsPayload(R.idents) }, params: { formula: R.formula, coef: $('#eco-wb-coef').value, B: Number($('#eco-wb-b').value) || 999 } });
+      const r = await api('/wild', { dados: { columns: columnsPayload(R.idents) }, params: { ...R.params, coef: $('#eco-wb-coef').value, B: Number($('#eco-wb-b').value) || 999 } });
       o.innerHTML = `<div class="eco-kpis"><div class="eco-kpi"><b>Coeficiente</b><span>${esc(r.coef)} = ${fmt(r.estimate, 4)}</span></div><div class="eco-kpi"><b>t (cluster)</b><span>${fmt(r.t, 2)}</span></div><div class="eco-kpi"><b>p-valor assintótico</b><span>${fmtP(r.p_analytic_t)}</span></div><div class="eco-kpi"><b>p-valor t(G−1)</b><span>${fmtP(r.p_t_G1)}</span></div><div class="eco-kpi"><b>p-valor bootstrap wild</b><span>${fmtP(r.p_bootstrap)}</span></div><div class="eco-kpi"><b>Clusters (G) / réplicas</b><span>${r.G} / ${r.B}${r.exact ? ' (exato)' : ''}</span></div></div><div class="eco-note">${esc(r.weights)}. ${esc(r.note)}</div>`;
     }
   } catch (e) { o.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
@@ -713,7 +560,7 @@ function modelRecord(res, name, extra = {}) {
     id: Date.now() + Math.random(), name, formula: res.formula || '', depvar: res.depvar, n: res.n,
     coefs: res.coefs.map((c) => ({ name: c.name, coef: c.coef, se: c.se, p: c.p })),
     r2: res.r2, r2_adj: res.r2_adj, r2_within: res.r2_within,
-    fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, ...extra,
+    fe: res.fe.map((f) => f.name), cluster: res.cluster.map((c) => c.name), se_type: res.se_type, filter: res.sample?.filter || '', weight: res.sample?.weight || '', panel: res.sample?.panel || null, cuts: res.cuts || null, base: S.base, ...extra,
   };
 }
 function addModel(res, name, extra) {
@@ -864,7 +711,7 @@ function renderDidResult() {
 /* ───────────────────────── tabela multi-modelo ───────────────────────── */
 function buildCompareTable(opts = {}) {
   const d = opts.decimals ?? 3;
-  const ms = models;
+  const ms = opts.models || models;
   const order = []; const seen = new Set();
   ms.forEach((m) => m.coefs.forEach((c) => { if (!seen.has(c.name)) { seen.add(c.name); order.push(c.name); } }));
   const vars = order.filter((n) => n !== '(Intercept)').concat(order.includes('(Intercept)') ? ['(Intercept)'] : []);
@@ -879,6 +726,8 @@ function buildCompareTable(opts = {}) {
   const footer = [
     ...feNames.map((f) => [`EF: ${f}`, ...ms.map((m) => (m.fe.includes(f) ? 'Sim' : 'Não'))]),
     ['Erros-padrão', ...ms.map(seLabel)],
+    ...(ms.some((m) => m.filter) ? [['Amostra', ...ms.map((m) => m.filter || 'completa')]] : []),
+    ...(ms.some((m) => m.weight) ? [['Peso', ...ms.map((m) => m.weight || '–')]] : []),
     ['Observações (N)', ...ms.map((m) => m.n.toLocaleString(document.documentElement.lang || 'pt-BR'))],
     ['R²', ...ms.map((m) => fmt(m.r2, 3))],
     ['R² ajustado', ...ms.map((m) => fmt(m.r2_adj, 3))],
@@ -892,6 +741,11 @@ function buildCompareTable(opts = {}) {
   };
 }
 
+// Para o relatório: só modelos da base atual, salvo se o usuário pedir todos
+function compareForReport(all) {
+  const ms = all || !S.cols.length ? models : models.filter((m) => m.base === S.base);
+  return ms.length ? compareHTML(buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3), models: ms })) : '';
+}
 function compareHTML(t, forFile = false) {
   const cols = t.header.length;
   let h = `<table class="eco-tbl eco-cmp"${forFile ? ' style="border-collapse:collapse;font-family:Georgia,serif;font-size:14px;margin:16px auto"' : ''}><thead><tr>${t.header.map((x) => `<th>${esc(x)}</th>`).join('')}</tr>`;
@@ -977,7 +831,7 @@ function renderCompare() {
   if (!models.length) { body.innerHTML = '<div class="eco-note">Nenhum modelo salvo ainda. Estime um modelo e clique em "Adicionar à tabela comparativa". Modelos ficam salvos neste navegador.</div>'; return; }
   const d = Number($('#eco-dec')?.value || 3);
   const t = enDeep(buildCompareTable({ decimals: d }));
-  body.innerHTML = `<div class="eco-row" style="margin-bottom:10px">${models.map((m, i) => `<div class="eco-modelrow"><span>${i + 1}</span><input type="text" data-mname="${i}" value="${esc(m.name)}" aria-label="Nome do modelo ${i + 1}"><button class="x" data-act="rm-model" data-i="${i}" title="Remover">×</button></div>`).join('')}</div>
+  body.innerHTML = `<div class="eco-row" style="margin-bottom:10px">${models.map((m, i) => `<div class="eco-modelrow"><span>${i + 1}</span><input type="text" data-mname="${i}" value="${esc(m.name)}" aria-label="Nome do modelo ${i + 1}">${S.cols.length && m.base !== S.base ? '<span class="eco-badge cat">outra base</span>' : ''}<button class="x" data-act="rm-model" data-i="${i}" title="Remover">×</button></div>`).join('')}</div>
     <div class="eco-row" style="margin-bottom:10px"><label class="f" style="flex-direction:row;align-items:center;gap:6px">Casas decimais <select id="eco-dec">${[2, 3, 4].map((x) => `<option ${x === d ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <button class="btn-ghost" data-act="clear-models">Limpar tudo</button></div>
     <div class="eco-scroll" style="max-height:none;padding:8px">${compareHTML(t)}</div>
@@ -1040,16 +894,28 @@ function showSub(name) {
   if (name === 'geo') { const r = $('#eco-geo-root'); mountGeo(r, { getS: () => S, setTable, toast, download }); if (r._geoRefresh) r._geoRefresh(); }
   if (name === 'car') { const r = $('#eco-car-root'); mountCartel(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._caRefresh) r._caRefresh(); }
   if (name === 'val') mountValidacao($('#eco-val-root'));
-  if (name === 'rel') { const r = $('#eco-rel-root'); mountRelatorio(r, { getS: () => S, download, toast }); }
+  if (name === 'rel') { const r = $('#eco-rel-root'); mountRelatorio(r, { getS: () => S, download, toast, mode: () => ecoMode, compare: compareForReport, otherModels: () => (S.cols.length ? models.filter((m) => m.base !== S.base).length : 0) }); }
   if (name === 'mod') { const r = $('#eco-mod-root'); mountModerno(r, { getS: () => S, api, setTable, columnsPayload, toast, download, chartConfig: eventChartConfig, chartPNG: eventChartPNG }); if (r._mdRefresh) r._mdRefresh(); }
   if (name === 'dem') { const r = $('#eco-dem-root'); mountDemanda(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._dmRefresh) r._dmRefresh(); }
   if (name === 'anti') { const r = $('#eco-anti-root'); mountAntitruste(r, () => S); if (r._atRefresh) r._atRefresh(); }
 }
 
+// Com coluna de tempo, vai junto slope_t: o índice inteiro que as defasagens dos scripts usam
+async function downloadData() {
+  let cols = S.cols, data = S.data;
+  await varsReady();
+  if (B.time) {
+    try {
+      const r = await api('/transform', { dados: { columns: columnsPayload([...new Set([B.time, B.id].filter(Boolean))]) }, params: { panel: { id: B.id, time: B.time }, index: true } });
+      cols = [...S.cols, 'slope_t']; data = { ...S.data, slope_t: r.index };
+    } catch (_) { /* tempo repetido ou em texto livre: não há defasagens nestes modelos */ }
+  }
+  download('dados.csv', dataCSV(cols, data, S.n), 'text/csv;charset=utf-8');
+}
 function exportScript(lang, list) {
   if (!list.length) { toast('Nenhum modelo.', 'err'); return; }
   if (lang === 'stata') download('slope_modelos.do', stataCode(list, S.types), 'text/plain;charset=utf-8');
-  else download('slope_modelos.R', rCode(list), 'text/plain;charset=utf-8');
+  else download('slope_modelos.R', rCode(list, S.types), 'text/plain;charset=utf-8');
   toast('Script gerado. Baixe também "Dados (.csv)" na tabela comparativa e deixe os dois na mesma pasta.');
 }
 
@@ -1061,16 +927,8 @@ function onClick(e) {
     case 'example': setTable(exampleData()); toast('Exemplo carregado: 60 unidades × 10 anos; tratamento em 2013.'); break;
     case 'blank': blankTable(); break;
     case 'usepaste': try { setTable(parseDelimited($('#eco-paste').value)); toast(`${S.n} linhas carregadas.`); } catch (er) { toast(er.message, 'err'); } break;
-    case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); break;
+    case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); dataEdited(); break;
     case 'addcol': { const nm = sanitizeName('col' + (S.cols.length + 1), S.cols.length, new Set(S.cols)); S.cols.push(nm); S.data[nm] = new Array(S.n).fill(null); S.types[nm] = 'num'; renderAll(); break; }
-    case 'slot-add': { const sel = $(`select[data-sel="${btn.dataset.slot}"]`); addToSlot(btn.dataset.slot, sel.value); break; }
-    case 'term-add': { const inp = $('input[data-term]'); addToSlot('terms', inp.value); inp.value = ''; break; }
-    case 'iv-add': {
-      const en = $('select[data-iv-endo]').value, inst = $('input[data-iv-inst]').value.split(/[,+\s]+/).filter(Boolean);
-      if (!en || !inst.length) { toast('Escolha a endógena e informe os instrumentos.', 'err'); break; }
-      addToSlot('terms', `(${en} ~ ${inst.join(' + ')})`); $('input[data-iv-inst]').value = ''; break;
-    }
-    case 'slot-rm': removeFromSlot(btn.dataset.slot, btn.dataset.val); break;
     case 'estimate': runReg(); break;
     case 'addmodel': if (lastReg) addModel(lastReg, $('#eco-modelname').value.trim()); break;
     case 'did': runDid(); break;
@@ -1088,7 +946,7 @@ function onClick(e) {
     case 'script-stata-last': case 'script-r-last': if (lastReg) exportScript(btn.dataset.act.includes('stata') ? 'stata' : 'r', [modelRecord(lastReg, 'modelo')]); break;
     case 'script-stata': exportScript('stata', models); break;
     case 'script-r': exportScript('r', models); break;
-    case 'data-csv': download('dados.csv', dataCSV(S.cols, S.data, S.n), 'text/csv;charset=utf-8'); break;
+    case 'data-csv': downloadData(); break;
     case 'x-tex': exportCompare('tex'); break;
     case 'x-tex-copy': exportCompare('tex-copy'); break;
     case 'x-csv': exportCompare('csv'); break;
@@ -1103,39 +961,22 @@ function onChange(e) {
   const t = e.target;
   if (t.id === 'eco-imp-kind') { const u = t.value === 'url'; document.querySelectorAll('.imp-sgs').forEach((x) => { x.style.display = u ? 'none' : ''; }); document.querySelectorAll('.imp-url').forEach((x) => { x.style.display = u ? '' : 'none'; }); return; }
   if (t.id === 'eco-file' && t.files[0]) { importFile(t.files[0]); t.value = ''; return; }
-  if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); return; }
+  if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); dataEdited(); return; }
   if (t.dataset && t.dataset.hc !== undefined) {
     const j = +t.dataset.hc, old = S.cols[j];
     const used = new Set(S.cols.filter((_, i) => i !== j));
     const nn = sanitizeName(t.value, j, used);
     if (nn !== old) {
       S.cols[j] = nn; S.data[nn] = S.data[old]; S.types[nn] = S.types[old]; delete S.data[old]; delete S.types[old];
-      const re = new RegExp(`(?<![\\w])${old}(?![\\w(])`, 'g'); // também dentro de log(x), i.x e x1*x2
-      B.dep = B.dep.replace(re, nn); ['terms', 'fe', 'cluster'].forEach((k) => { B[k] = B[k].map((x) => x.replace(re, nn)); });
+      renameInBuilder(old, nn);
       renderAll();
     } else t.value = old;
     return;
   }
-  if (t.id === 'eco-se') B.se = t.value;
-  else if (t.id === 'eco-noint') { B.noint = t.checked; builderChanged(); }
-  else if (t.id === 'did-mode') syncDidMode();
+  if (t.id === 'did-mode') syncDidMode();
   else if (t.id === 'did-time') { $('#did-period').value = ''; fillDidSelects(); }
   else if (t.id === 'eco-dec') renderCompare();
   else if (t.dataset && t.dataset.mname !== undefined) { models[+t.dataset.mname].name = t.value; saveModels(); renderCompare(); }
-}
-
-function setupDnD(root) {
-  root.addEventListener('dragstart', (e) => {
-    const c = e.target.closest('.eco-chip'); if (!c || !c.draggable) return;
-    e.dataTransfer.setData('text/plain', c.dataset.col); e.dataTransfer.effectAllowed = 'copy';
-  });
-  root.addEventListener('dragover', (e) => { const s = e.target.closest('.eco-slot'); if (s) { e.preventDefault(); s.classList.add('over'); } });
-  root.addEventListener('dragleave', (e) => { const s = e.target.closest('.eco-slot'); if (s) s.classList.remove('over'); });
-  root.addEventListener('drop', (e) => {
-    const s = e.target.closest('.eco-slot'); if (!s) return;
-    e.preventDefault(); s.classList.remove('over');
-    addToSlot(s.dataset.slot, e.dataTransfer.getData('text/plain'));
-  });
 }
 
 /* ───────────────────────── init ───────────────────────── */
@@ -1149,11 +990,9 @@ function init() {
   host.addEventListener('change', onChange);
   host.addEventListener('paste', onGridPaste);
   host.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('input[data-term]')) { e.preventDefault(); addToSlot('terms', e.target.value); e.target.value = ''; }
     if (e.key === 'Enter' && e.target.id === 'eco-formula') { e.preventDefault(); runReg(); }
   });
-  $('#eco-formula').addEventListener('input', onFormulaInput);
-  setupDnD(host);
+  setupBuilder(host, { getS: () => S, api, toast, columnsPayload, onVars: () => { renderData(); renderBuilder(); fillDidSelects(); } });
   initHelp(host);
   showSub('dados');
   setMode(ecoMode);
@@ -1163,7 +1002,7 @@ function init() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
 // Teste/uso externo
-window.slopeEco = { S, B, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
+window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
 export { parseDelimited, isMiss, toNum, download, readText, numReader };

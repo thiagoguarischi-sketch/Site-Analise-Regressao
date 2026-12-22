@@ -6,11 +6,11 @@
  */
 const P = require('./panel');
 const I = P._internals;
-const { PanelError, buildDataset, parseFormula } = P;
-const { LIMITS, atomColumns, regressorColumns, needCol, keyAt, buildMask, compress, fit, encode, tPvalue } = I;
+const { PanelError, parseFormula } = P;
+const { LIMITS, atomColumns, regressorColumns, prepare, groupKeys, unitMean, buildMask, compress, fit, encode, tPvalue } = I;
 
 function wildClusterBootstrap(dados, params = {}) {
-  const ds = buildDataset(dados && dados.columns);
+  const ds = prepare(dados, params);
   const f = parseFormula(params.formula);
   if (!f.cluster.length) throw new PanelError('O bootstrap wild exige cluster na fórmula (… | efeitos | cluster).');
   if (f.cluster.length > 1) throw new PanelError('O bootstrap wild suporta apenas um cluster (uma via).');
@@ -21,9 +21,8 @@ function wildClusterBootstrap(dados, params = {}) {
   const target = params.coef || (xs[0] && xs[0].name);
   const j = xs.findIndex((c) => c.name === target);
   if (j < 0) throw new PanelError(`Coeficiente "${target}" não encontrado nos regressores.`);
-  const feFull = f.fe.map((nm) => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
-  const clFull = f.cluster.map((nm) => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
-  const mask = buildMask(ds.n, [dep[0].v, ...xs.map((c) => c.v)], [...feFull.map((x) => x.keys), ...clFull.map((x) => x.keys)]);
+  const feFull = f.fe.map((nm) => groupKeys(ds, nm)), clFull = f.cluster.map((nm) => groupKeys(ds, nm));
+  const mask = buildMask(ds.n, [dep[0].v, ...xs.map((c) => c.v), ...(ds.w ? [ds.w] : [])], [...feFull.map((x) => x.keys), ...clFull.map((x) => x.keys)], ds.keep);
   const [y, ...xc] = compress([dep[0].v, ...xs.map((c) => c.v)], mask);
   const feKeys = feFull.map((x) => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
   const clKeys = clFull.map((x) => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
@@ -31,7 +30,7 @@ function wildClusterBootstrap(dados, params = {}) {
   const cl = encode(clKeys[0].keys); const G = cl.G;
   if (G < 3) throw new PanelError('São necessários ao menos 3 clusters.');
   const B = Math.min(Math.max(Math.floor(Number(params.B) || 999), 99), 9999);
-  const base = { depName: f.lhs, noint: f.noint, feKeys, clusterKeys: clKeys, se: 'hc1' };
+  const base = { depName: f.lhs, noint: f.noint, feKeys, clusterKeys: clKeys, se: 'hc1', w: ds.w ? unitMean(compress([ds.w], mask)[0]) : null };
   const names = xs.map((c) => c.name);
   const full = fit({ ...base, y, xNames: names, xCols: xc });
   const cj = full.coefs.find((c) => c.name === target);

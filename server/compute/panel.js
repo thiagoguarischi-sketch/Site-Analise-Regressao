@@ -11,7 +11,8 @@
  *  - Com efeitos fixos não há intercepto explícito (absorvido).
  */
 
-class PanelError extends Error {}
+const X = require('./expr');
+const PanelError = X.ExprError;
 
 const LIMITS = { MAX_N: 100000, MAX_X: 80, MAX_LEVELS: 200, MAX_COLS: 200 };
 
@@ -183,6 +184,7 @@ function splitTop(s, ch) {
 }
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const GROUP = /^[A-Za-z_]\w*(\s*[:^]\s*[A-Za-z_]\w*)*$/; // uf ou uf:ano (combinação)
 
 function parseFormula(formula) {
   if (typeof formula !== 'string' || !formula.trim()) throw new PanelError('Fórmula vazia.');
@@ -202,7 +204,7 @@ function parseFormula(formula) {
     if (m) { noint = true; t = m[1].trim(); if (!t) continue; }
     if (t === '0') { noint = true; continue; }
     if (t === '1') continue;
-    if (splitTop(t, '-').length > 1) throw new PanelError(`Termo inválido "${t}". Use "+" para somar variáveis (só "- 1" é permitido).`);
+    if (splitTop(t, '-').length > 1) throw new PanelError(`Termo inválido "${t}". Use "+" para somar variáveis. Para uma conta, use I( ), como em I(a - b).`);
     terms.push(t);
   }
   if (!terms.length) throw new PanelError('Informe ao menos uma variável independente.');
@@ -211,9 +213,9 @@ function parseFormula(formula) {
     if (!s || s === '0') return [];
     const out = splitTop(s, '+').map(x => x.trim()).filter(Boolean);
     for (const name of out) {
-      if (!IDENT.test(name)) throw new PanelError(`"${name}" deve ser o nome de uma coluna (efeitos fixos e cluster não aceitam funções).`);
+      if (!GROUP.test(name)) throw new PanelError(`"${name}" deve ser o nome de uma coluna, ou uma combinação como uf:ano (efeitos fixos e cluster não aceitam funções).`);
     }
-    return out;
+    return out.map(x => x.replace(/\s*[:^]\s*/g, ':'));
   };
   const fe = list(parts[1]);
   const cluster = list(parts[2]);
@@ -222,14 +224,25 @@ function parseFormula(formula) {
 }
 
 function needCol(ds, name) {
-  const c = ds.cols[name];
+  const c = Object.prototype.hasOwnProperty.call(ds.cols, name) ? ds.cols[name] : null;
   if (!c) throw new PanelError(`Variável "${name}" não encontrada nos dados.`);
   return c;
 }
 
-function sortedLevels(col) {
+// Chaves de grupo de "uf" ou da combinação "uf:ano"
+function groupKeys(ds, name) {
+  const cols = name.split(':').map(nm => needCol(ds, nm)), keys = new Array(ds.n);
+  for (let i = 0; i < ds.n; i++) {
+    const k = cols.map(c => keyAt(c, i));
+    keys[i] = k.includes(null) ? null : k.join('\u0001');
+  }
+  return { name, keys };
+}
+
+// Só as categorias que existem na amostra filtrada
+function sortedLevels(col, keep) {
   const set = new Set();
-  for (let i = 0; i < col.v.length; i++) { const k = keyAt(col, i); if (k !== null) set.add(k); }
+  for (let i = 0; i < col.v.length; i++) if (!keep || keep[i]) { const k = keyAt(col, i); if (k !== null) set.add(k); }
   const arr = [...set];
   if (col.num) arr.sort((a, b) => Number(a) - Number(b)); else arr.sort((a, b) => a.localeCompare(b));
   return arr;
@@ -238,7 +251,7 @@ function sortedLevels(col) {
 // full: inclui também a 1ª categoria (no fim, para ser ela a descartada se houver colinearidade)
 function dummyColumns(ds, name, full = false) {
   const col = needCol(ds, name);
-  const levels = sortedLevels(col);
+  const levels = sortedLevels(col, ds.keep);
   if (levels.length > LIMITS.MAX_LEVELS + 1) throw new PanelError(`"${name}" tem ${levels.length} categorias; use-a como efeito fixo (parte | da fórmula) em vez de dummies.`);
   const out = [];
   for (const lv of full && levels.length > 1 ? [...levels.slice(1), levels[0]] : levels.slice(1)) {
@@ -253,51 +266,64 @@ function dummyColumns(ds, name, full = false) {
   return out;
 }
 
-function numericColumn(ds, name) {
-  const col = needCol(ds, name);
-  if (!col.num) throw new PanelError(`"${name}" não é numérica.`);
-  return col.v;
+// Faixas (…a], (a–b], (b…): dummies como as de uma categoria; a 1ª faixa é a base
+function bandColumns(ds, label, x, cuts, full) {
+  const f = v => String(Number(v.toPrecision(5))), k = cuts.length;
+  const names = [`≤${f(cuts[0])}`, ...cuts.slice(1).map((c, i) => `${f(cuts[i])}–${f(c)}`), `>${f(cuts[k - 1])}`];
+  const band = v => { let b = 0; while (b < k && v > cuts[b]) b++; return b; };
+  const seen = new Set();
+  for (let i = 0; i < ds.n; i++) if (!Number.isNaN(x[i]) && (!ds.keep || ds.keep[i])) seen.add(band(x[i]));
+  const bands = names.map((_, b) => b).filter(b => seen.has(b));
+  if (bands.length < 2) throw new PanelError(`"${label}": todos os valores caem em uma única faixa.`);
+  return (full ? [...bands.slice(1), bands[0]] : bands.slice(1)).map(b => ({ name: `${label}[${names[b]}]`, v: Float64Array.from(x, v => (Number.isNaN(v) ? NaN : +(band(v) === b))) }));
+}
+
+const powName = (x, p) => (p === 1 ? x : `${IDENT.test(x) ? x : `(${x})`}^${p}`);
+
+function numericExpr(ds, text) {
+  const r = X.evaluate(X.parse(text), ds, { strict: true, keyAt });
+  if (!r.num) throw new PanelError(`"${text}" não é numérica.`);
+  return r.v;
 }
 
 function atomColumns(ds, atomRaw, full = false) {
-  let atom = atomRaw.trim();
-  let m = atom.match(/^I\((.*)\)$/);
-  if (m) atom = m[1].trim();
-
-  if ((m = atom.match(/^i\.([A-Za-z_]\w*)$/)) || (m = atom.match(/^(?:factor|C)\(\s*([A-Za-z_]\w*)\s*\)$/))) {
-    return dummyColumns(ds, m[1], full);
-  }
-  if ((m = atom.match(/^(log|ln|sqrt|sq|exp)\(\s*([A-Za-z_]\w*)\s*\)$/))) {
-    const src = numericColumn(ds, m[2]);
-    const fn = m[1];
-    const v = new Float64Array(ds.n);
-    for (let i = 0; i < ds.n; i++) {
-      const x = src[i];
-      if (Number.isNaN(x)) { v[i] = NaN; continue; }
-      if ((fn === 'log' || fn === 'ln')) {
-        if (!(x > 0)) throw new PanelError(`${fn}(${m[2]}) exige valores > 0 (encontrado ${x}).`);
-        v[i] = Math.log(x);
-      } else if (fn === 'sqrt') {
-        if (x < 0) throw new PanelError(`sqrt(${m[2]}) exige valores ≥ 0.`);
-        v[i] = Math.sqrt(x);
-      } else if (fn === 'sq') v[i] = x * x;
-      else v[i] = Math.exp(x);
-    }
-    return [{ name: atom, v }];
-  }
-  if ((m = atom.match(/^([A-Za-z_]\w*)\s*\^\s*(\d+)$/))) {
-    const src = numericColumn(ds, m[1]);
-    const p = Number(m[2]);
-    const v = new Float64Array(ds.n);
-    for (let i = 0; i < ds.n; i++) v[i] = Math.pow(src[i], p);
-    return [{ name: `${m[1]}^${p}`, v }];
-  }
+  const atom = atomRaw.trim().replace(/\s+/g, ' ');
+  let m;
+  if ((m = atom.match(/^i\.([A-Za-z_]\w*)$/)) || (m = atom.match(/^(?:factor|C)\(\s*([A-Za-z_]\w*)\s*\)$/))) return dummyColumns(ds, m[1], full);
   if (IDENT.test(atom)) {
     const col = needCol(ds, atom);
-    if (col.num) return [{ name: atom, v: col.v }];
-    return dummyColumns(ds, atom, full);
+    return col.num ? [{ name: atom, v: col.v }] : dummyColumns(ds, atom, full);
   }
-  throw new PanelError(`Termo não reconhecido: "${atomRaw.trim()}".`);
+  // L(1/4).x: várias defasagens de uma vez
+  if ((m = atom.match(/^([LF])\(\s*(\d+)\s*\/\s*(\d+)\s*\)\.(.+)$/))) {
+    const a = Number(m[2]), b = Number(m[3]);
+    if (b < a || b - a > 23) throw new PanelError(`"${atom}": use de 1 a 24 defasagens, em ordem crescente.`);
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i).map(k => { const nm = k === 0 ? m[4] : `${m[1]}${k === 1 ? '' : k}.${m[4]}`; return { name: nm, v: numericExpr(ds, nm) }; });
+  }
+  if ((m = atom.match(/^(poly|bin|cut)\((.*)\)$/))) {
+    const args = splitTop(m[2], ',').map(x => x.trim()), x = numericExpr(ds, args[0]), nums = args.slice(1).map(Number);
+    if (!nums.length || nums.some(v => !Number.isFinite(v))) throw new PanelError(`"${atom}": faltam números. Exemplos: poly(x, 2) · bin(x, 4) · cut(x, 18, 65).`);
+    if (m[1] === 'poly') {
+      const k = nums[0];
+      if (nums.length > 1 || !(Number.isInteger(k) && k >= 1 && k <= 6)) throw new PanelError('poly(x, k): o grau k vai de 1 a 6.');
+      return Array.from({ length: k }, (_, p) => ({ name: powName(args[0], p + 1), v: Float64Array.from(x, v => v ** (p + 1)) }));
+    }
+    let cuts = nums;
+    if (m[1] === 'bin') {
+      const k = nums[0];
+      if (nums.length > 1 || !(Number.isInteger(k) && k >= 2 && k <= 20)) throw new PanelError('bin(x, k): o número de faixas k vai de 2 a 20.');
+      const v = Array.from(x).filter((z, i) => !Number.isNaN(z) && (!ds.keep || ds.keep[i])).sort((p, q) => p - q);
+      if (!v.length) throw new PanelError(`"${args[0]}" não tem valores na amostra.`);
+      cuts = [...new Set(Array.from({ length: k - 1 }, (_, j) => X.quantile(v, (j + 1) / k)))];
+    } else if (cuts.some((v, i) => i && v <= cuts[i - 1])) throw new PanelError(`"${atom}": os cortes devem estar em ordem crescente.`);
+    (ds.cuts ||= {})[atom.replace(/\s/g, '')] = cuts;
+    return bandColumns(ds, args[0], x, cuts, full);
+  }
+  if (/^[\d.]+$/.test(atom)) throw new PanelError(`Termo não reconhecido: "${atom}". Para multiplicar por um número, use I( ), como em I(2 * x).`);
+  const v = numericExpr(ds, atom);
+  let d = 0, end = -1; // I( ) em volta do termo inteiro sai do nome
+  if (atom.startsWith('I(')) for (let i = 1; i < atom.length && end < 0; i++) { d += (atom[i] === '(') - (atom[i] === ')'); if (!d) end = i; }
+  return [{ name: end === atom.length - 1 ? atom.slice(2, -1).trim() : atom.replace(/\s*\^\s*/g, '^'), v }];
 }
 
 function interactionColumns(ds, atoms, full = []) {
@@ -474,20 +500,21 @@ function encode(keys) {
 
 // Absorve os efeitos fixos. Coluna que só varia entre os níveis (ex.: atributo fixo da unidade) vira zero
 // exato: o resto de arredondamento (~1e-17) não pode virar regressor. qrDecompose descarta colunas nulas.
-function absorbInPlace(vec, fe) {
+function absorbInPlace(vec, fe, w) {
   let before = 0, after = 0;
   for (let i = 0; i < vec.length; i++) before += vec[i] * vec[i];
-  const ok = demeanInPlace(vec, fe);
+  const ok = demeanInPlace(vec, fe, w);
   for (let i = 0; i < vec.length; i++) after += vec[i] * vec[i];
   if (after <= 1e-18 * before) vec.fill(0);
   return ok;
 }
-function demeanInPlace(vec, fe) {
+function demeanInPlace(vec, fe, w) {
+  const W = w ? (i) => w[i] : () => 1;
   const n = vec.length;
   if (fe.length === 1) {
     const { codes, G } = fe[0];
     const sum = new Float64Array(G), cnt = new Float64Array(G);
-    for (let i = 0; i < n; i++) { sum[codes[i]] += vec[i]; cnt[codes[i]]++; }
+    for (let i = 0; i < n; i++) { sum[codes[i]] += W(i) * vec[i]; cnt[codes[i]] += W(i); }
     for (let i = 0; i < n; i++) vec[i] -= sum[codes[i]] / cnt[codes[i]];
     return true;
   }
@@ -499,7 +526,7 @@ function demeanInPlace(vec, fe) {
     let maxChg = 0;
     for (const { codes, G } of fe) {
       const sum = new Float64Array(G), cnt = new Float64Array(G);
-      for (let i = 0; i < n; i++) { sum[codes[i]] += vec[i]; cnt[codes[i]]++; }
+      for (let i = 0; i < n; i++) { sum[codes[i]] += W(i) * vec[i]; cnt[codes[i]] += W(i); }
       for (let i = 0; i < n; i++) {
         const d = sum[codes[i]] / cnt[codes[i]];
         vec[i] -= d;
@@ -537,8 +564,9 @@ function isNested(feCodes, clusterCodes) { // cada nível de FE cai em um único
 /**
  * y: Float64Array; xNames/xCols: regressores (sem intercepto);
  * feKeys: [{name, keys[]}], clusterKeys: [{name, keys[]}] — todas com n linhas, sem faltantes.
+ * w: pesos (MQP), já com média 1. O ajuste é o MQO de √w·y em √w·X, como aweight/pweight do Stata.
  */
-function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKeys = [], se = 'iid', nMissingDropped = 0 }) {
+function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKeys = [], se = 'iid', nMissingDropped = 0, w = null }) {
   const n = y.length;
   if (n < 3) throw new PanelError('Observações insuficientes.');
   const hasFE = feKeys.length > 0;
@@ -555,27 +583,30 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
   }
 
   // totais de y (antes de absorver)
+  const wt = w ? (i) => w[i] : () => 1;
   let ymean = 0;
-  for (let i = 0; i < n; i++) ymean += y[i];
+  for (let i = 0; i < n; i++) ymean += wt(i) * y[i];
   ymean /= n;
   let tssTotal = 0;
-  if (hasInt || hasFE) { for (let i = 0; i < n; i++) tssTotal += (y[i] - ymean) ** 2; }
-  else { for (let i = 0; i < n; i++) tssTotal += y[i] * y[i]; }
+  if (hasInt || hasFE) { for (let i = 0; i < n; i++) tssTotal += wt(i) * (y[i] - ymean) ** 2; }
+  else { for (let i = 0; i < n; i++) tssTotal += wt(i) * y[i] * y[i]; }
 
   // colunas de trabalho
   let yw = Float64Array.from(y);
   const xw = xCols.map(c => Float64Array.from(c));
   let converged = true;
   if (hasFE) {
-    converged = absorbInPlace(yw, fe) && converged;
-    for (const col of xw) converged = absorbInPlace(col, fe) && converged;
+    converged = absorbInPlace(yw, fe, w) && converged;
+    for (const col of xw) converged = absorbInPlace(col, fe, w) && converged;
   }
+  const sw = w ? Float64Array.from(w, Math.sqrt) : null;
+  if (w) for (const col of [yw, ...xw]) for (let i = 0; i < n; i++) col[i] *= sw[i];
   let tssWithin = 0;
   for (let i = 0; i < n; i++) tssWithin += yw[i] * yw[i];
 
   const names = [];
   const work = [];
-  if (hasInt) { names.push('(Intercept)'); work.push(new Float64Array(n).fill(1)); }
+  if (hasInt) { names.push('(Intercept)'); work.push(sw || new Float64Array(n).fill(1)); }
   xNames.forEach((nm, i) => { names.push(nm); work.push(xw[i]); });
 
   const { Q, Rcols, kept, dropped } = qrDecompose(work);
@@ -699,7 +730,7 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
 
   // Breusch-Pagan (Koenker): n·R² de e² sobre os regressores (só sem efeitos fixos, com intercepto)
   let bp = null;
-  if (!hasFE && hasInt) {
+  if (!hasFE && hasInt && !w) {
     const nonint = [];
     keptNames.forEach((nm, i) => { if (nm !== '(Intercept)') nonint.push(Xk[i]); });
     if (nonint.length) {
@@ -731,7 +762,7 @@ function fit({ depName, y, xNames, xCols, noint = false, feKeys = [], clusterKey
     rss, sigma: Math.sqrt(rss / dfResid),
     missing_dropped: nMissingDropped, psd_corrected: psdFixed, fe_converged: converged,
     bp_test: bp,
-    _names: keptNames, _b: b, _V: V, _e: e,
+    _names: keptNames, _b: b, _V: V, _e: w ? e.map((v, i) => v / sw[i]) : e,
   };
 }
 
@@ -762,8 +793,8 @@ function compress(arrays, mask) { // mantém linhas onde mask[i]
   });
 }
 
-function buildMask(n, numericArrays, keyArrays) {
-  const keep = new Uint8Array(n).fill(1);
+function buildMask(n, numericArrays, keyArrays, sample) {
+  const keep = sample ? Uint8Array.from(sample) : new Uint8Array(n).fill(1);
   for (const a of numericArrays) for (let i = 0; i < n; i++) if (Number.isNaN(a[i])) keep[i] = 0;
   for (const a of keyArrays) for (let i = 0; i < n; i++) if (a[i] === null) keep[i] = 0;
   let count = 0;
@@ -771,8 +802,62 @@ function buildMask(n, numericArrays, keyArrays) {
   return { keep, count };
 }
 
-function estimate(dados, params = {}) {
+/**
+ * Base do construtor. params.gen: [{ name, expr }] variáveis criadas, em ordem; params.filter: expressão da amostra;
+ * params.weight: coluna ou expressão; params.panel: { id, time } para L. F. D. S.
+ * Defasagens e variáveis criadas usam a base inteira; o filtro só decide quais linhas entram na estimação.
+ */
+function prepare(dados, params = {}) {
   const ds = buildDataset(dados && dados.columns);
+  const p = params.panel || {};
+  let panel = null;
+  ds.panel = () => {
+    if (!p.time) throw new PanelError('Defasagens e diferenças (L. F. D. S.) precisam da coluna de tempo. Escolha em "Amostra, pesos e tempo".');
+    return (panel ||= X.buildPanel(ds, p.id || '', p.time, keyAt));
+  };
+  ds.genInfo = [];
+  for (const g of (Array.isArray(params.gen) ? params.gen : []).slice(0, 100)) {
+    if (!g || !IDENT.test(g.name)) throw new PanelError('Nome de variável inválido. Use letras, números e "_".');
+    let r;
+    try { r = X.evaluate(X.parse(g.expr), ds, { keyAt }); } catch (e) { if (e instanceof PanelError) throw new PanelError(`${g.name}: ${e.message}`); throw e; }
+    ds.cols[g.name] = { num: r.num, v: r.v };
+    ds.genInfo.push({ name: g.name, invalid: r.invalid });
+  }
+  ds.kept = ds.n;
+  if (typeof params.filter === 'string' && params.filter.trim()) {
+    const r = X.evaluate(X.parse(params.filter), ds, { keyAt });
+    if (!r.num) throw new PanelError('O filtro deve ser uma condição, como ano >= 2015.');
+    ds.keep = Uint8Array.from(r.v, v => (v && !Number.isNaN(v) ? 1 : 0));
+    ds.kept = ds.keep.reduce((a, b) => a + b, 0);
+    if (!ds.kept) throw new PanelError('O filtro não deixou nenhuma linha.');
+  }
+  if (typeof params.weight === 'string' && params.weight.trim()) {
+    const v = numericExpr(ds, params.weight.trim());
+    for (let i = 0; i < ds.n; i++) if (v[i] < 0 && (!ds.keep || ds.keep[i])) throw new PanelError(`Peso negativo encontrado (${v[i]}).`);
+    ds.w = Float64Array.from(v, x => (x > 0 ? x : NaN)); // peso zero: fora da amostra, como no Stata
+  }
+  ds.sample = (used) => ({ total: ds.n, kept: ds.kept, filter: ds.keep ? params.filter.trim() : null, weight: ds.w ? params.weight.trim() : null, missing: ds.kept - used,
+    panel: panel ? { id: panel.id, time: panel.time, kind: panel.kind, step: panel.step, periods: panel.periods, units: panel.units } : null });
+  return ds;
+}
+// Pesos da amostra final, com média 1
+function unitMean(w) { let s = 0; for (const v of w) s += v; return Float64Array.from(w, v => v * w.length / s); }
+
+// Variáveis criadas, contagem do filtro e índice do tempo, para a tela e para os scripts
+function transform(dados, params = {}) {
+  const ds = prepare(dados, params), info = params.index ? ds.panel() : null;
+  return {
+    n: ds.n, kept: ds.kept,
+    gen: ds.genInfo.map(({ name, invalid }) => {
+      const c = ds.cols[name], values = Array.from(c.v, v => (v === null || Number.isNaN(v) ? null : v));
+      return { name, num: c.num, invalid, missing: values.filter(v => v === null).length, values };
+    }),
+    index: info ? Array.from(info.idx, v => (Number.isNaN(v) ? null : v)) : null, panel: ds.sample(0).panel,
+  };
+}
+
+function estimate(dados, params = {}) {
+  const ds = prepare(dados, params);
   const f = parseFormula(params.formula);
 
   // dependente
@@ -784,11 +869,9 @@ function estimate(dados, params = {}) {
   const xs = regressorColumns(ds, f.terms);
   if (xs.length > LIMITS.MAX_X) throw new PanelError(`Máximo de ${LIMITS.MAX_X} regressores (após expandir dummies).`);
 
-  const feFull = f.fe.map(nm => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
-  const clFull = f.cluster.map(nm => { const c = needCol(ds, nm); return { name: nm, keys: Array.from({ length: ds.n }, (_, i) => keyAt(c, i)) }; });
+  const feFull = f.fe.map(nm => groupKeys(ds, nm)), clFull = f.cluster.map(nm => groupKeys(ds, nm));
 
-  const mask = buildMask(ds.n, [yFull, ...xs.map(c => c.v)], [...feFull.map(x => x.keys), ...clFull.map(x => x.keys)]);
-  if (mask.count < ds.n) { /* linhas com faltantes removidas */ }
+  const mask = buildMask(ds.n, [yFull, ...xs.map(c => c.v), ...(ds.w ? [ds.w] : [])], [...feFull.map(x => x.keys), ...clFull.map(x => x.keys)], ds.keep);
   const [y, ...xc] = compress([yFull, ...xs.map(c => c.v)], mask);
   const feKeys = feFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
   const clKeys = clFull.map(x => ({ name: x.name, keys: compress([x.keys], mask)[0] }));
@@ -796,8 +879,10 @@ function estimate(dados, params = {}) {
   let se = params.se === 'hc1' ? 'hc1' : 'iid';
   const res = fit({
     depName: f.lhs, y, xNames: xs.map(c => c.name), xCols: xc, noint: f.noint,
-    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.n - mask.count,
+    feKeys, clusterKeys: clKeys, se, nMissingDropped: ds.kept - mask.count, w: ds.w ? unitMean(compress([ds.w], mask)[0]) : null,
   });
+  res.sample = ds.sample(mask.count);
+  if (ds.cuts) res.cuts = ds.cuts;
   res.formula = f.lhs + ' ~ ' + f.terms.join(' + ') + (f.noint ? ' - 1' : '') +
     (f.fe.length || f.cluster.length ? ' | ' + (f.fe.length ? f.fe.join(' + ') : '0') : '') +
     (f.cluster.length ? ' | ' + f.cluster.join(' + ') : '');
@@ -971,7 +1056,7 @@ function estimateDiD(dados, params = {}) {
 }
 
 module.exports = {
-  PanelError, estimate, estimateDiD, parseFormula, buildDataset,
+  PanelError, estimate, transform, estimateDiD, parseFormula, buildDataset,
   // exportados para testes
-  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop },
+  _internals: { toNum, isMissing, tPvalue, tCrit, fPvalue, ibeta, lgamma, fit, chi2Pvalue, LIMITS, dot, qrDecompose, invUpperFromCols, gaussInverse, symMatMul, makePSD, encode, absorbInPlace, isNested, connectedComponents, waldF, stripPrivate, compress, buildMask, atomColumns, regressorColumns, expandTerm, interactionColumns, needCol, keyAt, splitTop, prepare, groupKeys, unitMean },
 };

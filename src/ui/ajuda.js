@@ -103,15 +103,15 @@ export const HELP = {
     l: 'Compare o p-valor bootstrap com o assintótico: diferença grande indica que a inferência usual é enganosa. Com até 12 clusters a enumeração é exata.', c: 'Um cluster (uma via). Para IV use Anderson-Rubin.', r: 'Cameron, Gelbach e Miller (2008).',
   },
   regressao: {
-    t: 'Construtor de modelo', o: 'Monte a regressão arrastando variáveis ou escrevendo a fórmula: y ~ x1 + x2 | efeitos fixos | cluster. IV: y ~ x + (preco ~ custo).',
+    t: 'Construtor de modelo', o: 'Clique nas variáveis para montar a equação. Clique em um termo para transformar, defasar, interagir ou usar instrumento. A fórmula escrita faz o mesmo: y ~ log(x1) + L.x2 | efeitos fixos | cluster.',
     q: 'Estimar efeitos controlando por características fixas (unidade, ano) e escolher o erro-padrão correto.', l: 'Coeficiente, EP, t e p. "Within R²" mede o ajuste após remover efeitos fixos.',
-    c: 'Escolha do cluster importa (em geral, o nível em que o tratamento varia). Correlação não é causalidade.', r: 'Wooldridge (2010).',
+    c: 'Escolha do cluster importa (em geral, o nível em que o tratamento varia). Pesos seguem a regra de aweight do Stata. Correlação não é causalidade.', r: 'Wooldridge (2010).',
   },
   cmp: {
     t: 'Tabela comparativa', o: 'Compara vários modelos lado a lado e exporta em LaTeX, Excel, HTML e PNG, além de scripts Stata/R.', q: 'Para apresentar robustez a especificações em artigo ou parecer.', l: 'Linha por variável; estrelas de significância; EP entre parênteses.', c: 'Os scripts reproduzem a especificação, mas não os dados: baixe também o CSV.', r: '',
   },
   relatorio: {
-    t: 'Relatório automático', o: 'Reúne os resultados da tela em um único documento, com hash dos dados e log das execuções.', q: 'Ao final da análise, para entregar ou arquivar.', l: 'O hash SHA-256 identifica exatamente os dados usados.', c: 'Confira os números contra os dados de origem antes de uso formal.', r: '',
+    t: 'Relatório', o: 'Reúne em um documento os resultados que estão na tela, com os seus textos. A prévia muda enquanto você edita.', q: 'Ao final da análise, para entregar ou arquivar.', l: 'Desmarque o que não quer mostrar. O código SHA-256, no registro de execuções, identifica exatamente os dados usados.', c: 'Confira os números contra os dados de origem antes de uso formal.', r: '',
   },
 };
 
@@ -122,7 +122,7 @@ const RULES = [
   [/teste do monopolista hipotético \(SSNIP\)/i, 'ssnip'], [/Eficiências, repasse e bem-estar/i, 'eficiencias'], [/Efeitos coordenados/i, 'coord'],
   [/Mercado relevante: testes com séries/i, 'mercado'], [/^Elzinga-Hogarty/i, 'eh'], [/Mercado geográfico por distância/i, 'geo'], [/Entrada: provável/i, 'entrada'], [/Reposicionamento e oferta rival/i, 'franja'], [/Poder de compra \(monopsônio\)/i, 'monopsonio'], [/Remédios — comparação/i, 'remedios'], [/Triagem de cartel \(screens/i, 'cartel'],
   [/Diagnósticos de IV/i, 'iv'], [/Anderson-Rubin/i, 'ar'], [/bootstrap wild de clusters/i, 'wild'], [/Construtor de modelo/i, 'regressao'],
-  [/Tabela comparativa de modelos/i, 'cmp'], [/Relatório automático/i, 'relatorio'],
+  [/Tabela comparativa de modelos/i, 'cmp'], [/^(Relatório|Parecer)$/i, 'relatorio'],
 ];
 
 export function helpHTML(key) {

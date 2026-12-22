@@ -14,6 +14,7 @@ import { loadSerieAnalysis }      from '../regressions/timeSeries.js';
 import { loadQuantileAnalysis }   from '../regressions/quantileRegression.js';
 import { loadRegularizedAnalysis } from '../regressions/regularizedRegression.js';
 import { loadCreditAnalysis, creditSummary } from './credito.js';
+import { loadReport, reportSummary } from './relatorio.js';
 
 const num = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '—');
 
@@ -58,8 +59,8 @@ export async function viewAnalysis(id) {
         <div class="modal-row"><span class="modal-row-key">X</span><span class="modal-row-val">${esc(a.label_x || d.labelX || 'X')}</span></div>
         <div class="modal-row"><span class="modal-row-key">Y</span><span class="modal-row-val">${esc(a.label_y || d.labelY || 'Y')}</span></div>
       `;
-    } else if (a.tipo === 'risco_credito') {
-      rows = creditSummary(d).map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
+    } else if (a.tipo === 'risco_credito' || a.tipo === 'relatorio') {
+      rows = (a.tipo === 'relatorio' ? reportSummary(d) : creditSummary(d)).map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
     } else if (a.tipo === 'quantilica') {
       const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
       rows = [
@@ -150,7 +151,7 @@ export async function viewAnalysis(id) {
       `;
     }
 
-    const tipoLabel = a.tipo === 'risco_credito' ? 'Risco de Crédito (PD)'
+    const tipoLabel = a.tipo === 'relatorio' ? L('Relatório', 'Report') : a.tipo === 'risco_credito' ? 'Risco de Crédito (PD)'
                     : isSimples ? L('Regressão Linear', 'Linear Regression')
                     : isLogistica ? L('Regressão Logística', 'Logistic Regression')
                     : isPolinomial ? `${L('Reg. Polinomial Grau', 'Polynomial Reg. Degree')} ${d.degree ?? '?'}`
@@ -176,7 +177,7 @@ export async function viewAnalysis(id) {
         ${trRows(rows)}
       </div>
       <div class="modal-actions">
-        <button class="btn-primary" style="font-size:13px" onclick="editAnalysis('${safeId(a.id)}');closeModal()">✏️ ${L('Editar dados', 'Edit data')}</button>
+        <button class="btn-primary" style="font-size:13px" onclick="editAnalysis('${safeId(a.id)}');closeModal()">✏️ ${a.tipo === 'relatorio' ? L('Abrir', 'Open') : L('Editar dados', 'Edit data')}</button>
         <button class="btn-ghost" style="font-size:13px;border-color:rgba(255,107,107,.3);color:var(--acc)" onclick="deleteAnalysis('${safeId(a.id)}');closeModal()">🗑 ${L('Excluir', 'Delete')}</button>
         <button class="btn-ghost" style="font-size:13px" onclick="closeModal()">${L('Fechar', 'Close')}</button>
       </div>
@@ -206,6 +207,7 @@ export async function editAnalysis(id) {
     else if (a.tipo === 'quantilica') await loadQuantileAnalysis(a);
     else if (a.tipo === 'regularizada') await loadRegularizedAnalysis(a);
     else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
+    else if (a.tipo === 'relatorio') loadReport(a);
   } catch (err) {
     console.error('editAnalysis error:', err);
     showToast(window.t('toast-load-analysis-err'), 'err');

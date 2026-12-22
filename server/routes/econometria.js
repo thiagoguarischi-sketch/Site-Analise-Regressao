@@ -3,7 +3,7 @@
 const express = require('express');
 const rateLimit = require('../middleware/limite');
 const { requireAuth } = require('../middleware/auth');
-const { estimate, estimateDiD, PanelError } = require('../compute/panel');
+const { estimate, transform, estimateDiD, PanelError } = require('../compute/panel');
 const { estimateIV } = require('../compute/iv');
 const { estimateDemand } = require('../compute/demand');
 const { estimateCS, estimateSA } = require('../compute/didmodern');
@@ -43,6 +43,7 @@ function handle(fn) {
 }
 
 router.post('/estimate', limiter, authUnlessLocal, handle(estimate));
+router.post('/transform', limiter, authUnlessLocal, handle(transform));
 router.post('/did', limiter, authUnlessLocal, handle(estimateDiD));
 router.post('/iv', limiter, authUnlessLocal, handle(estimateIV));
 router.post('/demand', limiter, authUnlessLocal, handle(estimateDemand));
