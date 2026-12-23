@@ -14,6 +14,7 @@ const bcbRoutes      = require('./routes/bcb');
 const socialRoutes   = require('./routes/social');
 const econometriaRoutes = require('./routes/econometria');
 const creditoRoutes  = require('./routes/credito');
+const { prepara }    = require('./compute/fila');
 
 const app = express();
 if (rateLimit.proxied) app.set('trust proxy', 1);
@@ -133,6 +134,7 @@ process.on('unhandledRejection', err => console.error('[unhandledRejection]', er
 const HOST = process.env.HOST || (rateLimit.proxied || CELULAR ? '0.0.0.0' : '127.0.0.1');
 const servidor = app.listen(PORT, HOST, () => {
   console.log(`Server running on port ${PORT}`);
+  prepara();
   if (!CELULAR) return;
   const reais = enderecos.filter(e => !VIRTUAL.test(e.nome)), lista = reais.length ? reais : enderecos;
   console.log(lista.length ? '\n  No celular, abra:\n' : '\n  Nenhuma rede encontrada. Conecte o computador ao Wi-Fi e abra de novo.\n');

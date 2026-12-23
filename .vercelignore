@@ -2,3 +2,6 @@ server/
 node_modules/
 .claude/
 *.md
+legacy/
+validacao/
+seguranca/

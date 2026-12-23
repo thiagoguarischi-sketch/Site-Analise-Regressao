@@ -156,7 +156,7 @@ export const KPI = {
 const act = (k, i, t) => `<button type="button" data-v="${k}"><span aria-hidden="true">${i}</span>${t}</button>`;
 function drop() { charts.forEach(c => c.destroy()); charts = []; }
 function hide() { if (!visor?.classList.contains('open')) return; if (cur?.shared) leaveLink(); visor.classList.remove('open'); document.documentElement.classList.remove('cel-lock'); drop(); visor.innerHTML = ''; const b = document.querySelector(`.cel-card[data-id="${CSS.escape(cur?.id || '')}"]`); cur = null; b?.focus({ preventScroll: true }); }
-function shut() { const link = !!cur?.shared; hide(); if (pushed) { pushed = false; if (!link) history.back(); } }
+function shut() { const link = !!cur?.shared; hide(); if (pushed) { pushed = false; if (!link) { document.dispatchEvent(new CustomEvent('slope:back')); history.back(); } } }
 function build() {
   if (!visor) {
     visor = document.createElement('div'); visor.id = 'visor'; visor.setAttribute('role', 'dialog'); visor.setAttribute('aria-modal', 'true'); document.body.appendChild(visor);

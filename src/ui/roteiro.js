@@ -38,8 +38,11 @@ function check() {
   drawPill(p);
 }
 function draw() { document.querySelectorAll('.roteiro').forEach(e => { e.innerHTML = inner(); }); }
+// O aviso só aparece onde o passo pode ser feito; "Leia a conclusão", só com um resultado na aba
+const builder = p => p === 'econometria' && !$('seg-antitruste')?.classList.contains('on');
+const fits = p => (RUN[p] || p === 'importar' || builder(p)) && (step < 3 || resIn(p));
 function drawPill(p = now()) {
-  const t = !on || home(p) ? '' : step === 1 ? L('Coloque os dados na tabela ou toque em "Exemplo"', 'Fill in the table or tap "Example"') : step === 2 ? (RUN[p] ? L('Toque em "Gerar análise"', 'Tap "Run analysis"') : L('Escolha um modelo e gere a análise', 'Choose a model and run the analysis')) : L('Leia a conclusão e toque em "Salvar"', 'Read the conclusion and tap "Save"');
+  const t = !on || !fits(p) ? '' : step === 1 ? L('Coloque os dados na tabela ou toque em "Exemplo"', 'Fill in the table or tap "Example"') : step === 2 ? (RUN[p] ? L('Toque em "Gerar análise"', 'Tap "Run analysis"') : L('Escolha um modelo e gere a análise', 'Choose a model and run the analysis')) : L('Leia a conclusão e toque em "Salvar"', 'Read the conclusion and tap "Save"');
   const html = t && `<b>${L(`Passo ${step} de 3`, `Step ${step} of 3`)}</b><span>${t}</span>${RUN[p] && step > 1 ? `<button type="button" data-rot="show">${L('Mostrar', 'Show me')}</button>` : step === 2 ? `<button type="button" data-rot="model">${L('Modelos', 'Models')}</button>` : ''}<button type="button" data-rot="end" aria-label="${L('Encerrar o roteiro', 'End the guide')}">✕</button>`;
   if (pill.dataset.h === html) return; pill.dataset.h = html; pill.innerHTML = html; pill.classList.toggle('on', !!html);
 }
