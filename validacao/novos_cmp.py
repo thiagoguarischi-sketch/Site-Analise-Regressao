@@ -9,7 +9,7 @@ def chk(nome, a, b, tol):
     a, b = np.ravel(np.array(a, float)), np.ravel(np.array(b, float)); e = np.max(np.abs(a - b) / np.maximum(np.abs(b), 1e-3)) if a.shape == b.shape else np.nan; ok = e <= tol; ruim += not ok
     print(f"{'ok  ' if ok else 'ERRO'} {nome:66} {e:.1e}")
 J = """const q=JSON.parse(require('fs').readFileSync(0));(async()=>{const L=require('../server/compute/linear'),R=require('../server/compute/regularized'),C=require('../server/compute/compare');
-const src=require('fs').readFileSync('../src/core/limpeza.js','utf8'),T=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const F=require('fs'),src=F.readFileSync(['../src','../Site RL/src'].find(d=>F.existsSync(d))+'/core/limpeza.js','utf8'),T=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 console.log(JSON.stringify(q.map(d=>d.f==='simples'?L.compute(d.X[0],d.y,d.t):d.f==='multipla'?L.computeMultiple(d.X,d.y,d.t):d.f==='rr'?R.computeRegularizedMulti(d.X,d.y,d.l):d.f==='limpa'?T.treat(d.cols,d.o):C.compareModels(d.X,d.y))))})()"""
 def js(q): return json.loads(subprocess.run(['node', '-e', J], cwd=A, input=json.dumps(q), capture_output=True, text=True, check=True, encoding='utf-8').stdout)
 g = np.random.default_rng(4); n = 90
