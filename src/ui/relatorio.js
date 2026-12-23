@@ -66,7 +66,7 @@ const SOURCES = [
   { sel: '#ca-out', title: 'Triagem de cartel', k: 'car' },
 ];
 // Gráfico do tema escuro tem texto claro: inverte a luz e mantém as cores, para ler em papel branco
-function chartImage(cv) {
+export function chartImage(cv) {
   const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;
   const g = out.getContext('2d'), dark = !document.documentElement.classList.contains('light');
   if (dark && 'filter' in g) { g.filter = 'invert(1) hue-rotate(180deg)'; g.drawImage(cv, 0, 0); g.filter = 'none'; } else { if (dark) { g.fillStyle = '#12121c'; g.fillRect(0, 0, out.width, out.height); } g.drawImage(cv, 0, 0); }
@@ -95,7 +95,7 @@ const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).
 
 const CSS = `:root{--txt:#111;--txt2:#444;--txt3:#666;--brd:#ccc;--brd2:#bbb;--bg2:#fff;--bg3:#f3f3f5;--x:#4a52d8;--y:#00806a;--acc:#c0304f;--acc2:#8a5a00}
 body{font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#111;max-width:900px;margin:24px auto;padding:0 18px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:26px 0 8px;border-bottom:2px solid #222;padding-bottom:3px}h3,h4{font-size:13px;margin:14px 0 4px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:26px 0 8px;border-bottom:2px solid #222;padding-bottom:3px}h3,h4{font-size:13px;margin:14px 0 4px}h2,h3,h4{break-after:avoid}img{break-inside:avoid}
 table{border-collapse:collapse;width:100%;margin:6px 0 10px;font-size:12px}th,td{border:1px solid #bbb;padding:3px 7px;text-align:right}th:first-child,td:first-child{text-align:left}
 th{background:#eee}.meta td{border:none;text-align:left;padding:1px 8px 1px 0;vertical-align:top}.meta td:first-child{font-weight:600;white-space:nowrap;width:1%}.note,.eco-note{color:#444;font-size:11.5px;margin:4px 0}
 .eco-kpis{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.eco-kpi{border:1px solid #bbb;padding:4px 9px}.eco-kpi b{display:block;font-size:10.5px;color:#444;font-weight:600}
@@ -207,7 +207,7 @@ function compose(mode, F, items, S, hash, log) {
   return { titulo: F.titulo.trim() || M.title, minuta: !!M.draft, secs };
 }
 const DRAFT = 'MINUTA — sujeita à revisão técnica e jurídica antes de qualquer uso formal.';
-function toHtml(doc, empty) {
+export function toHtml(doc, empty) {
   const row = (r, tag = 'td') => `<tr>${r.map((x) => `<${tag}>${esc(x)}</${tag}>`).join('')}</tr>`;
   let n = 0;
   const body = doc.secs.map((x, i) => (i ? `<h2>${++n}. <span>${esc(x.title)}</span></h2>` : '')

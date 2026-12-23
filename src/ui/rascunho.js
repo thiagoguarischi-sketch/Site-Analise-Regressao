@@ -9,7 +9,7 @@ export const DRAFT_KEY = 'slope_rascunho_v1', ECO_KEY = 'slope_rascunho_eco_v1';
 const $ = id => document.getElementById(id);
 
 // painel: [linhas da tabela, função que cria uma linha, função que atualiza a contagem]
-const TABLES = {
+export const TABLES = {
   nova: [['data-rows', 'addRow', 'updateCount']],
   multipla: [['m-data-rows', 'mAddRow', 'mUpdateCount']],
   logistica: [['lg-data-rows', 'lgAddRow', 'lgUpdateCount']],
@@ -55,7 +55,7 @@ export function readDraft() {
 }
 
 // Cria uma linha pelo módulo e copia: contar a cada linha deixaria bases grandes lentas
-function fillRows(id, add, count, rows) {
+export function fillRows(id, add, count, rows) {
   const box = $(id);
   box.innerHTML = '';
   window[add]();

@@ -12,6 +12,7 @@ import {
 import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, event study)
 import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
+import { modelReport } from './ui/relatorioModelos.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -19,7 +20,7 @@ import { isAuthenticated } from './services/supabaseService.js';
 
 import {
   initRows, addRow, addRowTop, clearRows, setRows, getData, updateCount, loadExample,
-  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, confirmImport, cancelImport,
+  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, confirmImport, importTo, cancelImport,
   updateImportStats,
 } from './ui/forms.js';
 
@@ -101,7 +102,7 @@ Object.assign(window, {
 
   // Linear simples — formulário e import
   initRows, addRow, addRowTop, clearRows: clearRowsWrapper, setRows, getData, updateCount, loadExample,
-  onDragOver, onDragLeave, onDrop, onFileSelect, importURL,
+  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, importTo, modelReport,
   confirmImport: confirmImportWrapper, cancelImport, updateImportStats,
 
   // Modal/histórico

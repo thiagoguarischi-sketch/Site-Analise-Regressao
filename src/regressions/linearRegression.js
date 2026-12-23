@@ -1,6 +1,7 @@
 // Regressão linear simples e múltipla — cálculos OLS, render, diagnóstico,
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
+import { plainCard } from '../ui/conclusao.js';
 import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal, timeOrdered, dwBox } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
@@ -66,6 +67,7 @@ export async function runRegression() {
 }
 
 function renderPadrao(res) {
+  plainCard('nova', res, 'view-padrao');
   document.getElementById('view-padrao').style.display = 'block';
   document.getElementById('view-avancado').style.display = 'none';
 
@@ -110,6 +112,7 @@ function renderPadrao(res) {
 }
 
 function renderAvancado(res) {
+  plainCard('nova', res, 'view-avancado');
   document.getElementById('view-padrao').style.display = 'none';
   document.getElementById('view-avancado').style.display = 'block';
 
@@ -724,6 +727,7 @@ export async function runMultiple() {
 }
 
 function renderMultipleResults(res) {
+  plainCard('multipla', res, 'm-results');
   const { beta, varNames, labelY, r2, r2adj, se, n, k, Fstat, pF, SSR, SSE, SST, MSR, MSE, df_resid } = res;
 
   let eq = `Ŷ = ${fmt(beta[0])}`;

@@ -1,5 +1,6 @@
 // Regressão polinomial — Vandermonde + OLS, comparação de graus, diagnóstico residual.
 
+import { plainCard } from '../ui/conclusao.js';
 import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -184,6 +185,7 @@ export async function runPolynomial() {
 }
 
 async function renderPolynomialResults(res, xs, ys, lx, ly) {
+  plainCard('polinomial', res, 'po-results');
   const compareEl = document.getElementById('po-degree-compare');
   let bestDeg = 1, bestR2adj = -Infinity;
   const maxDeg = Math.min(6, xs.length - 2);

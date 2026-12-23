@@ -1,5 +1,6 @@
 // Regressão logística — gradient descent, deviance, AUC, ROC, calibração e exportações.
 
+import { plainCard } from '../ui/conclusao.js';
 import { mean, fmt, L, hideEl, fmtP, esc, sigStars, reveal } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
 import { showToast } from '../ui/notifications.js';
@@ -195,6 +196,7 @@ export async function runLogistic() {
 }
 
 function renderLogisticResults(res) {
+  plainCard('logistica', res, 'lg-results');
   const { n, k, mcFaddenR2, aic, bic, auc, deviance, nullDeviance, chiStat, pChi, cm } = res;
 
   document.getElementById('lg-metrics').innerHTML = `

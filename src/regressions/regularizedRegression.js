@@ -1,6 +1,7 @@
 // Regressão regularizada — Ridge e Lasso em forma fechada (um preditor), OLS baseline
 // e sweep de λ. (Adicionado à estrutura para preservar a feature do monolito.)
 
+import { plainCard } from '../ui/conclusao.js';
 import { fmt, L, rmse, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
@@ -167,6 +168,7 @@ function lambdaTip(res) {
 }
 
 function rrRenderResults(res) {
+  plainCard('regularizada', res, 'rr-results');
   const { xs, ys, ridge, lasso, ols, lambda, lx, ly, type } = res;
 
   const models = type === 'ridge' ? [ols, ridge] : type === 'lasso' ? [ols, lasso] : [ols, ridge, lasso];

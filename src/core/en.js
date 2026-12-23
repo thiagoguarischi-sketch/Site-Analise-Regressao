@@ -28,7 +28,7 @@ function isName(s) {
   const now = performance.now();
   if (now - namesAt > 400) {
     namesAt = now;
-    names = new Set(window.slopeEco?.S?.cols || []);
+    names = new Set([...(window.slopeEco?.S?.cols || []), ...Object.values(window.slopeEco?.S?.labels || {})]);
     document.querySelectorAll('.data-header-label').forEach(e => names.add(e.textContent.trim()));
     document.querySelectorAll('#cr-config option:not([value])').forEach(e => names.add(e.value));
     names.delete('Período'); names.delete('Valor');
@@ -80,7 +80,7 @@ export function en(text) {
 const done = new WeakMap(), attrs = new WeakMap(), vals = new WeakMap();
 const ATTRS = ['title', 'placeholder', 'aria-label'];
 // Fora da tradução: textos com chave própria, código, conteúdo do curso e nomes dados pelo usuário
-const SKIP = 'script,style,textarea,code,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm';
+const SKIP = 'script,style,textarea,code,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm,.base-bar,.plain-card';
 const COLUMN = 'option,th,.eco-chip,.mono,td'; // onde uma palavra solta minúscula costuma ser nome de coluna
 
 const UI = /^(sim|não|referência|estimação|teste|nenhum|nenhuma)$/;

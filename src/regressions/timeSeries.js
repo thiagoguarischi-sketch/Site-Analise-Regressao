@@ -1,5 +1,7 @@
 // Séries temporais — Decomposição Clássica, ARIMA/SARIMA, GARCH(1,1) e VAR
 
+import { renderBase } from '../ui/base.js';
+import { plainCard } from '../ui/conclusao.js';
 import { arimaName, esc, L, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -110,6 +112,7 @@ export function stSetModel(model) {
   document.getElementById('st-var-data-card').style.display = model === 'var' ? 'block' : 'none';
   // Recalcula larguras agora que o card está visível (clientWidth correto)
   if (model === 'var') varRebuildTable();
+  if (document.getElementById('base-serie')) renderBase('serie');
 }
 
 // Campos do ARIMA: a parte sazonal só aparece com período; no automático as ordens ficam travadas.
@@ -541,6 +544,7 @@ function btRender(res) {
 // ─── RENDER: DECOMPOSIÇÃO CLÁSSICA ───────────────────────────────────────────
 
 function stRenderResults(res) {
+  plainCard('serie', res, 'st-results');
   const { n, ym, stdev, cv, maxVal, minVal, maxIdx, minIdx, avgGrowth, b1,
     labels, values, projValues, projTrend, futureN } = res;
 
@@ -598,6 +602,7 @@ function arimaAutoHTML(auto) {
 }
 
 function arimaRenderResults(res) {
+  plainCard('serie', res, 'st-results');
   const { phi, theta, sigma, aic, bic, cv,
     labels, forecastY, ciLower, ciUpper, futureN, resid,
     acfResid, pacfResid, ljungBoxQ, ljungBoxP, lbLags, mu } = res;
@@ -667,6 +672,7 @@ function garchWarning(values) {
 }
 
 function garchRenderResults(res) {
+  plainCard('serie', res, 'st-results');
   const { omega, alpha, beta, persistence, halfLife, h, sigma,
     labels, values, futureN, ciLower, ciUpper, n, mu,
     aic, bic, acfZ2, sigmaForecast, uncondVar } = res;
@@ -719,6 +725,7 @@ function garchRenderResults(res) {
 // ─── RENDER: VAR ─────────────────────────────────────────────────────────────
 
 function varRenderResults(res) {
+  plainCard('serie', res, 'st-results');
   const { k, p, T, nObs, labelsList, futureN, matrix, forecast, Phi,
     aic, bic, granger, ymArr, sdArr, varNames: vn } = res;
 

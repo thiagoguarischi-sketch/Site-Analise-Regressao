@@ -1,5 +1,6 @@
 // Regressão quantílica — pinball loss + gradient descent com adaptive lr.
 
+import { plainCard } from '../ui/conclusao.js';
 import { fmt, term, L, hideEl, esc, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
@@ -157,6 +158,7 @@ export async function runQuantile() {
 }
 
 function qrRenderResults(res) {
+  plainCard('quantilica', res, 'qr-results');
   const { xs, ys, taus, quantileResults, lx, ly } = res;
 
   if (qrChartMain) qrChartMain.destroy();

@@ -150,6 +150,7 @@ function setTable(rows) {
     if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : read(v))); types[name] = 'num'; }
     else { data[name] = raw.map((v) => (isMiss(v) ? null : String(v).trim())); types[name] = 'cat'; }
   }
+  S.fileName = ''; S.labels = Object.fromEntries(cols.map((c, j) => [c, String(header[j] ?? '').trim() || c])); // nome original, para as outras abas
   S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set(); S.gen = []; S.base = baseId(); S.epoch++;
   clearOutputs();
   resetBuilder();
@@ -184,16 +185,15 @@ async function readText(file) {
   return text.includes('\ufffd') ? new TextDecoder('windows-1252').decode(buf) : text;
 }
 
+async function readTable(file) {
+  if (!/\.(xlsx|xls)$/i.test(file.name)) return parseDelimited(await readText(file));
+  if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
+}
 async function importFile(file) {
   try {
-    if (/\.(xlsx|xls)$/i.test(file.name)) {
-      if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      setTable(XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true }));
-    } else {
-      setTable(parseDelimited(await readText(file)));
-    }
+    setTable(await readTable(file)); S.fileName = file.name;
     toast(`${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas × ${S.cols.length} colunas carregadas.`);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -222,7 +222,7 @@ function blankTable() {
   S.cols = rows[0].slice(); S.data = {}; S.types = {};
   S.cols.forEach((c) => { S.data[c] = new Array(20).fill(null); S.types[c] = 'num'; });
   S.types.grupo = 'cat';
-  S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; S.epoch++; clearOutputs();
+  S.labels = {}; S.fileName = ''; S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; S.epoch++; clearOutputs();
   resetBuilder(); renderAll();
 }
 
@@ -1126,7 +1126,7 @@ const draftFields = (sel) => $$(`${sel} :is(input, select, textarea)[id]`).filte
 export function ecoDraft() {
   const f = {};
   for (const [sub, sel] of Object.entries(DRAFT_ROOTS)) { const l = draftFields(sel); if (l.length) f[sub] = l.map((e) => [e.id, ['checkbox', 'radio'].includes(e.type) ? e.checked : e.value]); }
-  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
+  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base, labels: S.labels, fileName: S.fileName } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
 }
 export function restoreEco(d) {
   if (d.data) {
@@ -1152,4 +1152,4 @@ export function restoreEco(d) {
 window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
-export { parseDelimited, isMiss, toNum, download, readText, numReader };
+export { parseDelimited, isMiss, toNum, download, readText, numReader, S, setTable, readTable };

@@ -1969,6 +1969,24 @@
   html.light ::-webkit-scrollbar-track { background:var(--bg3); }
   html.light ::-webkit-scrollbar-thumb { background:var(--brd2); }
   @media (max-width:768px) { #app-body { padding-left:60px; } #sidebar { width:48px; left:6px; } }
+  /* Base comum e conclusão */
+  .base-bar { padding:14px 18px; }
+  .base-top { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; font-size:13px; color:var(--txt); }
+  .base-top span, .base-msg { font-size:12px; color:var(--txt2); }
+  .base-msg { margin-top:8px; }
+  .base-fields { display:flex; flex-wrap:wrap; gap:10px 14px; margin-top:12px; }
+  .base-f { display:flex; flex-direction:column; gap:5px; font-size:11.5px; color:var(--txt2); min-width:150px; flex:0 1 220px; }
+  .base-wide { flex:1 1 100%; }
+  .base-f select, .base-bar textarea { background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font-size:13px; font-family:inherit; width:100%; }
+  .base-x { display:flex; flex-wrap:wrap; gap:6px; max-height:132px; overflow:auto; }
+  .base-chip { padding:6px 11px; border-radius:16px; border:1px solid var(--brd2); background:var(--bg3); color:var(--txt2); font-size:12px; font-family:inherit; cursor:pointer; }
+  .base-chip.on { background:rgba(124,131,253,.18); border-color:var(--x); color:var(--txt); }
+  .base-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .base-bar details { margin-top:10px; font-size:12.5px; color:var(--txt2); }
+  .base-bar summary { cursor:pointer; }
+  .base-bar textarea { margin:8px 0; font-family:var(--font-mono); font-size:12px; resize:vertical; }
+  .plain-card { border-left:3px solid var(--y); }
+  .plain-list { margin:0; padding-left:18px; display:grid; gap:7px; font-size:14px; line-height:1.55; color:var(--txt); }
   /* Celular: a barra lateral vira barra inferior e as tabelas cabem na tela */
   @media (max-width:640px) {
     #app-body { padding-left:0; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
@@ -2795,6 +2813,7 @@
       <div id="export-section" style="display:none" class="card">
         <div class="card-title" data-i18n="nova-export">📥 Exportar resultados</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-primary" onclick="modelReport('nova')" data-i18n="btn-report">📑 Relatório</button>
           <button class="btn-ghost" onclick="exportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
           <button class="btn-ghost" onclick="exportCSV()" data-i18n="btn-csv">📄 CSV</button>
         </div>
@@ -2978,7 +2997,8 @@
         <div class="card">
           <div class="card-title" data-i18n="card-export">📥 Exportar</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-ghost" onclick="mExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+            <button class="btn-primary" onclick="modelReport('multipla')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="mExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
             <button class="btn-ghost" onclick="mExportCSV()" data-i18n="btn-csv">📄 CSV</button>
           </div>
         </div>
@@ -3129,7 +3149,8 @@
         <div class="card">
           <div class="card-title" data-i18n="card-export">📥 Exportar</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-ghost" onclick="lgExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+            <button class="btn-primary" onclick="modelReport('logistica')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="lgExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
             <button class="btn-ghost" onclick="lgExportCSV()" data-i18n="btn-csv">📄 CSV</button>
           </div>
         </div>
@@ -3300,7 +3321,8 @@
     <div class="card">
       <div class="card-title" data-i18n="card-export">📥 Exportar</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn-ghost" onclick="poExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+        <button class="btn-primary" onclick="modelReport('polinomial')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="poExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
         <button class="btn-ghost" onclick="poExportCSV()" data-i18n="btn-csv">📄 CSV</button>
       </div>
     </div>
@@ -3643,7 +3665,8 @@
         <div class="card">
           <div class="card-title" data-i18n="card-export">📥 Exportar</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-ghost" onclick="stExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+            <button class="btn-primary" onclick="modelReport('serie')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="stExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
             <button class="btn-ghost" onclick="stExportCSV()" data-i18n="btn-csv">📄 CSV</button>
           </div>
         </div>
@@ -3759,7 +3782,8 @@
         <div class="card">
           <div class="card-title" data-i18n="card-export">📥 Exportar</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-ghost" onclick="qrExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+            <button class="btn-primary" onclick="modelReport('quantilica')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="qrExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
             <button class="btn-ghost" onclick="qrExportCSV()" data-i18n="btn-csv">📄 CSV</button>
           </div>
         </div>
@@ -3879,7 +3903,8 @@
         <div class="card">
           <div class="card-title" data-i18n="card-export">📥 Exportar</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn-ghost" onclick="rrExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
+            <button class="btn-primary" onclick="modelReport('regularizada')" data-i18n="btn-report">📑 Relatório</button>
+          <button class="btn-ghost" onclick="rrExportExcel()" data-i18n="btn-excel">📊 Excel BI (.xlsx)</button>
             <button class="btn-ghost" onclick="rrExportCSV()" data-i18n="btn-csv">📄 CSV</button>
           </div>
         </div>
@@ -6769,6 +6794,7 @@ window.openCurso = openCurso;
       'btn-salvar-conta':'☁ Salvar na conta',
       'btn-salvar':     '☁ Salvar',
       'btn-excel':      '📊 Excel BI (.xlsx)',
+      'btn-report':     '📑 Relatório',
       'btn-csv':        '📄 CSV',
       'btn-variavel':   '+ Variável',
       'btn-selgrau':    '⚡ Selecionar melhor grau',
@@ -7602,6 +7628,7 @@ window.openCurso = openCurso;
       'btn-salvar-conta':'☁ Save to account',
       'btn-salvar':     '☁ Save',
       'btn-excel':      '📊 Excel BI (.xlsx)',
+      'btn-report':     '📑 Report',
       'btn-csv':        '📄 CSV',
       'btn-variavel':   '+ Variable',
       'btn-selgrau':    '⚡ Select best degree',
@@ -8419,6 +8446,7 @@ window.openCurso = openCurso;
     window.bcbRerender?.();
     window.shareRerender?.();
     window.friendsRerender?.();
+    window.baseRerender?.();
     window.linearSimpleRerender?.();
     window.linearMultipleRerender?.();
     window.polynomialRerender?.();

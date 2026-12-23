@@ -1,5 +1,6 @@
 // Camada de UI do app autenticado: navegação, login/logout, perfil e auth overlay.
 
+import { renderBase } from './base.js';
 import { saveDraft, readDraft, restoreDraft, reopenPanel } from './rascunho.js';
 import {
   signUp, signIn, signOut, getCurrentUser, authMsg,
@@ -498,6 +499,7 @@ export function switchTab(panel, btn) {
   document.querySelectorAll('.tab-btn, .sidebar-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('panel-' + panel).classList.add('active');
   if (btn) btn.classList.add('active');
+  renderBase(panel);
   if (panel === 'historico')    loadHistory();
   if (panel === 'perfil')       updateProfileStats();
   if (panel === 'compartilhar') loadShareList();

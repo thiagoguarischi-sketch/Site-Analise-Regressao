@@ -1,10 +1,11 @@
 // Formulário da regressão linear simples (linhas X/Y) + importação de arquivo/URL.
 
+import { shareTable, chooseXY, use } from './base.js';
 import { showToast } from './notifications.js';
 import { parseCSVText, columnNumber, readFileAsArray } from '../core/validation.js';
 import { esc } from '../core/utils.js';
 
-let importPreviewData = null;
+let importPreviewData = null, importName = '';
 
 export function initRows(n = 8) {
   const container = document.getElementById('data-rows');
@@ -132,6 +133,7 @@ export async function processFile(file) {
   if (!file) return;
   try {
     const data = await readFileAsArray(file);
+    importName = file.name;
     showPreview(data);
   } catch (err) {
     console.warn('processFile error:', err);
@@ -152,6 +154,7 @@ export async function importURL() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
     if (/^\s*</.test(text)) throw new Error('página HTML, não CSV');
+    importName = url.split(/[?#]/)[0].split('/').pop() || 'URL';
     showPreview(parseCSVText(text));
   } catch (e) {
     showToast(window.t('toast-import-url-err'), 'err');
@@ -179,6 +182,18 @@ export function showPreview(data) {
   updateImportStats();
 }
 
+// Sugestão de modelo: o arquivo vira a base comum e já preenche a aba escolhida
+export function importTo(tab) {
+  if (!importPreviewData) return;
+  const h = importPreviewData[0].map(String), at = id => h.indexOf(document.getElementById(id).value);
+  const ix = at('col-x'), iy = at('col-y');
+  try { if (!shareTable(importPreviewData, importName)) return; } catch (e) { showToast(e.message, 'err'); return; }
+  chooseXY(ix, iy);
+  cancelImport();
+  window.switchTab(tab, document.querySelector(`#models-subbar .tab-btn[onclick*="'${tab}'"]`));
+  use(tab);
+}
+
 export function confirmImport(switchTabFn) {
   if (!importPreviewData) return;
   const headers = importPreviewData[0].map(String);
@@ -193,6 +208,7 @@ export function confirmImport(switchTabFn) {
     if (!isNaN(x) && !isNaN(y)) { xs.push(x); ys.push(y); }
   });
   if (xs.length < 3) { showToast(window.t('toast-min3-import'), 'err'); return; }
+  try { if (shareTable(importPreviewData, importName)) chooseXY(cx, cy); } catch (e) { console.warn('base comum:', e.message); } // grande demais: segue só com X e Y
 
   document.getElementById('label-x').value = document.getElementById('col-x').value;
   document.getElementById('label-y').value = document.getElementById('col-y').value;
@@ -369,7 +385,7 @@ function _renderSuggestions(sug) {
         <span style="margin-left:auto;font-size:10px;font-weight:600;color:${confColor[s.conf]}">${confLabel[s.conf]}</span>
       </div>
       <div style="font-size:12px;color:var(--txt2);line-height:1.5;margin-bottom:8px">${s.reason}</div>
-      <button class="btn-guide-use" onclick="switchTab('${s.tab}',document.querySelector('[onclick*=\\'${s.tab}\\']'))"
+      <button class="btn-guide-use" onclick="importTo('${s.tab}')"
         style="font-size:11px;padding:5px 12px;border-color:${s.color}55;background:${s.color}18;color:${s.color}">
         Usar ${s.label} →
       </button>
