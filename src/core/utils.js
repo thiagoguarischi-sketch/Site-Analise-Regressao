@@ -60,6 +60,17 @@ export const hideEl = id => { const e = document.getElementById(id); if (e) e.st
 export const fmtPDot = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
 export const fmtP = v => dec(fmtPDot(v));
 
+// Listas de colunas. Ao trocar a base, só fica a coluna que a pessoa escolheu;
+// a que o site sugeriu é sugerida de novo, senão uma sobra da base anterior entra na conta.
+export const watchPicks = root => root.addEventListener('change', e => { if (e.target.tagName === 'SELECT') e.target.dataset.mine = '1'; });
+export function fillPick(el, html, guess, reset) {
+  const prev = el.value, mine = !reset && el.dataset.mine;
+  el.innerHTML = html;
+  if (mine && [...el.options].some(o => o.value === prev)) { el.value = prev; return; }
+  delete el.dataset.mine;
+  if (guess) el.value = guess;
+}
+
 // Escapa para uso seguro em HTML — inclui aspas, cobrindo também
 // contextos de atributo (ex.: title="..."). NÃO é suficiente para
 // strings JS dentro de atributos on*: nesses casos não interpole dados.

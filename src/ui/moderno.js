@@ -2,6 +2,7 @@
 // Cálculo no servidor local (/api/econometria/did-modern e /synth); este módulo monta a interface.
 
 import { note } from './conclusaoEco.js';
+import { fillPick, watchPicks } from '../core/utils.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -100,10 +101,10 @@ export function mountModerno(root, ctx) {
 
   const uniq = (col) => { const S = ctx.getS(); const seen = []; const set = new Set(); (S.data[col] || []).forEach((v) => { if (v !== null && v !== undefined && v !== '' && !set.has(String(v))) { set.add(String(v)); seen.push(String(v)); } }); return seen; };
 
-  const refresh = () => {
+  const refresh = (reset) => {
     const S = ctx.getS(); const cols = S.cols; const nums = cols.filter((c) => S.types[c] === 'num');
     const opt = (l) => l.map((c) => `<option>${esc(c)}</option>`).join('');
-    const set = (id, html, re, pool) => { const el = $(id, root), prev = el.value; el.innerHTML = html; if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev; else { const g = (pool || cols).find((c) => re && re.test(c)); if (g) el.value = g; } };
+    const set = (id, html, re, pool) => fillPick($(id, root), html, (pool || cols).find((c) => re && re.test(c)), reset);
     set('#md-unit', opt(cols), /^(id|unidade|unit|estado|pais)/i); set('#md-time', opt(nums), /^(ano|year|t$|tempo|periodo)/i, nums); set('#md-y', opt(nums), /^(y$|resultado|outcome)/i, nums);
     set('#md-g', opt(nums), /^(inicio|gname|first|adocao|g$)/i, nums);
     set('#sc-unit', opt(cols), /^(estado|unidade|unit|pais|id)/i); set('#sc-time', opt(nums), /^(ano|year|t$|tempo)/i, nums); set('#sc-y', opt(nums), /^(y$|resultado|outcome)/i, nums);
@@ -195,8 +196,8 @@ export function mountModerno(root, ctx) {
 
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-md]'); if (!b) return; const a = b.dataset.md;
-    if (a === 'ex-did') { ctx.setTable(exampleStaggered()); refresh(); $('#md-g', root).value = 'inicio'; ctx.toast('Exemplo escalonado carregado (efeito cresce com o tempo de exposição).'); }
-    else if (a === 'ex-sc') { ctx.setTable(exampleSynth()); refresh(); $('#sc-unit', root).value = 'estado'; refreshSc(); $('#sc-tr', root).value = 'Tratado'; $('#sc-t0', root).value = '2005'; ctx.toast('Exemplo de controle sintético carregado (tratado a partir de 2005).'); }
+    if (a === 'ex-did') { ctx.setTable(exampleStaggered()); refresh(true); $('#md-g', root).value = 'inicio'; ctx.toast('Exemplo escalonado carregado (efeito cresce com o tempo de exposição).'); }
+    else if (a === 'ex-sc') { ctx.setTable(exampleSynth()); refresh(true); $('#sc-unit', root).value = 'estado'; refreshSc(); $('#sc-tr', root).value = 'Tratado'; $('#sc-t0', root).value = '2005'; ctx.toast('Exemplo de controle sintético carregado (tratado a partir de 2005).'); }
     else if (a === 'run-did') runDid();
     else if (a === 'run-sc') runSc();
     else if (a === 'ev-csv' && lastDid) {
@@ -209,6 +210,7 @@ export function mountModerno(root, ctx) {
     }
   });
   root.addEventListener('change', (e) => { if (e.target.id === 'md-est') syncMode(); if (e.target.id === 'sc-unit' || e.target.id === 'sc-time') refreshSc(); });
+  watchPicks(root);
   root._mdRefresh = () => { refresh(); syncMode(); };
   refresh(); syncMode();
 }

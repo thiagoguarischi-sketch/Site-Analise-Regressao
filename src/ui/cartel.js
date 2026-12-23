@@ -2,6 +2,7 @@
 // Cálculo no servidor local (/api/econometria/screens). Triagem não é prova de conluio.
 
 import { note } from './conclusaoEco.js';
+import { fillPick, watchPicks } from '../core/utils.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -48,9 +49,9 @@ export function mountCartel(root, ctx) {
 </div>
 <div id="ca-out"></div>`;
 
-  const refresh = () => {
+  const refresh = (reset) => {
     const S = ctx.getS(); const cols = S.cols, nums = cols.filter((c) => S.types[c] === 'num');
-    const set = (id, list, re, none) => { const el = $(id, root), prev = el.value; el.innerHTML = (none ? '<option value="">— nenhum —</option>' : '') + list.map((c) => `<option>${esc(c)}</option>`).join(''); if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev; else if (re) { const g = list.find((c) => re.test(c)); if (g) el.value = g; } };
+    const set = (id, list, re, none) => fillPick($(id, root), (none ? '<option value="">— nenhum —</option>' : '') + list.map((c) => `<option>${esc(c)}</option>`).join(''), list.find((c) => re.test(c)), reset);
     set('#ca-firm', cols, /empresa|firma|firm|vendedor/i); set('#ca-time', cols, /mes|periodo|data|time|ano|t$/i);
     set('#ca-price', nums, /preco|price|p$/i); set('#ca-mkt', cols, /mercado|market|regiao/i, true); set('#ca-share', nums, /particip|share/i, true);
   };
@@ -74,7 +75,7 @@ export function mountCartel(root, ctx) {
 
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-ca]'); if (!b) return;
-    if (b.dataset.ca === 'example') { ctx.setTable(exampleCartel()); refresh(); $('#ca-break', root).value = '25'; ctx.toast('Exemplo de triagem carregado.'); return; }
+    if (b.dataset.ca === 'example') { ctx.setTable(exampleCartel()); refresh(true); $('#ca-break', root).value = '25'; ctx.toast('Exemplo de triagem carregado.'); return; }
     const S = ctx.getS(); const out = $('#ca-out', root);
     if (!S.cols.length) { out.innerHTML = '<div class="eco-err">Carregue dados (aba 1) ou use o exemplo.</div>'; return; }
     const p = { firm: $('#ca-firm', root).value, time: $('#ca-time', root).value, price: $('#ca-price', root).value, market: $('#ca-mkt', root).value || undefined, share: $('#ca-share', root).value || undefined, breakTime: $('#ca-break', root).value.trim(), scan: $('#ca-scan', root).checked };
@@ -82,5 +83,6 @@ export function mountCartel(root, ctx) {
     try { render(await ctx.api('/screens', { dados: { columns: ctx.columnsPayload([...new Set([p.firm, p.time, p.price, p.market, p.share].filter(Boolean))]) }, params: p })); }
     catch (err) { out.innerHTML = `<div class="eco-err">${esc(err.message)}</div>`; }
   });
-  root._caRefresh = refresh; refresh();
+  watchPicks(root);
+  root._caRefresh = () => refresh(); refresh();
 }

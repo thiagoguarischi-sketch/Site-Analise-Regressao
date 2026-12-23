@@ -2,6 +2,7 @@
 // O cálculo roda no servidor local (/api/econometria/demand).
 
 import { note } from './conclusaoEco.js';
+import { fillPick, watchPicks } from '../core/utils.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -81,11 +82,11 @@ export function mountDemanda(root, ctx) {
   let last = null, simFirms = ['', ''], simEff = 0, simMarket = '';
   let lastRem = null, remSel = [], remBuyer = '', remCap = '', lastCoord = null, lastMerger = null, lastHmt = null, lastGrid = null, lastSens = null, hmtSel = [], hmtX = 5, wantSens = false;
 
-  const refreshSelects = () => {
+  const refreshSelects = (reset) => {
     const S = ctx.getS(); const cols = S.cols;
     const nums = cols.filter((c) => S.types[c] === 'num');
     const opt = (l, none) => (none ? `<option value="">${none}</option>` : '') + l.map((c) => `<option>${esc(c)}</option>`).join('');
-    const set = (id, html, re, pool) => { const el = $(id, root), prev = el.value; el.innerHTML = html; if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev; else { const g = (pool || cols).find((c) => re && re.test(c)); if (g) el.value = g; } };
+    const set = (id, html, re, pool) => fillPick($(id, root), html, (pool || cols).find((c) => re && re.test(c)), reset);
     set('#dm-market', opt(cols), /^(mercado|market|loja|cidade)/i);
     set('#dm-product', opt(cols), /^(produto|product|marca|sku)/i);
     set('#dm-qty', opt(nums), /^(quant|qty|vend|q$)/i, nums);
@@ -246,7 +247,7 @@ export function mountDemanda(root, ctx) {
 
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-dm]'); if (!b) return;
-    if (b.dataset.dm === 'example') { ctx.setTable(exampleDemand()); refreshSelects(); $('#dm-controls', root).value = 'qualidade'; $('#dm-inst', root).value = 'custo_insumo'; $('#dm-rc', root).value = 'qualidade'; ctx.toast('Exemplo de demanda carregado (nested logit, α = 1,2; σ = 0,4).'); }
+    if (b.dataset.dm === 'example') { ctx.setTable(exampleDemand()); refreshSelects(true); $('#dm-fe', root).value = ''; $('#dm-cl', root).value = ''; $('#dm-controls', root).value = 'qualidade'; $('#dm-inst', root).value = 'custo_insumo'; $('#dm-rc', root).value = 'qualidade'; ctx.toast('Exemplo de demanda carregado (nested logit, α = 1,2; σ = 0,4).'); }
     else if (b.dataset.dm === 'run') { simMarket = ''; simFirms = ['', '']; lastRem = lastCoord = lastMerger = lastHmt = lastGrid = lastSens = null; hmtSel = []; run(); }
     else if (b.dataset.dm === 'hmt') {
       hmtSel = [...root.querySelectorAll('.dm-hp:checked')].map((c) => c.value); hmtX = Number(String($('#dm-hx', root).value).replace(',', '.')) || 5;
@@ -276,7 +277,8 @@ export function mountDemanda(root, ctx) {
   });
   root.addEventListener('change', (e) => { if (e.target.id === 'dm-simmkt') { simFirms = ['', '']; lastRem = lastCoord = lastMerger = lastHmt = lastGrid = lastSens = null; hmtSel = []; run({ simMarket: e.target.value }); } });
   root.addEventListener('change', (e) => { if (e.target.id === 'dm-model') syncModel(); });
+  watchPicks(root);
   syncModel();
-  root._dmRefresh = refreshSelects;
+  root._dmRefresh = () => refreshSelects();
   refreshSelects();
 }
