@@ -19,7 +19,7 @@ export function note(el, kind, res) {
 function fill({ kind, res, card }) {
   const l = lines(kind, res);
   card.hidden = !l.length;
-  card.innerHTML = `<div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${l.map(t => `<li>${t}</li>`).join('')}</ul>${FULL.includes(kind) ? `<button type="button" class="btn-ghost cel-only" data-eco>${L('📊 Ver em tela cheia', '📊 View full screen')}</button>` : ''}`;
+  card.innerHTML = `<div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${l.map(t => `<li>${t}</li>`).join('')}</ul>${FULL.includes(kind) ? `<button type="button" class="btn-ghost cel-only" data-eco>${L('📊 Ver em tela cheia', '📊 View full screen')}</button><button type="button" class="btn-ghost pc-only" data-apres style="margin-top:12px">${L('▶ Apresentar', '▶ Present')}</button>` : ''}`;
 }
 window.addEventListener('slope:lang', () => document.querySelectorAll('.eco-plain').forEach(c => { const k = kept.get(c.parentElement); if (k?.card === c) fill(k); }));
 export function plainBlock(el) {

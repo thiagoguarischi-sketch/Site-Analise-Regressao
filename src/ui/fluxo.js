@@ -1,6 +1,7 @@
 // Fluxo das sete regressões: início por objetivo, dados recolhidos depois do cálculo, atalhos do resultado e desfazer.
 import { TABLES, fillRows } from './rascunho.js';
 import { showToast } from './notifications.js';
+import { fits, isSide, onWidth, remember, setSide, stale, wants } from './lado.js';
 import { esc, L } from '../core/utils.js';
 
 const $ = id => document.getElementById(id);
@@ -37,7 +38,7 @@ async function goGoal(k, ex) {
 }
 
 /* ───────── 2 e 3. dados recolhidos e atalhos ───────── */
-const runCard = panel => $(`panel-${panel}`).querySelector(`:scope > .card:has([onclick="${RUN[panel]}()"])`);
+const runCard = panel => $(`panel-${panel}`).querySelector(`.card:has([onclick="${RUN[panel]}()"])`);
 const SECTIONS = () => [ // rótulo e como achar o cartão; o primeiro visível vale
   [L('Resumo', 'Summary'), c => c.matches('.plain-card')],
   [L('Gráficos', 'Charts'), c => [...c.querySelectorAll('canvas')].some(vis)],
@@ -68,19 +69,25 @@ function drawBar(panel) {
   let bar = p.querySelector(':scope > .res-bar');
   if (!bar) { bar = document.createElement('div'); bar.className = 'card res-bar'; runCard(panel).before(bar); }
   const jump = list.map((s, i) => `<button type="button" data-jump="${i}">${s.t}</button>`).join(''), edit = `<button type="button" class="res-edit" data-fold>${open ? L('Recolher dados', 'Hide data') : L('✏️ Editar dados', '✏️ Edit data')}</button>`;
-  bar.innerHTML = `<div class="res-what">${describe(panel)}</div><div class="res-nav"><button type="button" class="cel-only" data-full>${L('📊 Ver em tela cheia', '📊 View full screen')}</button>${edit}${jump}</div>`;
+  bar.innerHTML = `<div class="res-what">${describe(panel)}</div><div class="res-nav"><button type="button" class="cel-only" data-full>${L('📊 Ver em tela cheia', '📊 View full screen')}</button>${edit}<button type="button" class="pc-only" data-lado aria-pressed="${isSide(p)}">${isSide(p) ? L('✕ Fechar lado a lado', '✕ Close side by side') : L('◫ Lado a lado', '◫ Side by side')}</button><button type="button" class="pc-only" data-apres>${L('▶ Apresentar', '▶ Present')}</button>${jump}</div>`;
   $('res-float').innerHTML = `<div class="res-nav">${edit}${jump}</div>`;
 }
 function setFold(panel, on) { $(`panel-${panel}`).classList.toggle('folded', on); drawBar(panel); }
-function drop(panel) { const p = $(`panel-${panel}`); if (!p.classList.contains('has-res')) return; p.classList.remove('has-res', 'folded'); floatBar(); }
+function side(panel, on) { const p = $(`panel-${panel}`); if (on === isSide(p)) return; setSide(p, on, runCard(panel)); p.classList.toggle('folded', !on && p.classList.contains('has-res')); }
+function drop(panel) {
+  const p = $(`panel-${panel}`); if (!p.classList.contains('has-res')) return;
+  if (isSide(p)) { if (resultCards(panel).length) { stale(p, true); return; } side(panel, false); }
+  p.classList.remove('has-res', 'folded'); floatBar();
+}
 function floatBar() {
   const panel = active(), p = PRE[panel] !== undefined && $(`panel-${panel}`), bar = p && p.classList.contains('has-res') && p.querySelector(':scope > .res-bar');
   $('res-float').classList.toggle('on', !!bar && bar.getBoundingClientRect().bottom < 0);
 }
 function onBar(e) {
-  const b = e.target.closest('[data-fold], [data-jump]'), panel = active();
+  const b = e.target.closest('[data-fold], [data-jump], [data-lado]'), panel = active();
   if (!b || PRE[panel] === undefined) return;
   const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (b.dataset.lado !== undefined) { const on = !isSide($(`panel-${panel}`)); remember(on); side(panel, on); drawBar(panel); scrollTo(0, 0); return; }
   if (b.dataset.jump !== undefined) { const s = sections(panel)[b.dataset.jump]; if (s) scrollTo({ top: scrollY + s.card.getBoundingClientRect().top - 58, behavior: smooth }); return; }
   setFold(panel, !$(`panel-${panel}`).classList.contains('folded'));
   scrollTo({ top: 0, behavior: smooth });
@@ -88,8 +95,10 @@ function onBar(e) {
 function onResult({ detail: id }) {
   const panel = $(id)?.closest('.panel')?.id.slice(6);
   if (PRE[panel] === undefined) return;
-  $(`panel-${panel}`).classList.add('has-res');
-  setFold(panel, true); floatBar();
+  const p = $(`panel-${panel}`); p.classList.add('has-res');
+  if (isSide(p)) stale(p, false);
+  setFold(panel, !isSide(p)); // cria a barra na primeira vez
+  if (!isSide(p) && wants() && fits()) { side(panel, true); drawBar(panel); } floatBar();
 }
 
 /* ───────── 4. desfazer ───────── */
@@ -169,10 +178,12 @@ export function initFluxo() {
   const f = document.createElement('div'); f.id = 'res-float'; document.body.appendChild(f); f.addEventListener('click', onBar);
   for (const panel of Object.keys(PRE)) {
     for (const c of $(`panel-${panel}`).children) { if (c === runCard(panel)) break; if (c.matches('.card:not(.base-bar)')) c.classList.add('in-card'); }
-    $(`panel-${panel}`).addEventListener('click', e => { if (e.target.closest('.res-bar')) onBar(e); else if (e.target.closest('.mode-btn') && $(`panel-${panel}`).classList.contains('has-res')) drawBar(panel); });
+    $(`panel-${panel}`).addEventListener('click', e => { if (e.target.closest('[data-again]')) window[RUN[panel]](); else if (e.target.closest('.res-bar')) onBar(e); else if (e.target.closest('.mode-btn') && $(`panel-${panel}`).classList.contains('has-res')) drawBar(panel); });
     // tabela refeita (limpar, exemplo, importação): o resultado antigo não vale e os dados precisam aparecer
     for (const [id] of TABLES[panel]) new MutationObserver(() => drop(panel)).observe($(id), { childList: true });
   }
+  document.addEventListener('input', e => { const p = e.target.closest('.lado-in')?.parentElement; if (p?.classList.contains('has-res') && e.target.closest('.in-card') && !e.target.id.endsWith('analysis-name')) stale(p, true); });
+  onWidth(() => { for (const panel of Object.keys(PRE)) { const p = $(`panel-${panel}`), on = fits() && wants() && p.classList.contains('has-res'); if (on !== isSide(p)) { side(panel, on); drawBar(panel); } } });
   document.addEventListener('slope:result', onResult);
   ['slope:result', 'slope:opts', 'change'].forEach(ev => document.addEventListener(ev, showOpts));
   addEventListener('scroll', floatBar, { passive: true });

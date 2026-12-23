@@ -29,7 +29,7 @@ const when = iso => {
 
 /* ───────── resultado de cada análise: buscado e recalculado uma vez, dois por vez ───────── */
 const got = new Map(), queue = []; let running = 0;
-function result(id, first) {
+export function result(id, first) {
   if (got.has(id)) { const i = first ? queue.findIndex(q => q.id === id) : -1; if (i > 0) queue.unshift(...queue.splice(i, 1)); return got.get(id); }
   const p = new Promise((ok, no) => { queue[first ? 'unshift' : 'push']({ id, ok, no }); });
   got.set(id, p); p.catch(() => got.delete(id));
@@ -43,7 +43,7 @@ function pump() {
       .then(ok, no).finally(() => { running--; pump(); });
   }
 }
-const linesOf = ({ a, x }) => {
+export const linesOf = ({ a, x }) => {
   if (x && !['eco', 'credito'].includes(x.kind)) return plainLines(x.kind, x.res);
   const box = document.createElement('div'); box.innerHTML = x?.eco ? ecoBlock(x.eco, x.arg) : savedBlock(a);
   return [...box.querySelectorAll('li')].map(l => l.innerHTML);
@@ -79,7 +79,7 @@ function thumb(x) {
 }
 
 /* ───────── lista ───────── */
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); fillCard(e.target); } }), { rootMargin: '150px' });
+export const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); fillCard(e.target); } }), { rootMargin: '150px' });
 async function fillCard(c) {
   const box = c.querySelector('.cel-in');
   try {
@@ -92,10 +92,11 @@ async function fillCard(c) {
   c.removeAttribute('aria-busy');
 }
 const match = () => { const w = plain(text).split(/\s+/).filter(Boolean); return list.filter(a => (proj === null || projOf(a) === proj) && w.every(t => plain([a.nome, a.label_x, a.label_y, a.dados?.labelX, a.dados?.labelY, projOf(a), kindName(a)].join(' ')).includes(t))); };
+export const cardHTML = (a, showProj) => `<button type="button" class="cel-card" data-id="${esc(a.id)}" aria-busy="true"><span class="history-title">${esc(a.nome)}</span><small>${kindName(a)} · ${when(a.created_at)}${projOf(a) && showProj ? ` · 📁 <span class="history-title cel-p">${esc(projOf(a))}</span>` : ''}</small><div class="cel-in"><i class="cel-wait"></i></div></button>`;
 function drawList() {
   const box = $('cel-list'), l = match(); if (!box) return;
   io.disconnect();
-  box.innerHTML = l.slice(0, shown).map(a => `<button type="button" class="cel-card" data-id="${esc(a.id)}" aria-busy="true"><span class="history-title">${esc(a.nome)}</span><small>${kindName(a)} · ${when(a.created_at)}${projOf(a) && proj === null ? ` · 📁 <span class="history-title cel-p">${esc(projOf(a))}</span>` : ''}</small><div class="cel-in"><i class="cel-wait"></i></div></button>`).join('')
+  box.innerHTML = l.slice(0, shown).map(a => cardHTML(a, proj === null)).join('')
     || `<p class="hist-count">${L('Nada com esse filtro.', 'Nothing matches this filter.')}</p>`;
   if (l.length > shown) box.insertAdjacentHTML('beforeend', `<button type="button" class="btn-ghost cel-more" data-c="more">${L(`Ver mais ${Math.min(STEP, l.length - shown)}`, `Show ${Math.min(STEP, l.length - shown)} more`)}</button>`);
   box.querySelectorAll('.cel-card').forEach(c => io.observe(c));
@@ -126,7 +127,7 @@ async function feed() {
 let visor, cur = null, charts = [], pushed = false, quiet = ''; // quiet: abrir uma análise salva não puxa a tela cheia
 const seen = {};
 const vars = m => effectsOf(coefsOf({ kind: 'eco', models: [m] }), 5000).length;
-const KPI = {
+export const KPI = {
   eco: (r, { models: m }) => (m.length > 1 ? [[L('Modelos', 'Models'), num(m.length)], [L('Linhas', 'Rows'), num(m[0].n)], [L('Variáveis', 'Variables'), num(Math.max(...m.map(vars)))]]
     : [[L('Linhas', 'Rows'), num(m[0].n)], Number.isFinite(m[0].r2_within) ? [L('R² nos grupos', 'R² within'), num(m[0].r2_within)] : Number.isFinite(m[0].pseudo_r2) ? ['Pseudo R²', num(m[0].pseudo_r2)] : ['R²', num(m[0].r2)], [L('Variáveis', 'Variables'), num(vars(m[0]))]]),
   credito: r => [['AUC', num((r.test || r.train).auc)], [L('Clientes', 'Customers'), num(r.n)], [L('Calote', 'Defaults'), Number.isFinite(r.rate) ? `${num(100 * r.rate)}%` : '—']],
@@ -166,11 +167,11 @@ export async function openVisor(id) {
 }
 /* ───────── análise recém-calculada: mesma tela, ainda sem salvar ───────── */
 const TIPO = Object.fromEntries(Object.entries(PANEL).map(([t, p]) => [p, t]));
-const RUN = { nova: 'runRegression', multipla: 'runMultiple', logistica: 'runLogistic', polinomial: 'runPolynomial', serie: 'runSerie', quantilica: 'runQuantile', regularizada: 'runRegularized' };
+export const RUN = { nova: 'runRegression', multipla: 'runMultiple', logistica: 'runLogistic', polinomial: 'runPolynomial', serie: 'runSerie', quantilica: 'runQuantile', regularizada: 'runRegularized' };
 const PRE = { nova: '', multipla: 'm-', logistica: 'lg-', polinomial: 'po-', serie: 'st-', quantilica: 'qr-', regularizada: 'rr-' };
 const ECO = { reg: 'construtor', credito: 'risco_credito' };
 const nameIn = p => $(p === 'construtor' ? 'eco-modelname' : p === 'risco_credito' ? 'cr-name' : `${PRE[p]}analysis-name`);
-function fresh(panel) { // o resultado da aba no formato de uma análise salva
+export function fresh(panel) { // o resultado da aba no formato de uma análise salva
   const r = lastOf[panel], lx = r.labelX ?? r.lx, ly = r.labelY ?? r.ly;
   return { nome: nameIn(panel).value.trim() || L('Análise', 'Analysis'), tipo: TIPO[panel], label_x: lx, label_y: ly, created_at: new Date().toISOString(),
     dados: { ...r, labelX: r.names ? r.names.join(', ') : lx, labelY: ly, modelo: r.model, varNames: r.varNames || r.names, n: r.n ?? r.T ?? (r.Y || r.ys || r.values || []).length,
@@ -181,11 +182,14 @@ export function openFresh(panel) {
   build(); cur = { id: null, fresh: panel, a: fresh(panel), x: { kind: panel, res: lastOf[panel] } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
 }
 // Modelo do Construtor ou de crédito: os dados ficam na aba; a leitura usa o resultado
-function openEco(kind, arg) {
+export function ecoView(kind, arg) {
   const tipo = ECO[kind], now = new Date().toISOString(); let a, x;
   if (kind === 'reg') { const m = modelRecord(arg, ''); x = { kind: 'eco', models: [m] }; a = { nome: `${famName(m)} · ${m.depvar}`, tipo, label_y: m.depvar, created_at: now, dados: { v: 1, kind: 'modelo', models: [m] } }; }
   else { x = { kind: 'credito', res: arg.r }; a = { nome: nameIn(tipo)?.value.trim() || 'Modelo de PD', tipo, label_y: arg.r.target, created_at: now, dados: arg.r }; }
-  build(); cur = { id: null, fresh: tipo, a, x: { ...x, eco: kind, arg } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
+  return { fresh: tipo, a, x: { ...x, eco: kind, arg } };
+}
+function openEco(kind, arg) {
+  build(); cur = { id: null, ...ecoView(kind, arg) }; drawVisor(); visor.querySelector('[data-v=back]').focus();
 }
 async function save(panel, a) {
   const p = getProject(), hint = p ? L(`Entra no projeto ${p}.`, `Goes into project ${p}.`) : '';
@@ -200,9 +204,10 @@ async function save(panel, a) {
 }
 // Salvou (por aqui ou pela aba): a tela vira a da análise salva, sem recalcular
 function onSaved({ detail: d }) {
-  if (!mq.matches || !d.id) return;
+  if (!d.id) return;
+  got.delete(d.id); // a miniatura e os números antigos não valem mais
+  if (!mq.matches) return;
   const p = PANEL[d.tipo] || d.tipo, x = cur?.fresh === p ? cur.x : PANEL[d.tipo] && lastOf[p] && { kind: p, res: lastOf[p] }, a = { ...d, created_at: new Date().toISOString() };
-  got.delete(d.id);
   if (x) got.set(d.id, Promise.resolve({ a, x, err: '' }));
   if (cur?.fresh && cur.fresh === p) { cur = { id: d.id, a, x, err: '' }; drawVisor(); }
   if (document.querySelector(`#panel-${FEED}.active`)) feed(); // nas outras abas, a lista se refaz ao entrar

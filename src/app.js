@@ -22,6 +22,9 @@ import { initGlossario } from './ui/glossario.js';
 import { initDeslize } from './ui/deslize.js';
 import { initCelular } from './ui/celular.js';
 import { initSalvar } from './ui/salvar.js';
+import { initInicio } from './ui/inicio.js';
+import { initApresentar } from './ui/apresentar.js';
+import { initAtalhos } from './ui/atalhos.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -264,5 +267,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initDeslize();
   initSalvar();
   initCelular();
+  initInicio();
+  initApresentar();
+  initAtalhos();
   tryRestoreSession();
 });

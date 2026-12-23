@@ -8,6 +8,7 @@ import { showToast } from './notifications.js';
 import { canRecalc, recalc, sectionHTML } from './recalculo.js';
 import { compareSaved } from './compararSalvas.js';
 import { reuse, refreshSaved } from './reusar.js';
+import { presentSaved } from './apresentar.js';
 import { duplicateAnalysis, fetchAnalysis, getProject, patchAnalysis, renameProject, saveAnalysisRequest, setProject } from '../services/analysisService.js';
 import { esc, L } from '../core/utils.js';
 
@@ -156,11 +157,12 @@ async function onList(e) {
   try {
     if (k === 'more') {
       b.setAttribute('aria-expanded', String(!box)); if (box) { box.remove(); return; }
-      show(`<div class="hist-edit"><button type="button" class="btn-ghost" data-h="name">${L('Renomear', 'Rename')}</button><button type="button" class="btn-ghost" data-h="copy">${L('Duplicar', 'Duplicate')}</button><button type="button" class="btn-ghost" data-h="move">${projOf(a) ? L('Mudar de projeto', 'Change project') : L('Pôr em um projeto', 'Add to a project')}</button>${['base', 'relatorio'].includes(a.tipo) ? '' : `<button type="button" class="btn-ghost" data-h="link">${a.dados?.linkPublico ? L('🔗 Link ativo', '🔗 Active link') : L('🔗 Criar link', '🔗 Create link')}</button>`}${canRecalc(a) ? `<button type="button" class="btn-ghost" data-h="reuse"${hasBase() ? '' : ' disabled'}>${L('Usar com a base atual', 'Use with current dataset')}</button>${hasBase() ? '' : `<span class="pred-hint">${L('Para usar com outros dados, abra a base antes, em Dados.', 'To use it with other data, open the dataset first, under Data.')}</span>`}` : ''}</div>`);
+      show(`<div class="hist-edit"><button type="button" class="btn-ghost" data-h="name">${L('Renomear', 'Rename')}</button><button type="button" class="btn-ghost" data-h="copy">${L('Duplicar', 'Duplicate')}</button><button type="button" class="btn-ghost" data-h="move">${projOf(a) ? L('Mudar de projeto', 'Change project') : L('Pôr em um projeto', 'Add to a project')}</button>${['base', 'relatorio'].includes(a.tipo) ? '' : `<button type="button" class="btn-ghost" data-h="link">${a.dados?.linkPublico ? L('🔗 Link ativo', '🔗 Active link') : L('🔗 Criar link', '🔗 Create link')}</button><button type="button" class="btn-ghost pc-only" data-h="show">${L('▶ Apresentar', '▶ Present')}</button>`}${canRecalc(a) ? `<button type="button" class="btn-ghost" data-h="reuse"${hasBase() ? '' : ' disabled'}>${L('Usar com a base atual', 'Use with current dataset')}</button>${hasBase() ? '' : `<span class="pred-hint">${L('Para usar com outros dados, abra a base antes, em Dados.', 'To use it with other data, open the dataset first, under Data.')}</span>`}` : ''}</div>`);
     } else if (k === 'cancel') { box.remove(); card.querySelector('[data-h=more]').setAttribute('aria-expanded', 'false'); }
     else if (k === 'name') { show(form('hist-n', L('Nome', 'Name'), a.nome, 'rename')); focus('hist-n'); }
     else if (k === 'move') { show(`<div class="hist-edit"><input type="text" id="hist-m" list="hist-ps" maxlength="60" value="${esc(projOf(a) || getProject())}" aria-label="${L('Projeto', 'Project')}" placeholder="${L('Nome do projeto (vazio tira)', 'Project name (empty removes)')}"><datalist id="hist-ps">${projects().map(p => opt(p, p)).join('')}</datalist><button type="button" class="btn-primary" data-h="moved">${L('Salvar', 'Save')}</button><button type="button" class="btn-ghost" data-h="cancel">${L('Cancelar', 'Cancel')}</button></div>`); focus('hist-m'); }
     else if (k === 'link') window.copyShareLink(id);
+    else if (k === 'show') { b.disabled = true; try { await presentSaved(id); } finally { b.disabled = false; } }
     else {
       b.disabled = true;
       if (k === 'reuse' || k === 'fresh') { try { await (k === 'reuse' ? reuse : refreshSaved)(await fetchAnalysis(id)); } finally { b.disabled = false; } return; }
