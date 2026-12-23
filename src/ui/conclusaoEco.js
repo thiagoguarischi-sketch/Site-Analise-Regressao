@@ -1,17 +1,30 @@
 // "Em poucas palavras" dos relatórios do Construtor, do Antitruste e do Risco de Crédito. Regras fixas, sem IA.
-// Cada tela anota o resultado que desenhou (note); o relatório pede as frases (plainBlock) só se ele ainda estiver na tela.
+// Cada tela anota o resultado que desenhou (note), que ganha o cartão no topo. O relatório pede as frases (plainBlock) só se
+// aquele resultado ainda estiver na tela.
 import { b, CAUSE, evidence, join, num, part100, pct, small } from './conclusao.js';
 import { L } from '../core/utils.js';
 
 const kept = new WeakMap();
-export function note(el, kind, res) { if (el?.firstElementChild) kept.set(el, { kind, res, mark: el.firstElementChild }); }
 export const block = lines => (lines.length ? `<h4>${L('Em poucas palavras', 'In a few words')}</h4><ul>${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : '');
+const lines = (kind, res) => { try { return RULES[kind](res).filter(Boolean); } catch (e) { console.warn('conclusão:', e); return []; } };
+export function note(el, kind, res) {
+  if (!el?.firstElementChild) return;
+  const card = document.createElement('div');
+  card.className = `${el.closest('.card') ? 'plain-in' : 'card'} plain-card eco-plain`; card.dataset.tela = ''; // data-tela: o relatório monta o texto dele à parte
+  el.prepend(card); kept.set(el, { kind, res, card });
+  fill(kept.get(el));
+}
+function fill({ kind, res, card }) {
+  const l = lines(kind, res);
+  card.hidden = !l.length;
+  card.innerHTML = `<div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${l.map(t => `<li>${t}</li>`).join('')}</ul>`;
+}
+window.addEventListener('slope:lang', () => document.querySelectorAll('.eco-plain').forEach(c => { const k = kept.get(c.parentElement); if (k?.card === c) fill(k); }));
 export function plainBlock(el) {
   const k = kept.get(el);
-  if (!k || k.mark !== el.firstElementChild) return '';
-  return ecoBlock(k.kind, k.res);
+  return k?.card.parentElement === el ? ecoBlock(k.kind, k.res) : '';
 }
-export function ecoBlock(kind, res) { try { return block(RULES[kind](res).filter(Boolean)); } catch (e) { console.warn('conclusão:', e); return ''; } }
+export const ecoBlock = (kind, res) => block(lines(kind, res));
 
 const ok = v => typeof v === 'number' && Number.isFinite(v);
 const ev = p => `${L('Evidência', 'Evidence:')} ${evidence(p)}.`;

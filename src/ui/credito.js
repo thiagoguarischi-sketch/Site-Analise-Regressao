@@ -6,6 +6,7 @@ import { API_BASE } from '../config/constants.js';
 import { enHtml } from '../core/en.js';
 import { askLogin, db } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
+import { note } from './conclusaoEco.js';
 import { showToast } from './notifications.js';
 import { esc } from '../core/utils.js';
 import { gridColor } from '../charts/baseChart.js';
@@ -381,6 +382,7 @@ function renderResults() {
     <div class="eco-row"><input type="text" id="cr-name" maxlength="120" aria-label="Nome da análise" value="${esc(S.name || 'Modelo de PD')}" style="min-width:220px">
       <button class="btn-primary" data-act="save">Salvar no histórico</button><button class="btn-ghost" data-act="xlsx">Excel</button>${Array.isArray(r.pd) ? '<button class="btn-ghost" data-act="csv">CSV com PDs</button>' : ''}</div>
     <div class="eco-note">Salva no Supabase o modelo e as colunas usadas. A identificação do cliente não é enviada.</div>`)}`;
+  note($('#cr-pd'), 'credito', { r });
   renderVal(); renderList(); simulate(); renderScore(); renderLoss();
 }
 

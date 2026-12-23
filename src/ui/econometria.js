@@ -1029,6 +1029,7 @@ function renderCompare() {
       <span class="eco-note" style="margin:0">Sem salvar, a tabela fica só neste navegador.</span></div>
     ${listBox()}
     <details><summary>Pré-visualizar código LaTeX</summary><pre>${esc(enLines(toLatex(t)))}</pre></details>`;
+  note(body, 'tabela', { models });
 }
 
 function exportCompare(kind) {
