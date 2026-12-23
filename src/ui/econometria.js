@@ -71,11 +71,12 @@ function download(filename, content, mime = 'text/plain;charset=utf-8') {
   a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function toast(msg, kind = 'ok') {
+function toast(msg, kind = 'ok', undo) {
   const el = $('#eco-toast');
   if (!el) return;
   el.textContent = msg; el.className = 'eco-toast show ' + kind;
-  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = 'eco-toast'; }, 3500);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = isEn() ? 'Undo' : 'Desfazer'; b.onclick = () => { undo(); toast('Dados de volta.'); }; el.appendChild(b); }
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = 'eco-toast'; }, undo ? 9000 : 3500);
 }
 
 /* ───────────────────────── estado ───────────────────────── */
@@ -187,6 +188,12 @@ async function readText(file) {
   return text.includes('\ufffd') ? new TextDecoder('windows-1252').decode(buf) : text;
 }
 
+// Guarda a base e o modelo montado, para desfazer uma troca
+function undoData() {
+  if (!S.cols.some((c) => S.data[c].some((v) => v !== null && v !== ''))) return null;
+  const { data, b } = ecoDraft(), d = structuredClone({ data, b });
+  return () => { Object.assign(S, d.data, { typed: new Set(), epoch: S.epoch + 1 }); clearOutputs(); resetBuilder(); Object.assign(B, d.b); renderAll(); };
+}
 async function readTable(file) {
   if (!/\.(xlsx|xls)$/i.test(file.name)) return parseDelimited(await readText(file));
   if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
@@ -1077,8 +1084,8 @@ function onClick(e) {
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const act = btn.dataset.act;
   switch (act) {
-    case 'example': setTable(exampleData()); toast('Exemplo carregado: 60 unidades × 10 anos; tratamento em 2013.'); break;
-    case 'blank': blankTable(); break;
+    case 'example': { const u = undoData(); setTable(exampleData()); toast('Exemplo carregado: 60 unidades × 10 anos; tratamento em 2013.', 'ok', u); break; }
+    case 'blank': { const u = undoData(); blankTable(); if (u) toast('Grade em branco.', 'ok', u); break; }
     case 'usepaste': try { setTable(parseDelimited($('#eco-paste').value)); toast(`${S.n} linhas carregadas.`); } catch (er) { toast(er.message, 'err'); } break;
     case 'addrow': S.cols.forEach((c) => S.data[c].push(null)); S.n++; renderData(); dataEdited(); dataChanged(); break;
     case 'addcol': { const nm = sanitizeName('col' + (S.cols.length + 1), S.cols.length, new Set(S.cols)); S.cols.push(nm); S.data[nm] = new Array(S.n).fill(null); S.types[nm] = 'num'; renderAll(); break; }

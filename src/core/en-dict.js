@@ -2,6 +2,8 @@
 // Usado por core/en.js; carregado só quando o idioma é inglês.
 
 export const D = {
+  'Dados de volta.': 'Data restored.',
+  'Grade em branco.': 'Blank grid.',
   'Códigos das séries SGS, separados por vírgula': 'SGS series codes, separated by commas',
   'Se uma série for diária e outra mensal': 'If one series is daily and another monthly',
   'Média do período': 'Period average',

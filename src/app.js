@@ -14,6 +14,7 @@ import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { modelReport } from './ui/relatorioModelos.js';
 import { cmpExportCSV } from './ui/comparar.js';
+import { initFluxo } from './ui/fluxo.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -256,5 +257,6 @@ document.addEventListener('DOMContentLoaded', () => {
   qrInitRows();
   rrInitRows();
   varInitRows();
+  initFluxo();
   tryRestoreSession();
 });

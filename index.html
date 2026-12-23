@@ -2616,9 +2616,9 @@
 
     <!-- Sidebar -->
     <div id="sidebar">
-      <button class="sidebar-btn" id="btn-guia" onclick="switchTab('guia',this)" title="Guia de Modelos" data-i18n-title="tip-guia">
-        🎓
-        <span class="sidebar-tooltip" data-i18n="tip-guia">Guia de Modelos</span>
+      <button class="sidebar-btn" id="btn-guia" onclick="switchTab('guia',this)" title="Início e guia" data-i18n-title="tip-guia">
+        🏠
+        <span class="sidebar-tooltip" data-i18n="tip-guia">Início e guia</span>
       </button>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" onclick="switchTab('importar',this)" title="Importar" data-i18n-title="tip-importar">
@@ -4635,6 +4635,8 @@
     <!-- PANEL: Guia de Modelos -->
     <div class="panel" id="panel-guia">
 
+      <div id="goals"></div>
+
       <div class="guide-hero">
         <div class="guide-hero-title" data-i18n="guide-hero-title">Guia de Modelos de Regressão</div>
         <div class="guide-hero-sub" data-i18n="guide-hero-sub">
@@ -5222,7 +5224,7 @@
 </div>
 
 <!-- Toast -->
-<div id="toast">
+<div id="toast" role="status">
   <span class="toast-icon" id="toast-icon">✓</span>
   <span id="toast-msg">Salvo com sucesso</span>
 </div>
@@ -6828,7 +6830,7 @@ window.openCurso = openCurso;
       'ph-rr-var':'Nome da variável',
       'reg-obs':'📊 Observado e previsto',
       /* sidebar tooltips */
-      'tip-guia':       'Guia de Modelos',
+      'tip-guia':       'Início e guia',
       'tip-importar':   'Importar',
       'tip-mercado':    'Mercado Financeiro',
       'tip-historico':  'Histórico',
@@ -7675,7 +7677,7 @@ window.openCurso = openCurso;
       'ph-rr-var':'Variable name',
       'reg-obs':'📊 Observed and predicted',
       /* sidebar tooltips */
-      'tip-guia':       'Model Guide',
+      'tip-guia':       'Home and guide',
       'tip-importar':   'Import',
       'tip-mercado':    'Financial Market',
       'tip-historico':  'History',
@@ -8533,6 +8535,7 @@ window.openCurso = openCurso;
     window.shareRerender?.();
     window.friendsRerender?.();
     window.baseRerender?.();
+    window.fluxoRerender?.();
     window.compareRerender?.();
     window.linearSimpleRerender?.();
     window.linearMultipleRerender?.();

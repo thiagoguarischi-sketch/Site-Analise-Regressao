@@ -45,6 +45,7 @@ export const dwBox = (dw, ordered) => {
 export function reveal(id) {
   const e = document.getElementById(id);
   if (!e) return;
+  document.dispatchEvent(new CustomEvent('slope:result', { detail: id })); // fluxo.js recolhe os dados e mostra os atalhos
   requestAnimationFrame(() => {
     const top = e.getBoundingClientRect().top, bar = (document.querySelector('.topbar')?.offsetHeight || 0) + 12;
     if (top >= bar - 4 && top < innerHeight * 0.35) return;
