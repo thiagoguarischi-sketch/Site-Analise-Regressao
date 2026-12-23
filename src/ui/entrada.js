@@ -1,5 +1,6 @@
 // Entrada, reposicionamento (oferta rival elástica) e poder de compra (monopsônio).
 // Modelos estilizados com fórmulas fechadas ou equilíbrio numérico simples. Cálculo 100% local; premissas explícitas.
+import { note } from './conclusaoEco.js';
 import { hhi, guppi, brNum, brCol } from './antitruste.js';
 
 /* ───────────── entrada: suficiência, escala mínima viável, dano durante a defasagem ───────────── */
@@ -192,7 +193,7 @@ export function mountEntrada(root) {
         <tr><td>Suficiente (estrutura): devolve o HHI ao nível pré-fusão</td><td>exige ${sH === null ? 'inalcançável' : nf(100 * sH, 2) + '%'} de participação</td><td>${yes(sH !== null && sa >= sH)}</td></tr>
         <tr><td>Suficiente (preço): GUPPI ≤ ${nf(100 * gt, 1)}%</td><td>exige ${sG === null ? 'inalcançável' : nf(100 * sG, 2) + '%'} de participação</td><td>${yes(sG !== null && sa >= sG)}</td></tr></tbody></table></div>`;
       h += `<div class="eco-note"><b>Conclusão mecânica:</b> entrada ${prov && temp && suf ? 'provável, tempestiva e suficiente nesses números' : 'não satisfaz todos os critérios nesses números'}. Dano aproximado durante a defasagem: ${nf(harm / 1e6, 1)} mi (receita × aumento de preço × anos, só transferência). Entrada real depende de barreiras regulatórias, marca, canais e capacidade, que o modelo não vê.</div>`;
-      out.innerHTML = h;
+      out.innerHTML = h; note(out, 'entrada', { prov, temp, sufH: sH !== null && sa >= sH, sufG: sG !== null && sa >= sG, L, sa, mvs });
     } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
   };
 
@@ -215,7 +216,7 @@ export function mountEntrada(root) {
         <tr><td>Com reação da franja (ε<sub>F</sub> = ${nf(eF, 2)})</td><td>${colr(r.price_change_pct)}</td></tr>
         <tr><td>Sem reação da franja (ε<sub>F</sub> = 0)</td><td>${colr(noF.price_change_pct)}</td></tr></tbody></table></div>`;
       h += `<div class="eco-note">Elasticidade de oferta da franja que, em primeira ordem, neutraliza o aumento da margem média do setor: ε<sub>F</sub>* ≈ ${nf(eStar, 2)}. Se a reação plausível dos rivais (capacidade ociosa, reposicionamento de produtos, importações) for menor, o efeito da fusão tende a persistir. Modelo estilizado: produtos homogêneos e custos marginais constantes; para produtos diferenciados, use "Demanda e fusão".</div>`;
-      out.innerHTML = h;
+      out.innerHTML = h; note(out, 'franja', { r, noF });
     } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
   };
 
@@ -232,7 +233,7 @@ export function mountEntrada(root) {
       const hPre = 10000 * sh.reduce((a, x) => a + x * x, 0), delta = 2 * 10000 * sh[ia] * sh[ib];
       let h = `<div class="eco-kpis">${kp('HHI de compras antes', nf(hPre, 0))}${kp('ΔHHI (por participação inicial)', nf(delta, 0))}${kp('Preço pago ao fornecedor', `<b style="color:${r.price_change_pct < -0.05 ? '#ff6b8a' : '#00d4a0'}">${nf(r.price_change_pct, 2)}%</b>`)}${kp('Quantidade comprada', nf(r.quantity_change_pct, 2) + '%')}${kp('Margem de compra (markdown) das partes: antes', nf(100 * (sh[ia] + sh[ib]) / 2 / eta, 1) + '%')}</div>`;
       h += `<div class="eco-note">Se o aumento do valor do comprador fusionado (eficiência de compra) for passado ao fornecedor, o preço pago pode subir; ajuste "Ganho de valor" para testar. Resultado sensível a η: fornecedores com muitas alternativas (η alto) limitam o efeito.</div>`;
-      out.innerHTML = h;
+      out.innerHTML = h; note(out, 'compra', r);
     } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
   };
 

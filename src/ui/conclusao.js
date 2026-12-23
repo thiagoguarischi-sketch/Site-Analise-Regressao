@@ -4,11 +4,11 @@ import { esc, L, timeOrdered } from '../core/utils.js';
 import { modelName } from './comparar.js';
 
 const lang = () => (localStorage.getItem('slope-lang') === 'en' ? 'en-US' : 'pt-BR');
-const num = v => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(lang(), Math.abs(v) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 }));
-const pct = (v, d = 0) => (v * 100).toLocaleString(lang(), { maximumFractionDigits: d }) + '%';
-const part100 = r2 => (r2 > 0.995 ? L('mais de 99%', 'more than 99%') : r2 < 0.005 ? L('menos de 1%', 'less than 1%') : pct(r2));
-const b = s => `<b>${esc(s)}</b>`;
-const join = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' e ', ' and ') + a[a.length - 1]);
+export const num = v => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(lang(), Math.abs(v) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 }));
+export const pct = (v, d = 0) => (v * 100).toLocaleString(lang(), { maximumFractionDigits: d }) + '%';
+export const part100 = r2 => (r2 > 0.995 ? L('mais de 99%', 'more than 99%') : r2 < 0.005 ? L('menos de 1%', 'less than 1%') : pct(r2));
+export const b = s => `<b>${esc(s)}</b>`;
+export const join = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + L(' e ', ' and ') + a[a.length - 1]);
 
 // Passo que faz sentido na escala de X: 1 na maioria; 100 se X vai de 0 a 5.000; 0,01 se vai de 0 a 0,5
 function step(xs) {
@@ -19,11 +19,11 @@ function step(xs) {
   return { size: range >= 200 || range <= 2 ? 10 ** Math.floor(Math.log10((range || 1) / 10)) : 1, lo, hi };
 }
 const when = (name, s) => (s.binary ? L(`Quando ${b(name)} passa de 0 para 1`, `When ${b(name)} goes from 0 to 1`) : L(`Quando ${b(name)} aumenta ${num(s.size)}`, `When ${b(name)} increases by ${num(s.size)}`));
-const evidence = p => (p < 0.01 ? L('forte', 'strong') : p < 0.05 ? L('moderada', 'moderate') : L('fraca', 'weak'));
-const CAUSE = () => L('Associação não prova causa.', 'Association does not prove causation.');
+export const evidence = p => (p < 0.01 ? L('forte', 'strong') : p < 0.05 ? L('moderada', 'moderate') : L('fraca', 'weak'));
+export const CAUSE = () => L('Associação não prova causa.', 'Association does not prove causation.');
 const effect = (y, v) => L(`${b(y)} ${v >= 0 ? 'aumenta' : 'diminui'} ${num(Math.abs(v))}, em média`, `${b(y)} ${v >= 0 ? 'increases' : 'decreases'} by ${num(Math.abs(v))}, on average`);
 const between = (lo, hi) => L(`entre ${num(Math.min(lo, hi))} e ${num(Math.max(lo, hi))}`, `between ${num(Math.min(lo, hi))} and ${num(Math.max(lo, hi))}`);
-const small = n => (n < 20 ? [L(`São só ${n} observações. Use como indício, não como prova.`, `There are only ${n} observations. Treat it as a clue, not as proof.`)] : []);
+export const small = n => (n < 20 ? [L(`São só ${n} observações. Use como indício, não como prova.`, `There are only ${n} observations. Treat it as a clue, not as proof.`)] : []);
 const ROBUST = r => (r.seType ? [L(`Margens e evidência calculadas com erros robustos (${r.seType.toUpperCase()}).`, `Margins and evidence use robust errors (${r.seType.toUpperCase()}).`)] : r.bp?.p <= 0.05 ? [L('A dispersão muda ao longo dos dados. Use erros robustos para conferir as margens.', 'The spread changes along the data. Use robust errors to check the margins.')] : []);
 const EXACT = () => L('Todos os pontos caem exatamente sobre o modelo. Confira se Y não foi calculado a partir de X.', 'Every point lies exactly on the model. Check whether Y was computed from X.');
 

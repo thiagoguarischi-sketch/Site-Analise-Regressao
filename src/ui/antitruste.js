@@ -2,6 +2,7 @@
 // Cálculo 100% local no navegador (aritmética pura, sem envio de dados). As funções puras são exportadas para teste.
 
 /* ───────────────────────── cálculo (puro) ───────────────────────── */
+import { note } from './conclusaoEco.js';
 export function toShares(values) {
   const tot = values.reduce((s, v) => s + v, 0);
   if (!(tot > 0)) throw new Error('A soma dos valores deve ser positiva.');
@@ -192,10 +193,12 @@ export function mountAntitruste(root, getState) {
     if (sa.dataset.sig !== opts) { sa.innerHTML = opts; sb.innerHTML = opts; sa.dataset.sig = opts; sa.value = pa && +pa < firms.length ? pa : 0; sb.value = pb && +pb < firms.length ? pb : 1; }
     const H = hhi(shares);
     const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`;
+    let info = null;
     let h = '<div class="eco-kpis">' + kp('HHI atual', nf(H, 0)) + kp('Nº equivalente de empresas', nf(10000 / H, 2)) + kp('CR2', nf(crk(shares, 2)) + '%') + kp('CR4', nf(crk(shares, 4)) + '%') + kp('Empresas', firms.length) + '</div>';
     try {
       const m = mergerHHI(shares, +sa.value, +sb.value);
       const c = classifyCADE(m.post, m.delta), u = classifyUS2023(m.post, m.delta, m.merged_share);
+      info = { m, c, u, a: firms[+sa.value].name, z: firms[+sb.value].name };
       h += `<h4 class="eco-h">Fusão: ${esc(firms[+sa.value].name)} + ${esc(firms[+sb.value].name)}</h4>
         <div class="eco-kpis">${kp('HHI antes', nf(m.pre, 0))}${kp('HHI depois', nf(m.post, 0))}${kp('ΔHHI', nf(m.delta, 0))}${kp('Participação conjunta', nf(m.merged_share) + '%')}</div>
         <div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Referência</th><th>Resultado</th></tr></thead><tbody>
@@ -204,7 +207,7 @@ export function mountAntitruste(root, getState) {
         </tbody></table></div>
         <div class="eco-note">Critério estrutural é só triagem: ele não substitui definição de mercado relevante, efeitos unilaterais, entrada e eficiências.</div>`;
     } catch (e) { h += `<div class="eco-warn">${esc(e.message)}</div>`; }
-    out.innerHTML = h;
+    out.innerHTML = h; if (info) note(out, 'hhi', info);
   };
 
   const renderMarkets = () => {
@@ -229,6 +232,7 @@ export function mountAntitruste(root, getState) {
     rows.sort((a, b) => (a.mm === b.mm ? String(a.tt).localeCompare(String(b.tt), undefined, { numeric: true }) : String(a.mm).localeCompare(String(b.mm), undefined, { numeric: true })));
     out.innerHTML = rows.length ? `<div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Mercado</th>${tm ? '<th>Período</th>' : ''}<th>Empresas</th><th>HHI</th><th>Nº equiv.</th><th>CR4 (%)</th><th>Nível (CADE)</th></tr></thead><tbody>` +
       rows.map((r) => `<tr><td>${esc(r.mm)}</td>${tm ? `<td>${esc(r.tt)}</td>` : ''}<td>${r.N}</td><td>${nf(r.H, 0)}</td><td>${nf(r.neq, 2)}</td><td>${nf(r.cr4)}</td><td>${esc(r.c)}</td></tr>`).join('') + '</tbody></table></div>' : '<div class="eco-err">Nenhum mercado com dados válidos.</div>';
+    note(out, 'mercados', rows);
   };
 
   const renderGuppi = () => {
@@ -252,6 +256,7 @@ export function mountAntitruste(root, getState) {
       ${prop ? '<div class="eco-note">Diversão proporcional às participações (D<sub>AB</sub> = s<sub>B</sub>/(1 − s<sub>A</sub>)) onde o campo está vazio.</div>' : ''}
       <div class="eco-note">Leitura: GUPPI líquido &gt; 5% é referência usual de preocupação com aumento unilateral de preço (não é regra legal). UPP &gt; 0 indica incentivo a elevar preço após a fusão. CMCR (Werden, 1996) é a redução de custo, nos dois produtos, que mantém os preços pré-fusão.</div>
       ${(Math.max(gA, gB) > 0.05) ? '<div class="eco-warn">GUPPI acima de 5% em ao menos um produto, antes de eficiências.</div>' : ''}`;
+    note(out, 'press', { a: 'A', z: 'B', gA, gB, nA: net(gA, eA, mA), nB: net(gB, eB, mB) });
   };
 
   const renderCL = () => {
@@ -259,12 +264,12 @@ export function mountAntitruste(root, getState) {
     const t = num('#cl-t') / 100, m = num('#cl-m') / 100, e = num('#cl-e');
     if (!(t > 0) || !(m > 0) || m >= 1) { out.innerHTML = ''; return; }
     const cl = criticalLoss(t, m);
-    let h = `<div class="eco-kpis"><div class="eco-kpi"><b>Perda crítica</b><span>${nf(cl * 100, 2)}%</span></div>`;
+    let loss = null, h = `<div class="eco-kpis"><div class="eco-kpi"><b>Perda crítica</b><span>${nf(cl * 100, 2)}%</span></div>`;
     if (Number.isFinite(e) && e > 0) {
-      const loss = Math.min(1, e * t);
+      loss = Math.min(1, e * t);
       h += `<div class="eco-kpi"><b>Perda estimada</b><span>${nf(loss * 100, 2)}%</span></div></div><div class="eco-note">${loss < cl ? 'Perda estimada &lt; crítica: o aumento seria lucrativo; mercado candidato pode ser relevante.' : 'Perda estimada ≥ crítica: o aumento não é lucrativo; o mercado candidato é estreito demais (incluir substitutos).'}</div>`;
     } else h += '</div>';
-    out.innerHTML = h;
+    out.innerHTML = h; note(out, 'perda', { cl, loss, t });
   };
 
   /* ── assistente ── */
@@ -298,11 +303,12 @@ export function mountAntitruste(root, getState) {
       <div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><tbody><tr><td>CADE — Guia H: mercado ${esc(c.nivel)}</td><td>${esc(c.leitura)}</td></tr>
       <tr><td>EUA — Diretrizes 2023</td><td>${u.presumption ? 'Presunção de ilegalidade' + (u.via_hhi ? ' (via HHI)' : '') + (u.via_share ? ' (via participação)' : '') : 'Sem presunção estrutural'}</td></tr></tbody></table></div>`;
     let txt = `Fusão ${A.name} + ${B.name}: HHI ${nf(m.pre, 0)} → ${nf(m.post, 0)} (Δ ${nf(m.delta, 0)}); participação conjunta ${nf(m.merged_share)}%. CADE: mercado ${c.nivel}; ${c.leitura} EUA 2023: ${u.presumption ? 'presunção estrutural' : 'sem presunção estrutural'}.`;
+    let g = null;
     const ok = [A.p, B.p, A.m, B.m].every((x) => Number.isFinite(x)) && A.p > 0 && B.p > 0 && A.m > 0 && A.m < 1 && B.m > 0 && B.m < 1;
     if (ok) {
       const dAB = proportionalDiversion(sB, sA), dBA = proportionalDiversion(sA, sB);
       const gA = guppi({ D: dAB, m: B.m, pRatio: B.p / A.p }), gB = guppi({ D: dBA, m: A.m, pRatio: A.p / B.p });
-      const gAn = gA - eA * (1 - A.m), gBn = gB - eA * (1 - B.m);
+      const gAn = gA - eA * (1 - A.m), gBn = gB - eA * (1 - B.m); g = { a: A.name, z: B.name, gA, gB, nA: gAn, nB: gBn };
       const cA = A.p * (1 - A.m), cB = B.p * (1 - B.m); const uA = upp({ D: dAB, pB: B.p, cB, e: eA, cA }), uB = upp({ D: dBA, pB: A.p, cB: cA, e: eA, cA: cB });
       const t = (num('#aw-t') || 5) / 100; const mm = (A.m * sA + B.m * sB) / (sA + sB); const cl = criticalLoss(t, mm);
       h += `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Produto</th><th>Diversão (prop.)</th><th>GUPPI</th><th>GUPPI líq. efic.</th><th>UPP</th><th>CMCR</th></tr></thead><tbody>
@@ -313,7 +319,7 @@ export function mountAntitruste(root, getState) {
       txt += ` GUPPI: ${A.name} ${nf(gA * 100, 2)}%, ${B.name} ${nf(gB * 100, 2)}% (diversão proporcional às participações). Perda crítica para SSNIP de ${nf(t * 100, 0)}% e margem média de ${nf(mm * 100, 1)}%: ${nf(cl * 100, 2)}%.`;
     } else h += '<div class="eco-note">Sem preço e margem válidos (margem entre 0 e 100%) para as duas partes: GUPPI, UPP e perda crítica foram omitidos.</div>';
     h += '<div class="eco-note">Triagem. Diversão proporcional é uma aproximação; para diversão estimada e simulação de preços, use a aba "Demanda e fusão".</div>';
-    out.innerHTML = h; wizText = txt;
+    out.innerHTML = h; wizText = txt; note(out, 'hhi', { m, c, u, a: A.name, z: B.name, g });
   };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-aw]'); if (!b) return;

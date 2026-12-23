@@ -2,6 +2,7 @@
 // efeitos fixos, erros-padrão robustos/clusterizados, DiD + Event Study e tabela multi-modelo.
 // O cálculo roda no servidor local (/api/econometria/*); este módulo só monta a interface.
 
+import { ecoBlock, note } from './conclusaoEco.js';
 import { db } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
 import { mountAntitruste } from './antitruste.js';
@@ -592,6 +593,7 @@ async function runReg() {
         <button class="btn-ghost" data-act="script-r-last">Script R</button></div>
       <div class="eco-note">Na conta ficam o modelo e os resultados. As linhas da base não são enviadas.</div>
       ${glm ? '' : robustBlockHTML(res, isIV)}</div>`;
+    note(out, 'reg', res);
     mountPost($('#eco-postout'), lastRegReq, res); checkSaved(modelRecord(res, ''), spec);
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
@@ -877,7 +879,7 @@ function renderDidResult() {
     <div class="eco-scroll" style="max-height:340px;margin-top:10px"><table class="eco-tbl"><thead><tr><th>Período relativo</th><th>Coef.</th><th>Erro-padrão</th><th>p-valor</th><th>IC 95%</th><th>Obs. tratadas</th></tr></thead><tbody>
     ${res.event_study.periods.map((p) => `<tr><td>${p.k}${p.ref ? ' (ref.)' : ''}</td><td>${p.coef === null ? '–' : fmt(p.coef, 4) + `<i class="st">${stars(p.p)}</i>`}</td><td>${p.ref ? '–' : fmt(p.se, 4)}</td><td>${p.ref ? '–' : fmtP(p.p)}</td><td>${p.coef === null || p.ref ? '–' : `[${fmt(p.ci_low, 4)}; ${fmt(p.ci_high, 4)}]`}</td><td>${p.n_treated_obs}</td></tr>`).join('')}
     </tbody></table></div></div>`;
-  out.innerHTML = h;
+  out.innerHTML = h; note(out, 'did', res);
   drawEventChart();
 }
 
@@ -919,7 +921,7 @@ function buildCompareTable(opts = {}) {
 // Para o relatório: só modelos da base atual, salvo se o usuário pedir todos
 function compareForReport(all) {
   const ms = all || !S.cols.length ? models : models.filter((m) => m.base === S.base);
-  return ms.length ? compareHTML(buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3), models: ms })) : '';
+  return ms.length ? ecoBlock('tabela', { models: ms }) + compareHTML(buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3), models: ms })) : '';
 }
 function compareHTML(t, forFile = false) {
   const cols = t.header.length;

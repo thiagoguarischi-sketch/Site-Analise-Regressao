@@ -1,6 +1,7 @@
 // Relatório com prévia + registro de execuções. Tudo local (localStorage + download); nada é enviado a terceiros.
 // O texto segue a aba de origem: geral no Construtor, parecer no Antitruste.
 
+import { plainBlock } from './conclusaoEco.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { buildDocx, buildLatex, toBlocks } from './parecer.js';
 import { CAUSAL_SOURCES } from './causal.js';
@@ -90,7 +91,7 @@ function capture(sel) {
   clone.querySelectorAll('.eco-modelrow,label').forEach((n) => n.remove());
   clone.querySelectorAll('details').forEach((n) => { if (n.querySelector('pre') && !n.querySelector('table')) n.remove(); });
   clone.querySelectorAll('button,select,input,label.f,.eco-row,[data-dm],[data-md],[data-mk]').forEach((n) => { if (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'BUTTON') n.remove(); });
-  return clone.innerHTML;
+  return plainBlock(el) + clone.innerHTML;
 }
 const available = (mode, compare) => SOURCES.filter((x) => mode === 'a' || x.m).map((x) => ({ ...x, html: x.cmp ? compare() : capture(x.sel) })).filter((x) => x.html).map((x) => ({ ...x, k: x.k !== 'reg' ? x.k : /IV \/ 2SLS/.test(x.html) ? 'iv' : /data-fam="qreg"/.test(x.html) ? 'qr' : /data-fam="tobit"/.test(x.html) ? 'tob' : /data-fam="re"/.test(x.html) ? 're' : /data-fam="gmm"/.test(x.html) ? 'gmm' : /data-fam=/.test(x.html) ? 'glm' : 'reg' }));
 

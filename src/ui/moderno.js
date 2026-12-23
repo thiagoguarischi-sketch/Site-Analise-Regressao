@@ -1,6 +1,7 @@
 // DiD moderno (Callaway-Sant'Anna, Sun-Abraham) e Controle Sintético.
 // Cálculo no servidor local (/api/econometria/did-modern e /synth); este módulo monta a interface.
 
+import { note } from './conclusaoEco.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -146,7 +147,7 @@ export function mountModerno(root, ctx) {
       h += '<h4 class="eco-h">Efeito por coorte (média dos períodos pós)</h4><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Coorte (início)</th><th>Unidades</th><th>Efeito</th><th>EP</th><th>p-valor</th><th>IC 95%</th></tr></thead><tbody>' +
         res.by_group.map((g) => `<tr><td>${esc(g.group)}</td><td>${g.n_units}</td>${rowCI(g)}</tr>`).join('') + '</tbody></table></div>';
     }
-    out.innerHTML = h + '</div>';
+    out.innerHTML = h + '</div>'; note(out, 'cs', res);
     const cv = $('#md-evchart', root);
     if (cv && ctx.chartConfig) lineChart(cv, ctx.chartConfig(res, false));
   };
@@ -158,7 +159,7 @@ export function mountModerno(root, ctx) {
     out.innerHTML = '<div class="eco-note">Estimando…</div>';
     try {
       const res = await ctx.api(est === 'cs' ? '/did-cs' : '/did-sa', { dados: { columns: ctx.columnsPayload([p.unit, p.time, p.outcome, p.gname]) }, params: p });
-      lastDid = res; renderDid(res);
+      res._y = p.outcome; lastDid = res; renderDid(res);
     } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
   };
 
@@ -174,7 +175,7 @@ export function mountModerno(root, ctx) {
       <div class="eco-note">Gráfico 2: diferença (tratado − sintético). Linhas cinzas: placebos (doadores tratados como falsos tratados).</div>
       <h4 class="eco-h">Pesos dos doadores</h4><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Doador</th><th>Peso</th></tr></thead><tbody>${r.weights.map((w) => `<tr><td>${esc(w.unit)}</td><td>${nf(w.weight, 4)}</td></tr>`).join('')}</tbody></table></div>
       <div class="eco-row" style="margin-top:8px"><button class="btn-ghost" data-md="sc-csv">Baixar trajetórias (CSV)</button></div></div>`;
-    out.innerHTML = h;
+    out.innerHTML = h; note(out, 'sc', r);
     const c = themeColors(); const labels = r.times;
     const axes = (yt) => ({ x: { ticks: { color: c.txt }, grid: { color: c.grid }, title: { display: true, text: 'Tempo', color: c.txt } }, y: { ticks: { color: c.txt }, grid: { color: c.grid }, title: { display: !!yt, text: yt, color: c.txt } } });
     const vline = { id: 'tline', afterDraw(ch) { const { ctx: g, scales: { x }, chartArea: a } = ch; const i = labels.indexOf(r.treat_time); if (i < 0) return; const px = x.getPixelForValue(i); g.save(); g.strokeStyle = c.mute; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(px, a.top); g.lineTo(px, a.bottom); g.stroke(); g.restore(); } };

@@ -1,6 +1,7 @@
 // Regressão descontínua (corte) e pareamento de tratados com não tratados parecidos.
 // Cálculo no servidor (/api/econometria/rd e /match); aqui só a interface.
 
+import { note } from './conclusaoEco.js';
 import { axis, chartBase, colors, rgba } from './leitura.js';
 
 const $ = (s, r) => (r || document).querySelector(s);
@@ -97,7 +98,7 @@ function show(k) {
 async function run(k, path, params, cols, draw) {
   const out = $(`#ca-${k}-out`, R0); if (!C.getS().cols.length) { C.toast('Carregue dados primeiro.', 'err'); return; }
   out.innerHTML = '<div class="eco-note">Estimando…</div>'; last[k] = null;
-  try { const r = await C.api(path, { dados: { columns: C.columnsPayload([...new Set(cols.filter(Boolean))]) }, params }); last[k] = r; draw(out, r); } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
+  try { const r = await C.api(path, { dados: { columns: C.columnsPayload([...new Set(cols.filter(Boolean))]) }, params }); last[k] = r; draw(out, r); note(out, k, r); } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
 const foot = (k) => `<div class="eco-row" style="margin-top:14px"><button type="button" class="btn-primary" data-ca="add" data-k="${k}">Adicionar à tabela comparativa</button><button type="button" class="btn-ghost" data-ca="stata" data-k="${k}">Script Stata</button><button type="button" class="btn-ghost" data-ca="r" data-k="${k}">Script R</button></div>`;
 const warns = (r) => r.warnings.map((w) => `<div class="eco-warn">${esc(w)}</div>`).join('');

@@ -1,3 +1,4 @@
+import { note } from './conclusaoEco.js';
 import { brNum } from './antitruste.js';
 // Mercado relevante: correlação de preços, raiz unitária (ADF), cointegração (Engle-Granger),
 // razão de preços e Elzinga-Hogarty. Séries: uma coluna numérica por produto/região, em ordem cronológica.
@@ -53,7 +54,7 @@ export function mountMercado(root, ctx) {
     const o = $('#eh-out', root); const v = { production: num('#eh-p'), consumption: num('#eh-c'), imports: num('#eh-m'), exports: num('#eh-x') };
     if (!(v.production > 0 && v.consumption > 0 && v.imports >= 0 && v.exports >= 0)) { o.innerHTML = ''; return; }
     const r = elzingaHogarty(v);
-    o.innerHTML = `<div class="eco-kpis"><div class="eco-kpi"><b>LIFO</b><span>${nf(100 * r.lifo, 1)}%</span></div><div class="eco-kpi"><b>LOFI</b><span>${nf(100 * r.lofi, 1)}%</span></div><div class="eco-kpi"><b>Conclusão</b><span>${esc(r.verdict)}</span></div></div>`;
+    o.innerHTML = `<div class="eco-kpis"><div class="eco-kpi"><b>LIFO</b><span>${nf(100 * r.lifo, 1)}%</span></div><div class="eco-kpi"><b>LOFI</b><span>${nf(100 * r.lofi, 1)}%</span></div><div class="eco-kpi"><b>Conclusão</b><span>${esc(r.verdict)}</span></div></div>`; note(o, 'fluxo', r);
   };
   const refresh = () => {
     const S = ctx.getS(); const nums = S.cols.filter((c) => S.types[c] === 'num');
@@ -76,14 +77,15 @@ export function mountMercado(root, ctx) {
     out.innerHTML = '<div class="eco-note">Analisando…</div>';
     try {
       const r = await ctx.api('/market', { dados: { columns: ctx.columnsPayload(series) }, params: { series, log: $('#mk-log', root).checked } });
+      const seen = [];
       let h = `<div class="card"><div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">✅</div><span>Resultado (${r.n} observações)</span></div><div class="eco-note">${esc(r.note)}</div>`;
       h += matrix(r.series, r.corr_diffs, 'Correlação das variações (mais confiável: evita correlação espúria de tendências)') + matrix(r.series, r.corr_levels, 'Correlação em níveis');
       h += '<h4 class="eco-h">Raiz unitária (ADF, com constante)</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Série</th><th>ADF nível</th><th>p-valor</th><th>Lags</th><th>ADF 1ª diferença</th><th>p-valor</th><th>Leitura</th></tr></thead><tbody>' +
         r.adf.map((a) => `<tr><td>${esc(a.name)}</td><td>${nf(a.level.stat, 3)}</td><td>${pf(a.level.p)}</td><td>${a.level.lags}</td><td>${nf(a.diff.stat, 3)}</td><td>${pf(a.diff.p)}</td><td>${a.level.p >= 0.05 && a.diff.p < 0.05 ? 'I(1): tem raiz unitária' : a.level.p < 0.05 ? 'Estacionária em nível' : 'Inconclusivo'}</td></tr>`).join('') + '</tbody></table></div>';
       h += '<h4 class="eco-h">Pares: cointegração e razão de preços</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Par</th><th>Corr. variações</th><th>Engle-Granger</th><th>p-valor</th><th>ADF razão</th><th>p-valor</th><th>Evidência</th></tr></thead><tbody>' +
-        r.pairs.map((p) => { const i1 = (n) => { const a = r.adf.find((x) => x.name === n); return a.level.p >= 0.05; }; const ok = i1(p.a) && i1(p.b); const v = verdict(p, ok); return `<tr><td>${esc(p.a)} × ${esc(p.b)}</td><td>${nf(p.corr_diff, 3)}</td><td>${ok ? nf(p.eg.stat, 3) : 'n/a'}</td><td>${ok ? pf(p.eg.p) : '–'}</td><td>${p.ratio_adf ? nf(p.ratio_adf.stat, 3) : '–'}</td><td>${p.ratio_adf ? pf(p.ratio_adf.p) : '–'}</td><td title="${esc(v[1])}"><b>${v[0]}</b></td></tr>`; }).join('') + '</tbody></table></div>';
+        r.pairs.map((p) => { const i1 = (n) => { const a = r.adf.find((x) => x.name === n); return a.level.p >= 0.05; }; const ok = i1(p.a) && i1(p.b); const v = verdict(p, ok); seen.push({ a: p.a, b: p.b, v: v[0] }); return `<tr><td>${esc(p.a)} × ${esc(p.b)}</td><td>${nf(p.corr_diff, 3)}</td><td>${ok ? nf(p.eg.stat, 3) : 'n/a'}</td><td>${ok ? pf(p.eg.p) : '–'}</td><td>${p.ratio_adf ? nf(p.ratio_adf.stat, 3) : '–'}</td><td>${p.ratio_adf ? pf(p.ratio_adf.p) : '–'}</td><td title="${esc(v[1])}"><b>${v[0]}</b></td></tr>`; }).join('') + '</tbody></table></div>';
       h += '<div class="eco-note">Cointegração de Engle-Granger (só faz sentido se as duas séries são I(1); resíduo com ADF sem constante, valor-p de MacKinnon) e ADF da razão log(A/B). Se os preços são I(1), a correlação em níveis pode ser espúria; prefira as variações e a cointegração. Evidência estatística de co-movimento não prova substituibilidade: combine com o teste do monopolista hipotético e com evidências de demanda.</div></div>';
-      out.innerHTML = h;
+      out.innerHTML = h; note(out, 'precos', { pairs: seen });
     } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
   };
   root.addEventListener('click', (e) => {

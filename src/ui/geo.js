@@ -1,6 +1,7 @@
 // Mercado geográfico por distância: áreas locais ao redor de cada estabelecimento, HHI local por raio,
 // sobreposição entre as partes e raio de influência (percentis de deslocamento dos clientes).
 // Cálculo 100% local no navegador. A distância é em linha reta (círculo máximo); não é tempo de viagem.
+import { note } from './conclusaoEco.js';
 import { classifyCADE } from './antitruste.js';
 
 /* ───────────── cálculo (puro) ───────────── */
@@ -218,7 +219,7 @@ export function mountGeo(root, ctx) {
       h += '<div class="eco-note">Os raios de 80%/90% resumem de onde vêm os clientes observados; não definem, sozinhos, o mercado relevante. Compare com os raios testados acima e com o teste do monopolista hipotético.</div>';
     }
     h += '<div class="eco-note">Limitações: distância em linha reta (use o fator de rota ou dados de tempo de viagem para corrigir); sem diferenciação de qualidade, preço ou capacidade além do peso informado; não considera barreiras geográficas (rios, vias) nem entrada. É triagem de sobreposição local, não prova de efeito anticompetitivo.</div>';
-    out.innerHTML = h;
+    out.innerHTML = h; note(out, 'geo', { res, A, B, cat });
   };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-geo]'); if (!b) return; const a = b.dataset.geo;

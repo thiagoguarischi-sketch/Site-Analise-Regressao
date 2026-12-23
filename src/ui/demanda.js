@@ -1,6 +1,7 @@
 // Demanda logit / nested logit com IV, elasticidades, diversão e simulação de fusão.
 // O cálculo roda no servidor local (/api/econometria/demand).
 
+import { note } from './conclusaoEco.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -170,7 +171,7 @@ export function mountDemanda(root, ctx) {
         <div id="dm-remout">${lastRem ? remHTML(lastRem) : ''}</div>`;
     }
     h += '</div>';
-    out.innerHTML = h;
+    out.innerHTML = h; note(out, 'demanda', { res, merger: res.merger || lastMerger, hmt: lastHmt, grid: lastGrid, coord: lastCoord, rem: lastRem });
   };
 
   function remHTML(r) {

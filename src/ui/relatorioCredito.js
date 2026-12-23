@@ -1,6 +1,7 @@
 // Subaba "Relatório" do Risco de Crédito: documento do modelo, autocontido, para imprimir (PDF) ou baixar em HTML.
 // Só apresenta o que já foi calculado nas outras abas; o parecer é sempre do autor, nunca automático.
 
+import { ecoBlock } from './conclusaoEco.js';
 import { esc } from '../core/utils.js';
 import { stressReport } from './estresse.js';
 
@@ -59,6 +60,7 @@ export function buildReport({ r, sc, el, cap, st, elCfg, rep, name, coefReading,
   S.push(`<header><h1>${esc(name || 'Modelo de PD')}</h1><div class="sub">Relatório de modelo de risco de crédito</div>
     ${r.demo ? '<div class="tag">Dados fictícios: não use para decisão real</div>' : ''}
     ${table(['Campo', 'Informação'], [['Autor', esc(rep.author) || 'não informado'], ['Data', date.toLocaleDateString(document.documentElement.lang || 'pt-BR')], ['Identificador do modelo', id], ['Fonte dos dados', src], ['Parecer do autor', `<b>${esc(OPINIONS[rep.opinion])}</b>`]], 'txt')}</header>`);
+  S.push(ecoBlock('credito', { r, el, cap }).replace(/h4>/g, 'h3>'));
   S.push(h2('Resumo') + ul([
     `O modelo estima a probabilidade de <b>${esc(r.target)} = ${esc(r.event)}</b> com ${int(arr(r.vars).length)} variáveis e ${int(r.n)} clientes.`, ...valReading,
     ...(sc ? [`O scorecard tem AUC de ${nf(main(sc).auc)} ${t ? 'no teste' : 'na estimação'}, contra ${nf(m.auc)} do modelo de PD.`] : []),

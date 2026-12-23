@@ -1,6 +1,7 @@
 // Refaz a conta de uma análise salva sem mexer nas abas: serve à comparação lado a lado e ao relatório do projeto.
 import { analyze } from '../services/computeService.js';
 import { plainLines } from './conclusao.js';
+import { savedBlock } from './conclusaoEco.js';
 import { chartImage } from './relatorio.js';
 import { createObsVsFitChart, createScatterWithLine } from '../charts/scatterPlot.js';
 import { createPolynomialCurve, createQuantileBand, createROC } from '../charts/dashboardCharts.js';
@@ -76,7 +77,7 @@ function picture(x) {
 
 // Parte de uma análise no relatório do projeto: conclusão, gráfico e coeficientes. Uma falha não derruba o relatório
 export async function sectionHTML(a) {
-  if (!canRecalc(a)) return '';
+  if (!canRecalc(a)) return savedBlock(a);
   let x; try { x = await recalc(a); } catch (e) { return `<p class="note">${esc(e.message)}</p>`; }
   const lines = plainLines(x.kind, x.res), c = coefsOf(x), se = c.some(r => r.se != null);
   let img = ''; try { img = picture(x); } catch (e) { console.warn('gráfico do relatório:', e); }

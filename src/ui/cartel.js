@@ -1,6 +1,7 @@
 // Triagem de cartel: nível de preço, dispersão, volatilidade, sincronia e estabilidade de participações.
 // Cálculo no servidor local (/api/econometria/screens). Triagem não é prova de conluio.
 
+import { note } from './conclusaoEco.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toLocaleString(document.documentElement.lang || 'pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -68,7 +69,7 @@ export function mountCartel(root, ctx) {
     }
     if (r.scan) h += `<h4 class="eco-h">Varredura de datas (exploratória)</h4><div class="eco-scroll"><table class="eco-tbl"><thead><tr><th>Data</th><th>Δ ln preço</th><th>p</th><th>Δ CV</th><th>p</th><th>Razão de variâncias</th><th>p</th></tr></thead><tbody>${r.scan.map((s) => `<tr><td>${esc(s.t)}</td><td>${nf(s.dp, 4)}</td><td>${pf(s.p_price)}</td><td>${nf(s.dcv, 4)}</td><td>${pf(s.p_cv)}</td><td>${nf(s.var_ratio, 3)}</td><td>${pf(s.p_var)}</td></tr>`).join('')}</tbody></table></div><div class="eco-note">Escolher a data com melhor resultado infla falsos positivos; use só para localizar candidatas e depois justifique a data por evidência externa.</div>`;
     h += `<div class="eco-note">${esc(r.note)} Testes t de Welch sobre séries por período; o teste de variância trata Δln preço entre empresas como independentes (aproximação).</div></div>`;
-    out.innerHTML = h;
+    out.innerHTML = h; note(out, 'cartel', r);
   };
 
   root.addEventListener('click', async (e) => {
