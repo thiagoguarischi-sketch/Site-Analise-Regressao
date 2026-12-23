@@ -1,0 +1,55 @@
+# Compara os cálculos do site com NIST, R e Python a cada mudança que possa afetar um resultado.
+name: Validação dos cálculos
+
+on:
+  push:
+    branches: [main]
+    paths: &arquivos
+      - 'server/compute/**'
+      - 'server/routes/compute.js'
+      - 'server/package*.json'
+      - 'src/core/statistics.js'
+      - 'src/core/expr.js'
+      - 'dados/**'
+      - 'validacao/**'
+      - '.github/workflows/validacao.yml'
+  pull_request:
+    paths: *arquivos
+  workflow_dispatch: # botão "Run workflow" na aba Actions
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validacao-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: validacao/requirements.txt
+      - name: Instalar R
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends r-base-dev r-cran-{lmtest,sandwich,plm,mass,survival,quantreg,aer,jsonlite,matching,tseries,proc,numderiv,bayesm,rcpp}
+          sudo Rscript -e 'options(HTTPUserAgent = sprintf("R/%s R (%s)", getRversion(), paste(getRversion(), R.version$platform, R.version$arch, R.version$os))); install.packages("fixest", repos = "https://packagemanager.posit.co/cran/__linux__/noble/latest"); library(fixest)'
+      - name: Instalar pacotes de Python e do servidor
+        run: |
+          pip install -q -r validacao/requirements.txt
+          npm ci --prefix server --no-audit --no-fund
+      - name: Comparar os cálculos
+        run: python validacao/rodar_tudo.py
+        env:
+          PARALELO: 4
