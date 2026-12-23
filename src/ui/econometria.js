@@ -15,6 +15,8 @@ import { mountEntrada } from './entrada.js';
 import { initHelp } from './ajuda.js';
 import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
 import { mountValidacao } from './validacao.js';
+import { isDateCol } from './datas.js';
+import { columnFor, mergeSeries, refresh } from '../core/juntar.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
 import { identsOf, readIV, splitTop } from '../core/expr.js';
 import { B, BUILDER_CSS, FAMILIES, builderHTML, createVar, dataEdited, exportSpec, renameInBuilder, renderBuilder, resetBuilder, setupBuilder, specCols, specParams, varsReady } from './construtor.js';
@@ -150,7 +152,7 @@ function setTable(rows) {
     if (allNum) { data[name] = raw.map((v) => (isMiss(v) ? null : read(v))); types[name] = 'num'; }
     else { data[name] = raw.map((v) => (isMiss(v) ? null : String(v).trim())); types[name] = 'cat'; }
   }
-  S.fileName = ''; S.labels = Object.fromEntries(cols.map((c, j) => [c, String(header[j] ?? '').trim() || c])); // nome original, para as outras abas
+  S.sgs = []; S.fileName = ''; S.labels = Object.fromEntries(cols.map((c, j) => [c, String(header[j] ?? '').trim() || c])); // nome original, para as outras abas
   S.cols = cols; S.data = data; S.types = types; S.n = body.length; S.typed = new Set(); S.gen = []; S.base = baseId(); S.epoch++;
   clearOutputs();
   resetBuilder();
@@ -222,7 +224,7 @@ function blankTable() {
   S.cols = rows[0].slice(); S.data = {}; S.types = {};
   S.cols.forEach((c) => { S.data[c] = new Array(20).fill(null); S.types[c] = 'num'; });
   S.types.grupo = 'cat';
-  S.labels = {}; S.fileName = ''; S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; S.epoch++; clearOutputs();
+  S.sgs = []; S.labels = {}; S.fileName = ''; S.n = 20; S.typed = new Set(); S.gen = []; S.base = `nova-${Date.now()}`; S.epoch++; clearOutputs();
   resetBuilder(); renderAll();
 }
 
@@ -320,15 +322,17 @@ function skeleton() {
       </details>
       <p class="eco-note">Nomes de colunas são ajustados para letras, números e "_" (ex.: "Receita Líquida" → Receita_Liquida). Colunas de texto viram categorias. Células vazias, NA e "." são faltantes.</p>
       <details style="margin-top:10px"><summary>Importar de fonte oficial (BCB, IBGE, ANP, ANAC, dados.gov.br)</summary>
-        <div class="eco-note" style="margin:6px 0">O servidor local baixa o arquivo de endereços <b>*.gov.br</b> (https) e carrega na tabela, substituindo os dados atuais. Para ANP/ANAC/dados.gov.br, cole o link direto do CSV ou JSON.</div>
+        <div class="eco-note" style="margin:6px 0">O servidor local baixa o arquivo de endereços <b>*.gov.br</b> (https) e carrega na tabela. Séries do Banco Central podem ser somadas à base, juntas pela data. Para ANP/ANAC/dados.gov.br, cole o link direto do CSV ou JSON.</div>
         <div class="eco-grid2">
           <label class="f">Fonte<select id="eco-imp-kind"><option value="sgs">Banco Central — série SGS</option><option value="url">URL direta (CSV/JSON) — inclui IBGE SIDRA, ANP, ANAC</option></select></label>
-          <label class="f imp-sgs">Código da série SGS (ex.: 433 = IPCA mensal)<input id="eco-imp-code" type="text" value="433"></label>
+          <label class="f imp-sgs">Códigos das séries SGS, separados por vírgula<input id="eco-imp-code" type="text" value="433"></label>
           <label class="f imp-sgs">Data inicial (dd/mm/aaaa)<input id="eco-imp-from" type="text" value="01/01/2020"></label>
           <label class="f imp-sgs">Data final (dd/mm/aaaa)<input id="eco-imp-to" type="text" value="31/12/2024"></label>
+          <label class="f imp-sgs">Se uma série for diária e outra mensal<select id="eco-imp-agg"><option value="mean">Média do período</option><option value="last">Último valor do período</option><option value="sum">Soma do período</option></select></label>
+          <div class="imp-sgs eco-chips" style="grid-column:1/-1">${SGS.map(([c, , t]) => `<button type="button" class="base-chip${c === '433' ? ' on' : ''}" data-act="imp-code" data-code="${c}">${t}</button>`).join('')}</div>
           <label class="f imp-url" style="grid-column:1/-1;display:none">URL (https://…gov.br/…)<input id="eco-imp-url" type="text" placeholder="https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/2266/p/all"></label>
         </div>
-        <div class="eco-row" style="margin-top:8px"><button class="btn-primary" data-act="import-official">Baixar e carregar</button></div>
+        <div class="eco-row" style="margin-top:8px"><button class="btn-primary imp-sgs" data-act="import-add">Adicionar à base</button><button class="btn-ghost imp-sgs" data-act="import-official">Substituir a base</button><button class="btn-primary imp-url" style="display:none" data-act="import-official">Baixar e carregar</button></div>
       </details>
       <div id="eco-gridwrap" style="margin-top:10px"></div>
     </div>
@@ -584,15 +588,63 @@ async function runReg() {
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }
 }
 
-async function importOfficial() {
-  const kind = $('#eco-imp-kind').value;
-  const params = kind === 'sgs' ? { preset: 'sgs', code: $('#eco-imp-code').value, from: $('#eco-imp-from').value.trim(), to: $('#eco-imp-to').value.trim() } : { url: $('#eco-imp-url').value.trim() };
-  toast('Baixando…');
+// Séries mais usadas do Banco Central: [código, nome da coluna, rótulo]
+const SGS = [['4390', 'Selic_mes', 'Selic no mês (%)'], ['4189', 'Selic_ano', 'Selic ao ano (%)'], ['432', 'Selic_meta', 'Meta da Selic, diária'], ['433', 'IPCA', 'IPCA no mês (%)'], ['189', 'IGPM', 'IGP-M no mês (%)'], ['3698', 'Dolar', 'Dólar, média do mês'], ['24364', 'IBC_Br', 'IBC-Br (atividade)'], ['24369', 'Desemprego', 'Desemprego (%)']];
+const impCodes = () => [...new Set($('#eco-imp-code').value.split(/[\s,;]+/).filter(Boolean))];
+const markCodes = () => { const on = impCodes(); $$('[data-act="imp-code"]').forEach((b) => b.classList.toggle('on', on.includes(b.dataset.code))); };
+
+async function importOfficial(add) {
+  const num = (v) => v.toLocaleString(document.documentElement.lang || 'pt-BR');
   try {
-    const r = await api('/import-url', { params });
-    setTable(r.kind === 'rows' ? r.rows : parseDelimited(r.text));
-    toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${S.n.toLocaleString(document.documentElement.lang || 'pt-BR')} linhas, ${S.cols.length} colunas.`);
+    if ($('#eco-imp-kind').value !== 'sgs') {
+      toast('Baixando…');
+      const r = await api('/import-url', { params: { url: $('#eco-imp-url').value.trim() } });
+      setTable(r.kind === 'rows' ? r.rows : parseDelimited(r.text));
+      toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${num(S.n)} linhas, ${S.cols.length} colunas.`);
+      return;
+    }
+    const codes = impCodes(), agg = $('#eco-imp-agg').value, from = $('#eco-imp-from').value.trim(), to = $('#eco-imp-to').value.trim();
+    if (!codes.length) throw new Error('Informe ao menos um código de série.');
+    if (codes.length > 10) throw new Error('Baixe até 10 séries por vez.');
+    const full = S.cols.some((c) => S.data[c].some((v) => v !== null && v !== '')), date = add && full ? S.cols.find((c) => isDateCol({ name: c, type: S.types[c], values: S.data[c] })) : null;
+    if (add && full && !date) throw new Error('A base atual não tem coluna de data para juntar. Use "Substituir a base".');
+    toast('Baixando…');
+    const epoch = S.epoch, rev = S.rev, got = [];
+    for (const code of codes) { // baixa tudo antes de mexer na base: se uma falhar, nada muda
+      let r; try { r = await api('/import-url', { params: { preset: 'sgs', code, from, to } }); } catch (e) { throw new Error(`Série ${code}: ${e.message}`); }
+      const h = r.rows?.[0] || [], d = h.indexOf('data'), v = h.indexOf('valor');
+      if (d < 0 || v < 0 || r.rows.length < 2) throw new Error(`Série ${code}: sem valores no período.`);
+      const known = SGS.find((x) => x[0] === code);
+      got.push({ name: `${known ? known[1] : 'Serie'}_${code}`, label: known ? known[2].replace(', diária', '') : `Série SGS ${code}`, rows: r.rows.slice(1).map((x) => [x[d], isMiss(x[v]) ? null : toNum(x[v])]) });
+    }
+    if (epoch !== S.epoch || rev !== S.rev) throw new Error('Os dados mudaram durante o download. Tente de novo.');
+    // Base só com séries do Banco Central: junta por data. Outra base: as linhas dela ficam como estão e a série entra como coluna
+    const pure = date && !S.gen.length && S.cols.every((c) => c === date || (S.sgs || []).includes(c));
+    if (date && !pure) { addSeries(date, got, agg); return; }
+    const old = pure ? S.cols.filter((c) => c !== date).map((c) => ({ name: c, label: S.labels?.[c] || c, rows: S.data[date].map((d, i) => [d, S.data[c][i]]) })) : [];
+    const again = (o) => { const g = got.find((x) => x.name === o.name); return g ? { ...g, rows: refresh(o.rows, g.rows) } : o; };
+    const all = [...old.map(again), ...got.filter((g) => !old.some((o) => o.name === g.name))], m = mergeSeries(all, agg);
+    if (m.rows.length < 2) throw new Error('Nenhum valor no período.');
+    setTable(m.rows);
+    S.sgs = all.map((s) => s.name); all.forEach((s) => { S.labels[s.name] = s.label; });
+    S.fileName = `Banco Central, SGS ${S.sgs.map((n) => n.split('_').pop()).join(', ')}`;
+    const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
+    toast(e ? `${all.length} series in the dataset, ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`);
   } catch (err) { toast(err.message, 'err'); }
+}
+function addSeries(date, got, agg) {
+  const cols = got.map((g) => ({ ...g, ...columnFor(S.data[date], g.rows, agg) })), none = cols.find((c) => !c.found);
+  if (none) throw new Error(`Série ${none.name.split('_').pop()}: nenhuma data em comum com a base.`);
+  if (S.cols.length + cols.filter((c) => !S.cols.includes(c.name)).length > MAX_COLS) throw new Error(`Máximo de ${MAX_COLS} colunas.`);
+  cols.forEach((c) => {
+    if (!S.cols.includes(c.name)) S.cols.push(c.name);
+    S.data[c.name] = c.values; S.types[c.name] = 'num'; S.typed.delete(c.name); (S.labels ||= {})[c.name] = c.label;
+  });
+  S.sgs = [...new Set([...(S.sgs || []), ...cols.map((c) => c.name)])]; S.base = baseId(); S.epoch++;
+  clearOutputs(); renderAll(); dataLoaded();
+  const rep = cols.filter((c) => c.repeats).map((c) => c.name).join(', '), gaps = Math.max(...cols.map((c) => S.n - c.found));
+  toast(isEn() ? `${cols.length} series added by column ${date}.${gaps ? ` Up to ${gaps} rows with no value.` : ''}${rep ? ` ${rep}: value repeated within the period.` : ''}`
+    : `${cols.length} série(s) somada(s) à base pela coluna ${date}.${gaps ? ` Até ${gaps} linha(s) sem valor.` : ''}${rep ? ` ${rep}: valor repetido dentro do período.` : ''}`);
 }
 
 async function robustRun(kind) {
@@ -1046,7 +1098,9 @@ function onClick(e) {
     }
     case 'rm-model': models.splice(+btn.dataset.i, 1); saveModels(); renderCompare(); break;
     case 'clear-models': models = []; saveModels(); renderCompare(); break;
-    case 'import-official': importOfficial(); break;
+    case 'import-official': importOfficial(false); break;
+    case 'import-add': importOfficial(true); break;
+    case 'imp-code': { const c = btn.dataset.code, l = impCodes(); $('#eco-imp-code').value = (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]).join(', '); markCodes(); break; }
     case 'robust-ar': case 'robust-wild': robustRun(btn.dataset.act); break;
     case 'script-stata-last': case 'script-r-last': if (lastReg) exportScript(btn.dataset.act.includes('stata') ? 'stata' : 'r', [modelRecord(lastReg, 'modelo')]); break;
     case 'script-stata': exportScript('stata', models); break;
@@ -1064,6 +1118,7 @@ function onClick(e) {
 
 function onChange(e) {
   const t = e.target; onPostChange(e);
+  if (t.id === 'eco-imp-code') { markCodes(); return; }
   if (t.id === 'eco-imp-kind') { const u = t.value === 'url'; document.querySelectorAll('.imp-sgs').forEach((x) => { x.style.display = u ? 'none' : ''; }); document.querySelectorAll('.imp-url').forEach((x) => { x.style.display = u ? '' : 'none'; }); return; }
   if (t.id === 'eco-file' && t.files[0]) { importFile(t.files[0]); t.value = ''; return; }
   if (t.dataset && t.dataset.r !== undefined) { setCell(+t.dataset.r, +t.dataset.c, t.value); dataEdited(); dataChanged(); return; }
@@ -1126,7 +1181,7 @@ const draftFields = (sel) => $$(`${sel} :is(input, select, textarea)[id]`).filte
 export function ecoDraft() {
   const f = {};
   for (const [sub, sel] of Object.entries(DRAFT_ROOTS)) { const l = draftFields(sel); if (l.length) f[sub] = l.map((e) => [e.id, ['checkbox', 'radio'].includes(e.type) ? e.checked : e.value]); }
-  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base, labels: S.labels, fileName: S.fileName } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
+  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base, labels: S.labels, fileName: S.fileName, sgs: S.sgs } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
 }
 export function restoreEco(d) {
   if (d.data) {
