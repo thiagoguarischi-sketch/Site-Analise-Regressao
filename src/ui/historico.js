@@ -5,6 +5,9 @@ import { hasBase, shareTable } from './base.js';
 import { modelReport } from './relatorioModelos.js';
 import { detailPairs, kindName } from './modals.js';
 import { showToast } from './notifications.js';
+import { canRecalc, recalc, sectionHTML } from './recalculo.js';
+import { compareSaved } from './compararSalvas.js';
+import { reuse, refreshSaved } from './reusar.js';
 import { duplicateAnalysis, fetchAnalysis, getProject, patchAnalysis, renameProject, saveAnalysisRequest, setProject } from '../services/analysisService.js';
 import { esc, L } from '../core/utils.js';
 
@@ -13,6 +16,7 @@ const MAX = 900000, REPORT = 40;
 const NEW = '\u0001novo';
 const f = { text: '', kind: '', proj: null }; // proj: null = todos, '' = sem projeto
 let list = null;
+const chosen = new Set(); // análises marcadas para comparar
 
 const KINDS = () => ({ simples: L('Linear', 'Linear'), multipla: L('Múltipla', 'Multiple'), logistica: L('Logística', 'Logistic'), polinomial: L('Polinomial', 'Polynomial'), serie: L('Séries temporais', 'Time series'), quantilica: L('Quantílica', 'Quantile'), regularizada: L('Regularizada', 'Regularized'), construtor: L('Construtor', 'Builder'), risco_credito: L('Risco de Crédito', 'Credit Risk'), relatorio: L('Relatório', 'Report'), base: L('Base de dados', 'Dataset') });
 const projOf = a => (typeof a.dados?.projeto === 'string' ? a.dados.projeto : '');
@@ -29,9 +33,16 @@ export function mountHistory(items) {
   if (!items) { bar.innerHTML = ''; return; }
   if (f.proj && !projects().includes(f.proj)) f.proj = null;
   items.forEach(a => { const p = projOf(a); if (p) $(`hitem-${a.id}`)?.querySelector('.history-date')?.insertAdjacentHTML('beforeend', `<span class="hist-tag">📁 ${esc(p)}</span>`); });
+  for (const a of items) {
+    const act = $(`hitem-${a.id}`)?.querySelector('.history-actions'), more = act?.querySelector('[data-h=more]');
+    if (!more) continue;
+    if (Array.isArray(a.dados?.fonte?.codes)) more.insertAdjacentHTML('beforebegin', `<button class="btn-ghost" style="font-size:12px;padding:6px 14px" data-h="fresh">🔄 ${L('Atualizar dados', 'Update data')}</button>`);
+    if (canRecalc(a)) act.insertAdjacentHTML('beforeend', `<label class="hist-pick"><input type="checkbox" data-h="pick"> ${L('Comparar', 'Compare')}</label>`);
+  }
+  for (const id of chosen) { const e = $(`hitem-${id}`)?.querySelector('[data-h=pick]'); if (e) e.checked = true; else chosen.delete(id); }
   drawBar(); filter();
 }
-export function forget(id) { if (list) { list = list.filter(a => a.id !== id); drawBar(); filter(); } }
+export function forget(id) { chosen.delete(id); if (list) { list = list.filter(a => a.id !== id); drawBar(); filter(); } }
 
 function drawBar() {
   const K = KINDS(), used = [...new Set(list.map(a => a.tipo))], P = projects();
@@ -40,7 +51,7 @@ function drawBar() {
     <label>${L('Buscar', 'Search')}<input type="search" data-h="text" value="${esc(f.text)}" placeholder="${L('Nome, variável ou projeto', 'Name, variable or project')}"></label>
     <label>${L('Tipo', 'Type')}<select data-h="kind">${opt('', L('Todos', 'All'))}${used.map(k => opt(k, K[k] || k, k === f.kind)).join('')}</select></label>
     <label>${L('Projeto', 'Project')}<select data-h="proj">${opt('*', L('Todos', 'All'), f.proj === null)}${opt('', L('Sem projeto', 'No project'), f.proj === '')}${P.map(p => opt(p, p, p === f.proj)).join('')}${opt(NEW, L('+ Novo projeto', '+ New project'))}</select></label></div>
-    <div id="hist-new"></div>${box()}<p class="hist-count" role="status"></p>`;
+    <div id="hist-new"></div>${box()}<div id="hist-sel"></div><p class="hist-count" role="status"></p>`;
 }
 // Quadro do projeto escolhido
 function box() {
@@ -53,7 +64,12 @@ function box() {
     <div class="pred-hint">${hasBase() ? L(`Base aberta: ${esc(S.fileName || 'dados do Construtor')}, ${S.n} linhas. Ao salvar, todas as linhas vão para a sua conta.`, `Open dataset: ${esc(S.fileName || 'Builder data')}, ${S.n} rows. Saving sends every row to your account.`) : L('Para guardar uma base, abra os dados antes, em Dados.', 'To store a dataset, open the data first, under Data.')}</div><div id="hist-pname"></div></div>`;
 }
 
+function drawSel() {
+  const n = chosen.size;
+  $('hist-sel').innerHTML = n ? `<div class="hist-proj hist-sel">${n < 2 ? L('1 análise marcada. Marque outra para comparar.', '1 analysis selected. Select another to compare.') : L(`${n} análises marcadas.`, `${n} analyses selected.`)} <span class="base-row" style="display:inline-flex;margin:0 0 0 6px"><button type="button" class="btn-primary" data-h="cmp"${n < 2 ? ' disabled' : ''}>${L('Comparar lado a lado', 'Compare side by side')}</button><button type="button" class="btn-ghost" data-h="unpick">${L('Limpar', 'Clear')}</button></span></div>` : '';
+}
 function filter() {
+  drawSel();
   const words = plain(f.text).split(/\s+/).filter(Boolean), K = KINDS(); let shown = 0;
   for (const a of list) {
     const e = $(`hitem-${a.id}`); if (!e) continue;
@@ -86,11 +102,17 @@ export function openBase(a) {
 async function report() {
   const it = list.filter(a => projOf(a) === f.proj).reverse(), work = it.filter(a => !['base', 'relatorio'].includes(a.tipo)), name = f.proj;
   if (!work.length) { showToast(L('O projeto ainda não tem análises.', 'The project has no analyses yet.'), 'err'); return; }
+  showToast(L('Montando o relatório…', 'Building the report…'), 'info');
   const full = [];
   for (let i = 0; i < Math.min(work.length, REPORT); i += 5) full.push(...await Promise.all(work.slice(i, Math.min(i + 5, REPORT)).map(a => fetchAnalysis(a.id))));
   const names = k => it.filter(a => a.tipo === k).map(a => a.nome).join('; '), day = a => new Date(a.created_at).toLocaleDateString(document.documentElement.lang);
+  const secs = [];
+  for (const a of full) {
+    const html = await sectionHTML(a), kv = detailPairs(a).filter(r => !(html.includes('<table') && /^β/.test(r[0])) && !/^(Modelo|Model)$/.test(r[0])); // coeficientes já estão na tabela
+    secs.push({ title: a.nome, kv: [[L('Modelo', 'Model'), kindName(a).replace(/&amp;/g, '&')], [L('Salva em', 'Saved on'), day(a)], ...kv], html });
+  }
   modelReport({
-    name, secs: full.map(a => ({ title: a.nome, kv: [[L('Modelo', 'Model'), kindName(a).replace(/&amp;/g, '&')], [L('Salva em', 'Saved on'), day(a)], ...detailPairs(a)] })),
+    name, secs,
     id: [[L('Bases', 'Datasets'), names('base')], [L('Relatórios', 'Reports'), names('relatorio')], [L('Análises', 'Analyses'), work.length > REPORT ? L(`${REPORT} primeiras de ${work.length}`, `first ${REPORT} of ${work.length}`) : String(work.length)]].filter(r => r[1]),
   });
 }
@@ -100,6 +122,8 @@ const PANEL = {
   leave: () => { setProject(''); if (f.proj && !projects().includes(f.proj)) f.proj = null; drawBar(); filter(); },
   join: () => { setProject(f.proj); drawBar(); filter(); },
   base: saveBase, report,
+  unpick: () => { chosen.clear(); document.querySelectorAll('#history-list [data-h=pick]').forEach(e => { e.checked = false; }); drawSel(); },
+  cmp: async () => { showToast(L('Comparando…', 'Comparing…'), 'info'); const l = []; for (const id of chosen) l.push(await recalc(await fetchAnalysis(id))); compareSaved(l); },
   pname: () => { $('hist-pname').innerHTML = form('hist-pn', L('Novo nome do projeto', 'New project name'), f.proj, 'prename'); focus('hist-pn'); },
   prename: async () => { const v = $('hist-pn').value.trim(); if (!v) { fail(L('Escreva um nome.', 'Enter a name.')); return; } if (v !== f.proj && projects().includes(v) && !confirm(L(`Já existe "${v}". Juntar os dois projetos?`, `"${v}" already exists. Merge the two projects?`))) return; await renameProject(f.proj, v); if (getProject() === f.proj) setProject(v); f.proj = v; reload(); },
   undo: async () => { if (!confirm(L('Desfazer o projeto? As análises continuam salvas, sem grupo.', 'Ungroup the project? Its analyses stay saved, without a group.'))) return; await renameProject(f.proj, ''); if (getProject() === f.proj) setProject(''); f.proj = null; reload(); },
@@ -122,17 +146,19 @@ function onField(e) {
 }
 async function onList(e) {
   const b = e.target.closest('[data-h]'), card = b?.closest('.history-item'); if (!b || b.matches('select,input')) return;
+  if (b.dataset.h === 'pick') return;
   const id = card.id.slice(6), a = list.find(x => x.id === id), box = card.querySelector('.hist-edit'), k = b.dataset.h;
   const show = html => { box?.remove(); card.insertAdjacentHTML('beforeend', html); };
   try {
     if (k === 'more') {
       b.setAttribute('aria-expanded', String(!box)); if (box) { box.remove(); return; }
-      show(`<div class="hist-edit"><button type="button" class="btn-ghost" data-h="name">${L('Renomear', 'Rename')}</button><button type="button" class="btn-ghost" data-h="copy">${L('Duplicar', 'Duplicate')}</button><button type="button" class="btn-ghost" data-h="move">${projOf(a) ? L('Mudar de projeto', 'Change project') : L('Pôr em um projeto', 'Add to a project')}</button></div>`);
+      show(`<div class="hist-edit"><button type="button" class="btn-ghost" data-h="name">${L('Renomear', 'Rename')}</button><button type="button" class="btn-ghost" data-h="copy">${L('Duplicar', 'Duplicate')}</button><button type="button" class="btn-ghost" data-h="move">${projOf(a) ? L('Mudar de projeto', 'Change project') : L('Pôr em um projeto', 'Add to a project')}</button>${canRecalc(a) ? `<button type="button" class="btn-ghost" data-h="reuse"${hasBase() ? '' : ' disabled'}>${L('Usar com a base atual', 'Use with current dataset')}</button>${hasBase() ? '' : `<span class="pred-hint">${L('Para usar com outros dados, abra a base antes, em Dados.', 'To use it with other data, open the dataset first, under Data.')}</span>`}` : ''}</div>`);
     } else if (k === 'cancel') { box.remove(); card.querySelector('[data-h=more]').setAttribute('aria-expanded', 'false'); }
     else if (k === 'name') { show(form('hist-n', L('Nome', 'Name'), a.nome, 'rename')); focus('hist-n'); }
     else if (k === 'move') { show(`<div class="hist-edit"><input type="text" id="hist-m" list="hist-ps" maxlength="60" value="${esc(projOf(a) || getProject())}" aria-label="${L('Projeto', 'Project')}" placeholder="${L('Nome do projeto (vazio tira)', 'Project name (empty removes)')}"><datalist id="hist-ps">${projects().map(p => opt(p, p)).join('')}</datalist><button type="button" class="btn-primary" data-h="moved">${L('Salvar', 'Save')}</button><button type="button" class="btn-ghost" data-h="cancel">${L('Cancelar', 'Cancel')}</button></div>`); focus('hist-m'); }
     else {
       b.disabled = true;
+      if (k === 'reuse' || k === 'fresh') { try { await (k === 'reuse' ? reuse : refreshSaved)(await fetchAnalysis(id)); } finally { b.disabled = false; } return; }
       if (k === 'rename') { const v = $('hist-n').value.trim(); if (!v) throw new Error(L('Escreva um nome.', 'Enter a name.')); await patchAnalysis(id, { nome: v }); showToast(L('Nome alterado.', 'Renamed.'), 'ok'); }
       else if (k === 'copy') { await duplicateAnalysis(id); showToast(L('Cópia criada.', 'Copy created.'), 'ok'); }
       else if (k === 'moved') { const v = $('hist-m').value.trim(); await patchAnalysis(id, { projeto: v }); showToast(v ? L(`Está no projeto ${v}.`, `Now in project ${v}.`) : L('Fora de projetos.', 'Not in any project.'), 'ok'); }
@@ -143,5 +169,12 @@ async function onList(e) {
 const enter = e => { if (e.key === 'Enter' && e.target.matches('.hist-edit input')) { e.preventDefault(); e.target.closest('.hist-edit').querySelector('.btn-primary').click(); } };
 
 for (const [id, click] of [['history-bar', onBar], ['history-list', onList]]) { const e = $(id); e.addEventListener('click', click); e.addEventListener('keydown', enter); }
+$('history-list').addEventListener('change', e => {
+  if (e.target.dataset.h !== 'pick') return;
+  const id = e.target.closest('.history-item').id.slice(6);
+  if (e.target.checked && chosen.size >= 5) { e.target.checked = false; showToast(L('Compare até 5 por vez.', 'Compare up to 5 at a time.'), 'err'); return; }
+  if (e.target.checked) chosen.add(id); else chosen.delete(id);
+  drawSel();
+});
 for (const ev of ['input', 'change']) $('history-bar').addEventListener(ev, onField);
 document.addEventListener('slope:base', () => { if (list && $('panel-historico').classList.contains('active')) { drawBar(); filter(); } });

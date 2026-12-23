@@ -156,6 +156,9 @@ const RULES = {
   },
 };
 
+// Frases da conclusão, em HTML; vazio se algo falhar
+export function plainLines(kind, res) { try { return RULES[kind](res); } catch (e) { console.warn('conclusão:', e); return []; } }
+
 // Cartão no topo do bloco de resultados. Uma falha aqui nunca derruba a análise.
 export function plainCard(kind, res, boxId) {
   const box = document.getElementById(boxId);

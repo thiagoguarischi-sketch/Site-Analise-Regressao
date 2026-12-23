@@ -1959,6 +1959,12 @@
   .hist-count { font-size:12px; color:var(--txt3); margin:0 0 10px; }
   .hist-edit { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--brd); align-items:center; }
   .hist-edit input, .hist-edit select { flex:1 1 200px; width:auto; }
+  .hist-pick { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--txt2); cursor:pointer; padding:6px 8px; min-height:32px; }
+  .hist-sel { position:sticky; top:62px; z-index:5; }
+  #hist-cmp { scroll-margin-top:70px; }
+  #hist-cmp td, #hist-cmp th { vertical-align:top; } #hist-cmp th { text-transform:none; letter-spacing:0; }
+  #hist-cmp tr.sep td { font-weight:700; color:var(--x); font-size:12px; }
+  #hist-cmp small { color:var(--txt3); }
   .hist-tag { display:inline-block; font-size:11px; color:var(--x); border:1px solid var(--brd2); border-radius:20px; padding:2px 9px; margin-left:6px; }
   .pred-note { font-size:13px; line-height:1.55; color:var(--txt2); margin-top:10px; }
   .pred-out { color:var(--acc2); }
@@ -3995,6 +4001,7 @@
           <span data-i18n="hist-title">📚 Histórico de Análises</span>
           <span id="storage-status" style="margin-left:auto;font-size:12px;color:var(--txt3)"></span>
         </div>
+        <div id="hist-cmp"></div>
         <div id="history-bar"></div>
         <div id="history-list">
           <p style="color:var(--txt3);font-size:14px" data-i18n="hist-empty">Nenhuma análise salva ainda. Execute e salve uma análise!</p>

@@ -210,7 +210,14 @@ export function closeModal(e) {
 
 export async function editAnalysis(id) {
   try {
-    const a = await fetchAnalysis(id);
+    await loadAnalysis(await fetchAnalysis(id));
+  } catch (err) {
+    console.error('editAnalysis error:', err);
+    showToast(window.t('toast-load-analysis-err'), 'err');
+  }
+}
+// Abre a análise na aba dela e refaz a conta
+export async function loadAnalysis(a) {
     if (a.dados?.projeto) setProject(a.dados.projeto); // continuar um trabalho do projeto mantém o que for salvo nele
 
     if (a.tipo === 'simples')         await loadSimpleAnalysis(a);
@@ -224,10 +231,6 @@ export async function editAnalysis(id) {
     else if (a.tipo === 'base') openBase(a);
     else if (a.tipo === 'relatorio') loadReport(a);
     else if (a.tipo === 'construtor') { window.segGo('econometria'); await openSaved(a); }
-  } catch (err) {
-    console.error('editAnalysis error:', err);
-    showToast(window.t('toast-load-analysis-err'), 'err');
-  }
 }
 
 export async function deleteAnalysis(id, refreshHistoryFn, updateProfileStatsFn) {

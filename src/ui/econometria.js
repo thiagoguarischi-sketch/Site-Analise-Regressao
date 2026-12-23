@@ -653,7 +653,7 @@ function joinSeries(got, { agg = 'mean', add = true } = {}) {
   const all = [...old.map(again), ...got.filter((g) => !old.some((o) => o.name === g.name))], m = mergeSeries(all, agg);
   if (m.rows.length < 2) throw new Error('Nenhum valor no período.');
   setTable(m.rows);
-  S.sgs = all.map((s) => s.name); all.forEach((s) => { S.labels[s.name] = s.label; });
+  S.sgs = all.map((s) => s.name); S.agg = agg; all.forEach((s) => { S.labels[s.name] = s.label; });
   S.fileName = S.sgs.every((n) => /_\d{1,6}$/.test(n)) ? `Banco Central, SGS ${S.sgs.map((n) => n.split('_').pop()).join(', ')}` : S.sgs.join(', ').slice(0, 60);
   document.dispatchEvent(new Event('slope:base'));
   const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
@@ -1210,7 +1210,7 @@ const draftFields = (sel) => $$(`${sel} :is(input, select, textarea)[id]`).filte
 export function ecoDraft() {
   const f = {};
   for (const [sub, sel] of Object.entries(DRAFT_ROOTS)) { const l = draftFields(sel); if (l.length) f[sub] = l.map((e) => [e.id, ['checkbox', 'radio'].includes(e.type) ? e.checked : e.value]); }
-  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base, labels: S.labels, fileName: S.fileName, sgs: S.sgs } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
+  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base, labels: S.labels, fileName: S.fileName, sgs: S.sgs, agg: S.agg } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
 }
 export function restoreEco(d) {
   if (d.data) {

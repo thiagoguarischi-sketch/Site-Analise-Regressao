@@ -4,7 +4,12 @@ import { apiRequest } from './supabaseService.js';
 import { fSF } from '../core/statistics.js';
 import { L } from '../core/utils.js';
 
+// Completa o que vai para a conta (reusar.js guarda a origem dos dados do Banco Central)
+let onSave = null;
+export const setOnSave = fn => { onSave = fn; };
+
 export async function saveAnalysisRequest(payload, project) {
+  payload = { ...payload, dados: { ...payload.dados, ...onSave?.(payload) } };
   const p = project || getProject();
   return apiRequest('/save-analysis', 'POST', p ? { ...payload, dados: { ...payload.dados, projeto: p } } : payload);
 }

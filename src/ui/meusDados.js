@@ -1,7 +1,8 @@
 // Meus dados: um só lugar para arquivo, colar, Banco Central, mercado e link. Tudo vira a base comum (slopeEco.S),
 // que as regressões, o comparador e o Construtor usam. O texto do link sai do navegador direto para o endereço informado.
 import { S, SGS, fetchSgs, joinSeries, readTable, resetTable, seriesName } from './econometria.js';
-import { chooseXY, hasBase, pasteTable, shareTable, use } from './base.js';
+import { refreshBase } from './reusar.js';
+import { sgsSource, chooseXY, hasBase, pasteTable, shareTable, use } from './base.js';
 import { showToast } from './notifications.js';
 import { yfGetLoadedSeries } from './yahooFinance.js';
 import { bcbGetLoadedSeries } from './bcbFinance.js';
@@ -98,7 +99,7 @@ function baseCard() {
     ${n.length > 1 ? `<div class="base-fields"><label class="base-f"><span>X</span><select data-k="x">${opt(n, st.x)}</select></label><label class="base-f"><span>Y (${L('o que você quer explicar', 'what you want to explain')})</span><select data-k="y">${opt(n, st.y)}</select></label></div>` : ''}
     ${s ? hints(s).map(([m, t]) => `<div class="md-hint"><span>${t}</span><button type="button" class="btn-ghost" data-model="${m}">${esc(name[m])} →</button></div>`).join('') : ''}
     <div class="md-lab">${L('Usar em', 'Use in')}</div><div class="base-x">${MODELS().map(([m, t]) => `<button type="button" class="base-chip" data-model="${m}">${esc(t)}</button>`).join('')}</div>
-    <div class="base-row"><button type="button" class="btn-ghost" data-do="clear">${L('Tirar a base', 'Remove dataset')}</button></div></div>`;
+    <div class="base-row">${sgsSource() ? `<button type="button" class="btn-primary" data-do="fresh">${L('Atualizar séries', 'Update series')}</button>` : ''}<button type="button" class="btn-ghost" data-do="clear">${L('Tirar a base', 'Remove dataset')}</button></div></div>`;
 }
 function openModel(m) {
   if (m === 'construtor') { window.segGo('econometria'); window.slopeEco.showSub('dados'); return; }
@@ -128,6 +129,7 @@ export function initMeusDados() {
     else if (d.asset) { st.off[d.asset] = !st.off[d.asset]; render(); }
     else if (d.model) openModel(d.model);
     else if (d.do === 'market') window.switchTab('yahoo', document.getElementById('btn-yahoo'));
+    else if (d.do === 'fresh') { b.disabled = true; refreshBase().finally(() => { b.disabled = false; }); }
     else if (d.do === 'clear') { const undo = resetTable(); showToast(L('Base retirada.', 'Dataset removed.'), 'info', { label: L('Desfazer', 'Undo'), run: undo }); }
     else if (d.do) { const [src, how] = d.do.split('-'); b.disabled = !!how; run(() => DO[src](how === 'add')).finally(() => { b.disabled = false; }); }
   });

@@ -10,7 +10,7 @@ function _client(accessToken) {
 }
 
 // Lista do histórico: só os números que os cartões mostram. As linhas de dados vêm ao abrir (getAnalysis).
-const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos', 'projeto', 'cols'];
+const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos', 'projeto', 'cols', 'fonte'];
 const NESTED = { ridge: 'r2', test: 'auc', train: 'auc' };
 const LIST_COLS = 'id, nome, tipo, label_x, label_y, created_at';
 const LIGHT_COLS = [LIST_COLS, ...LIGHT.map(k => `v_${k}:dados->${k}`), ...Object.entries(NESTED).map(([a, b]) => `v_${a}:dados->${a}->${b}`)].join(', ');
