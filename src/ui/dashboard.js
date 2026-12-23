@@ -469,6 +469,9 @@ export async function tryRestoreSession() {
   checkSharedLink(); checkPublicLink();
   const user = await getCurrentUser();
   const link = window.__authLink || {};
+  // "Testar sem cadastro" da página inicial (?demo): entra direto; quem já tem conta aberta segue nela
+  const demo = new URLSearchParams(location.search).has('demo');
+  if (demo) history.replaceState(null, '', location.pathname + location.hash);
   if (link.error) {
     showAuthTab('forgot');
     const el = document.getElementById('forgot-error');
@@ -479,7 +482,7 @@ export async function tryRestoreSession() {
   if (link.recovery && user) { showAuthTab('reset'); return; }
   if (user) await loginUser(user);
   // F5 no modo demo: volta para onde estava. Link compartilhado aberto tem prioridade
-  else if (readDraft()?.demo && !location.hash.startsWith('#share=') && !sessionStorage.getItem('rl_pending_share')) await doDemo();
+  else if ((demo || readDraft()?.demo) && !location.hash.startsWith('#share=') && !sessionStorage.getItem('rl_pending_share')) await doDemo();
 }
 
 // Guarda o que está digitado quando a página é recarregada ou sai de vista

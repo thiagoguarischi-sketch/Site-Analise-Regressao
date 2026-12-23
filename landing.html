@@ -6,11 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Slope — Análise e Educação Financeira</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="description" content="Análise estatística no navegador e curso de economia e mercado financeiro, do zero ao avançado.">
+<meta name="description" content="Análise estatística no navegador: regressões, séries temporais, econometria, antitruste e risco de crédito, com cálculos conferidos com NIST, R e Python. Teste sem cadastro.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Slope">
 <meta property="og:title" content="Slope — Análise e Educação Financeira">
-<meta property="og:description" content="Análise estatística no navegador e curso de economia e mercado financeiro, do zero ao avançado.">
+<meta property="og:description" content="Análise estatística no navegador: regressões, séries temporais, econometria, antitruste e risco de crédito, com cálculos conferidos com NIST, R e Python. Teste sem cadastro.">
 <meta property="og:image" content="og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -117,6 +117,8 @@
     .nav-links a:hover { color: var(--txt); }
 
     .nav-cta {
+      display: inline-block;
+      white-space: nowrap;
       padding: 8px 20px;
       border-radius: var(--r-pill);
       background: linear-gradient(135deg, var(--x), var(--x2));
@@ -212,7 +214,7 @@
       color: var(--txt2);
       max-width: 560px;
       line-height: 1.65;
-      margin-bottom: 48px;
+      margin-bottom: 36px;
       position: relative;
     }
 
@@ -266,6 +268,31 @@
 
     .btn-icon { font-size: 18px; }
 
+    .hero-proof {
+      margin-top: 24px;
+      font-size: 14px;
+      color: var(--txt2);
+      position: relative;
+    }
+    .hero-proof a { color: var(--y); font-weight: 600; text-decoration: none; }
+    .hero-proof a:hover { text-decoration: underline; }
+
+    /* ── MÓDULOS E CONFERÊNCIA ───────────────────────────── */
+    #modulos { background: rgba(13,14,26,.88); border-top: 1px solid var(--brd); border-bottom: 1px solid var(--brd); }
+    .modules-grid, .proof-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .module-card { display: flex; flex-direction: column; background: var(--bg3); border: 1px solid var(--brd); border-top: 3px solid var(--c); border-radius: var(--r-xl); padding: 28px; color: inherit; text-decoration: none; }
+    .module-card:hover { border-color: var(--c); }
+    .module-card h3 { font-size: 20px; margin: 14px 0 8px; }
+    .module-card > p { font-size: 14px; color: var(--txt2); line-height: 1.6; }
+    .module-card ul { list-style: none; margin: 18px 0 22px; display: grid; gap: 8px; font-size: 13.5px; line-height: 1.45; }
+    .module-card li { display: flex; gap: 10px; }
+    .module-card li::before { content: '✓'; color: var(--c); font-weight: 700; }
+    .module-go { margin-top: auto; color: var(--c); font-weight: 600; font-size: 14px; }
+    .proof-card { background: var(--bg2); border: 1px solid var(--brd); border-radius: var(--r-xl); padding: 26px; }
+    .proof-card b { display: block; font-size: 24px; font-weight: 800; color: var(--y); margin-bottom: 8px; }
+    .proof-card p, .proof-note { font-size: 14px; color: var(--txt2); line-height: 1.6; }
+    .proof-note { text-align: center; max-width: 640px; margin: 28px auto 0; }
+
     /* ── HERO STATS ──────────────────────────────────────── */
     .hero-stats {
       display: flex;
@@ -293,7 +320,7 @@
 
     .stat-label {
       font-size: 13px;
-      color: var(--txt3);
+      color: var(--txt2);
       margin-top: 4px;
       font-weight: 500;
     }
@@ -741,7 +768,13 @@
     /* ── RESPONSIVE ──────────────────────────────────────── */
     @media (max-width: 768px) {
       nav { padding: 0 20px; }
-      .nav-links { display: none; }
+      .nav-logo-text { font-size: 22px; }
+      .nav-cta { padding: 8px 14px; }
+      .nav-links li:not(:last-child) { display: none; }
+      .hero { padding: 100px 20px 60px; }
+      .hero-actions { width: 100%; max-width: 360px; flex-direction: column; gap: 12px; }
+      .hero-actions .btn { justify-content: center; }
+      .modules-grid, .proof-grid { grid-template-columns: 1fr; }
 
       .about-grid { grid-template-columns: 1fr; gap: 40px; }
       .about-visual { order: -1; }
@@ -755,7 +788,7 @@
 
     /* Hero entrance staggered */
     @keyframes heroEntrance {
-      from { opacity: 0; transform: translateY(28px); }
+      from { opacity: 0; transform: translateY(12px); }
       to   { opacity: 1; transform: translateY(0); }
     }
     @keyframes heroFade {
@@ -763,11 +796,14 @@
       to   { opacity: 1; }
     }
 
-    .hero-badge    { animation: heroEntrance .7s cubic-bezier(.22,.68,0,1.2) 1.1s  both; }
-    .hero h1       { animation: heroEntrance .75s cubic-bezier(.22,.68,0,1.2) 1.3s both; }
-    .hero-sub      { animation: heroEntrance .7s ease 1.5s both; }
-    .hero-actions  { animation: heroEntrance .7s ease 1.65s both; }
-    .hero-stats    { animation: heroFade .7s ease 1.82s both; }
+    .hero-badge, .hero h1, .hero-sub, .hero-proof { animation: heroEntrance .45s ease both; }
+    .hero-stats { animation: heroFade .6s ease .15s both; }
+    /* os botões não esperam a animação */
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      [data-reveal] { opacity: 1; transform: none !important; }
+    }
 
     /* Floating ambient orbs */
     @keyframes float1 {
@@ -904,49 +940,6 @@
       height: 100%;
     }
 
-    /* ── WARP INTRO OVERLAY ────────────────────────────── */
-    #warpOverlay {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      background: rgba(7,8,15,.86);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-    }
-
-    .warp-center {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      opacity: 0;
-      animation: warpLogoIn .5s cubic-bezier(.22,.68,0,1.2) .25s both;
-    }
-
-    @keyframes warpLogoIn {
-      from { opacity: 0; transform: scale(1.5) translateY(6px); filter: blur(8px); }
-      to   { opacity: 1; transform: scale(1)   translateY(0);   filter: blur(0); }
-    }
-
-    .warp-s-icon {
-      width: 52px !important;
-      height: 52px !important;
-      font-size: 24px !important;
-      box-shadow: 0 0 36px rgba(124,131,253,.9), 0 0 80px rgba(0,212,160,.4);
-      animation: warpIconGlow 1.1s ease-in-out infinite;
-    }
-
-    @keyframes warpIconGlow {
-      0%, 100% { box-shadow: 0 0 36px rgba(124,131,253,.9),  0 0 80px rgba(0,212,160,.4); }
-      50%      { box-shadow: 0 0 60px rgba(124,131,253,1.0), 0 0 120px rgba(0,212,160,.7); }
-    }
-
-    .warp-s-text {
-      font-size: 36px !important;
-      filter: drop-shadow(0 0 14px rgba(124,131,253,.7));
-    }
-
     /* ── SECTION TAG COSMIC SHIMMER ────────────────────── */
     .section-tag {
       background: linear-gradient(90deg,
@@ -1048,27 +1041,6 @@
       box-shadow: 0 0 14px rgba(124,131,253,.3);
     }
 
-    /* ── WARP RING PULSE ───────────────────────────────── */
-    @keyframes warpRingPulse {
-      0%   { transform: scale(0);   opacity: .7; }
-      70%  { transform: scale(1.6); opacity: .15; }
-      100% { transform: scale(2.2); opacity: 0; }
-    }
-    .warp-ring {
-      position: absolute;
-      width: 240px; height: 240px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(124,131,253,.6);
-      box-shadow: 0 0 18px rgba(124,131,253,.4), inset 0 0 18px rgba(0,212,160,.2);
-      animation: warpRingPulse .9s cubic-bezier(.2,.8,.4,1) .1s both;
-      pointer-events: none;
-    }
-    .warp-ring-2 {
-      width: 140px; height: 140px;
-      border-color: rgba(0,212,160,.5);
-      box-shadow: 0 0 14px rgba(0,212,160,.4);
-      animation-delay: .22s;
-    }
     #sobre { overflow-x:clip; }
 </style>
 </head>
@@ -1081,15 +1053,6 @@
   <!-- GALAXY BACKGROUND -->
   <canvas id="galaxy-bg"></canvas>
 
-  <!-- WARP INTRO OVERLAY -->
-  <div id="warpOverlay">
-    <div class="warp-ring"></div>
-    <div class="warp-ring warp-ring-2"></div>
-    <div class="warp-center">
-      <span class="nav-logo-text warp-s-text">Slope</span>
-    </div>
-  </div>
-
   <!-- NAV -->
   <nav>
     <a href="#" class="nav-logo">
@@ -1100,6 +1063,7 @@
         <li><a href="#sobre" data-i18n="nav-sobre">Sobre</a></li>
         <li><a href="#produtos" data-i18n="nav-produtos">Produtos</a></li>
         <li><a href="#modelos" data-i18n="nav-modelos">Modelos</a></li>
+        <li><a href="#modulos" data-i18n="nav-modulos">Módulos</a></li>
         <li><a href="index.html" class="nav-cta" data-i18n="nav-cta">Acessar plataforma</a></li>
       </ul>
       <button id="lang-toggle" onclick="toggleLang()" title="Switch language / Trocar idioma" aria-label="Switch language"></button>
@@ -1125,19 +1089,22 @@
     </h1>
 
     <p class="hero-sub" data-i18n="hero-sub">
-      O Slope reúne uma plataforma profissional de análise de regressão e um curso completo de economia e mercado financeiro — do zero ao avançado.
+      Regressões, econometria, antitruste e risco de crédito no navegador, sem programar. E um curso de economia e mercado financeiro, do zero ao avançado.
     </p>
 
     <div class="hero-actions">
-      <a href="index.html" class="btn btn-primary">
-        <span class="btn-icon">📊</span>
-        <span data-i18n="hero-btn-1">Análise Estatística</span>
+      <a href="index.html?demo" class="btn btn-primary">
+        <span class="btn-icon" aria-hidden="true">⚡</span>
+        <span data-i18n="hero-btn-1">Testar sem cadastro</span>
       </a>
+      <a href="index.html" class="btn btn-ghost" data-i18n="hero-btn-login">Entrar ou criar conta</a>
       <a href="cursos/mercado-financeiro.html" class="btn btn-secondary">
-        <span class="btn-icon">🎓</span>
+        <span class="btn-icon" aria-hidden="true">🎓</span>
         <span data-i18n="hero-btn-2">Curso de Mercado Financeiro</span>
       </a>
     </div>
+
+    <p class="hero-proof"><span data-i18n="hero-proof">Cálculos conferidos com NIST, R e Python.</span> <a href="#conferencia" data-i18n="hero-proof-link">Veja como</a></p>
 
     <div class="hero-stats">
       <div class="stat">
@@ -1145,13 +1112,80 @@
         <div class="stat-label" data-i18n="stat-label-1">Modelos de regressão</div>
       </div>
       <div class="stat">
+        <div class="stat-value">3</div>
+        <div class="stat-label" data-i18n="stat-label-4">Módulos avançados</div>
+      </div>
+      <div class="stat">
         <div class="stat-value">100%</div>
         <div class="stat-label" data-i18n="stat-label-2">Gratuito para começar</div>
       </div>
       <div class="stat">
-        <div class="stat-value" data-i18n="stat-value-3">PT-BR</div>
-        <div class="stat-label" data-i18n="stat-label-3">Totalmente em português</div>
+        <div class="stat-value" data-i18n="stat-value-3">PT/EN</div>
+        <div class="stat-label" data-i18n="stat-label-3">Em português e inglês</div>
       </div>
+    </div>
+  </section>
+
+  <!-- MÓDULOS -->
+  <section id="modulos">
+    <div class="container">
+      <div class="models-header">
+        <span class="section-tag" data-i18n="mods-tag">Módulos avançados</span>
+        <h2 class="section-title" data-i18n="mods-title">Muito além da regressão</h2>
+        <p class="section-sub" data-i18n="mods-sub">Três ferramentas para problemas reais de economia, concorrência e finanças.</p>
+      </div>
+      <div class="modules-grid">
+        <a class="module-card" href="index.html?demo#construtor" style="--c:var(--x)" data-reveal data-delay="1">
+          <span class="card-icon" style="margin:0" aria-hidden="true">🧩</span>
+          <h3 data-i18n="mod-1-name">Construtor</h3>
+          <p data-i18n="mod-1-desc">Monte o seu próprio modelo econométrico.</p>
+          <ul>
+            <li><span data-i18n="mod-1-li-1">Painel, efeitos fixos, IV e GMM</span></li>
+            <li><span data-i18n="mod-1-li-2">Logit, probit, contagem e Tobit</span></li>
+            <li><span data-i18n="mod-1-li-3">Efeito de políticas: DiD, corte e pareamento</span></li>
+          </ul>
+          <span class="module-go" data-i18n="mod-1-go">Abrir o Construtor →</span>
+        </a>
+        <a class="module-card" href="index.html?demo#antitruste" style="--c:var(--acc)" data-reveal data-delay="2">
+          <span class="card-icon" style="margin:0" aria-hidden="true">🏛️</span>
+          <h3 data-i18n="mod-2-name">Antitruste</h3>
+          <p data-i18n="mod-2-desc">Analise fusões, mercados e concorrência.</p>
+          <ul>
+            <li><span data-i18n="mod-2-li-1">Concentração: HHI e variação do HHI</span></li>
+            <li><span data-i18n="mod-2-li-2">Demanda e simulação de fusão</span></li>
+            <li><span data-i18n="mod-2-li-3">Mercado relevante e triagem de cartel</span></li>
+          </ul>
+          <span class="module-go" data-i18n="mod-2-go">Abrir o Antitruste →</span>
+        </a>
+        <a class="module-card" href="index.html?demo#credito" style="--c:var(--y)" data-reveal data-delay="3">
+          <span class="card-icon" style="margin:0" aria-hidden="true">🏦</span>
+          <h3 data-i18n="mod-3-name">Risco de Crédito</h3>
+          <p data-i18n="mod-3-desc">Da base de clientes ao relatório da carteira.</p>
+          <ul>
+            <li><span data-i18n="mod-3-li-1">Modelo de PD e scorecard</span></li>
+            <li><span data-i18n="mod-3-li-2">Perda esperada e inesperada</span></li>
+            <li><span data-i18n="mod-3-li-3">Teste de estresse com a economia</span></li>
+          </ul>
+          <span class="module-go" data-i18n="mod-3-go">Abrir o Risco de Crédito →</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONFERÊNCIA DOS CÁLCULOS -->
+  <section id="conferencia">
+    <div class="container">
+      <div class="models-header">
+        <span class="section-tag" data-i18n="proof-tag">Confiança</span>
+        <h2 class="section-title" data-i18n="proof-title">Cálculos conferidos com NIST, R e Python</h2>
+        <p class="section-sub" data-i18n="proof-sub">Os testes rodam de novo, sozinhos, a cada mudança nos cálculos.</p>
+      </div>
+      <div class="proof-grid">
+        <div class="proof-card" data-reveal data-delay="1"><b>NIST</b><p data-i18n="proof-1">Regressões comparadas com os valores certificados do instituto de padrões dos EUA.</p></div>
+        <div class="proof-card" data-reveal data-delay="2"><b>R</b><p data-i18n="proof-2">Modelos refeitos em pacotes usados na academia, como fixest, plm e AER.</p></div>
+        <div class="proof-card" data-reveal data-delay="3"><b>Python</b><p data-i18n="proof-3">Mais comparações com statsmodels, scikit-learn, linearmodels e pyblp, inclusive em bases reais.</p></div>
+      </div>
+      <p class="proof-note" data-i18n="proof-note">A conta certa não substitui a escolha do modelo. A plataforma traz a lista completa do que foi conferido e os limites de cada método.</p>
     </div>
   </section>
 
@@ -1282,7 +1316,7 @@
             <li data-i18n="card1-li-3">Importar CSV, Excel e dados de mercado</li>
             <li data-i18n="card1-li-4">Compartilhar e colaborar com colegas</li>
             <li data-i18n="card1-li-5">Histórico de análises salvo na nuvem</li>
-            <li data-i18n="card1-li-6">100% em português</li>
+            <li data-i18n="card1-li-6">Em português e inglês</li>
           </ul>
           <a href="index.html" class="btn btn-primary">
             <span class="btn-icon">🚀</span>
@@ -1386,9 +1420,9 @@
         <h2 data-i18n-html="cta-title">Pronto para <span style="background:linear-gradient(90deg,var(--x),var(--y));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">começar?</span></h2>
         <p data-i18n="cta-desc">Acesse a plataforma de análise estatística agora ou explore o curso de mercado financeiro — tudo no mesmo lugar.</p>
         <div class="cta-actions">
-          <a href="index.html" class="btn btn-primary">
-            <span class="btn-icon">📊</span>
-            <span data-i18n="cta-btn-1">Análise Estatística</span>
+          <a href="index.html?demo" class="btn btn-primary">
+            <span class="btn-icon">⚡</span>
+            <span data-i18n="cta-btn-1">Testar sem cadastro</span>
           </a>
           <a href="cursos/mercado-financeiro.html" class="btn btn-secondary">
             <span class="btn-icon">🎓</span>
@@ -1603,14 +1637,6 @@
     initStars();
     requestAnimationFrame(draw);
 
-    // Fade out warp overlay
-    const overlay = document.getElementById('warpOverlay');
-    setTimeout(() => {
-      overlay.style.transition = 'opacity .7s ease';
-      overlay.style.opacity    = '0';
-      setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 750);
-    }, 1000);
-
     // Nav scroll glow
     window.addEventListener('scroll', () => {
       document.querySelector('nav').classList.toggle('scrolled', window.scrollY > 20);
@@ -1700,15 +1726,48 @@
         'nav-produtos':  'Produtos',
         'nav-modelos':   'Modelos',
         'nav-cta':       'Acessar plataforma',
+        'mod-1-name': 'Construtor',
+        'mod-1-desc': 'Monte o seu próprio modelo econométrico.',
+        'mod-1-li-1': 'Painel, efeitos fixos, IV e GMM',
+        'mod-1-li-2': 'Logit, probit, contagem e Tobit',
+        'mod-1-li-3': 'Efeito de políticas: DiD, corte e pareamento',
+        'mod-1-go': 'Abrir o Construtor →',
+        'mod-2-name': 'Antitruste',
+        'mod-2-desc': 'Analise fusões, mercados e concorrência.',
+        'mod-2-li-1': 'Concentração: HHI e variação do HHI',
+        'mod-2-li-2': 'Demanda e simulação de fusão',
+        'mod-2-li-3': 'Mercado relevante e triagem de cartel',
+        'mod-2-go': 'Abrir o Antitruste →',
+        'mod-3-name': 'Risco de Crédito',
+        'mod-3-desc': 'Da base de clientes ao relatório da carteira.',
+        'mod-3-li-1': 'Modelo de PD e scorecard',
+        'mod-3-li-2': 'Perda esperada e inesperada',
+        'mod-3-li-3': 'Teste de estresse com a economia',
+        'mod-3-go': 'Abrir o Risco de Crédito →',
+        'proof-1': 'Regressões comparadas com os valores certificados do instituto de padrões dos EUA.',
+        'proof-2': 'Modelos refeitos em pacotes usados na academia, como fixest, plm e AER.',
+        'proof-3': 'Mais comparações com statsmodels, scikit-learn, linearmodels e pyblp, inclusive em bases reais.',
+        'mods-tag': 'Módulos avançados',
+        'mods-title': 'Muito além da regressão',
+        'mods-sub': 'Três ferramentas para problemas reais de economia, concorrência e finanças.',
+        'proof-tag': 'Confiança',
+        'proof-title': 'Cálculos conferidos com NIST, R e Python',
+        'proof-sub': 'Os testes rodam de novo, sozinhos, a cada mudança nos cálculos.',
+        'proof-note': 'A conta certa não substitui a escolha do modelo. A plataforma traz a lista completa do que foi conferido e os limites de cada método.',
+        'nav-modulos': 'Módulos',
+        'hero-btn-login': 'Entrar ou criar conta',
+        'hero-proof': 'Cálculos conferidos com NIST, R e Python.',
+        'hero-proof-link': 'Veja como',
+        'stat-label-4': 'Módulos avançados',
         'hero-badge':    'Análise estatística + Educação financeira',
         'hero-h1':       'Tudo que você precisa<br />para <span class="grad">dominar dados</span><br />e o mercado',
-        'hero-sub':      'O Slope reúne uma plataforma profissional de análise de regressão e um curso completo de economia e mercado financeiro — do zero ao avançado.',
-        'hero-btn-1':    'Análise Estatística',
+        'hero-sub':      'Regressões, econometria, antitruste e risco de crédito no navegador, sem programar. E um curso de economia e mercado financeiro, do zero ao avançado.',
+        'hero-btn-1':    'Testar sem cadastro',
         'hero-btn-2':    'Curso de Mercado Financeiro',
         'stat-label-1':  'Modelos de regressão',
         'stat-label-2':  'Gratuito para começar',
-        'stat-value-3':  'PT-BR',
-        'stat-label-3':  'Totalmente em português',
+        'stat-value-3':  'PT/EN',
+        'stat-label-3':  'Em português e inglês',
         'about-tag':     'O que é o Slope',
         'about-title':   'Uma plataforma feita para quem leva dados a sério',
         'about-sub':     'Slope nasce da ideia de que análise estatística rigorosa e educação financeira de qualidade devem estar no mesmo lugar — acessíveis, em português, sem enrolação.',
@@ -1731,7 +1790,7 @@
         'card1-li-3':    'Importar CSV, Excel e dados de mercado',
         'card1-li-4':    'Compartilhar e colaborar com colegas',
         'card1-li-5':    'Histórico de análises salvo na nuvem',
-        'card1-li-6':    '100% em português',
+        'card1-li-6':    'Em português e inglês',
         'card1-btn':     'Acessar plataforma',
         'card2-title':   'Curso de Mercado Financeiro',
         'card2-desc':    'Do básico de economia até estratégias avançadas no mercado de capitais — um curso estruturado e objetivo, em português, sem jargão desnecessário.',
@@ -1761,7 +1820,7 @@
         'model-7-desc':  'Ridge e Lasso, com lambda sugerido por validação cruzada.',
         'cta-title':     'Pronto para <span style="background:linear-gradient(90deg,var(--x),var(--y));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">começar?</span>',
         'cta-desc':      'Acesse a plataforma de análise estatística agora ou explore o curso de mercado financeiro — tudo no mesmo lugar.',
-        'cta-btn-1':     'Análise Estatística',
+        'cta-btn-1':     'Testar sem cadastro',
         'cta-btn-2':     'Curso de Mercado Financeiro',
         'footer-copy':   '© 2026 Slope. Feito com <span>♥</span> no Brasil.',
       },
@@ -1772,15 +1831,48 @@
         'nav-produtos':  'Products',
         'nav-modelos':   'Models',
         'nav-cta':       'Open platform',
+        'mod-1-name': 'Builder',
+        'mod-1-desc': 'Build your own econometric model.',
+        'mod-1-li-1': 'Panel, fixed effects, IV and GMM',
+        'mod-1-li-2': 'Logit, probit, count and Tobit',
+        'mod-1-li-3': 'Policy effects: DiD, cutoff and matching',
+        'mod-1-go': 'Open the Builder →',
+        'mod-2-name': 'Antitrust',
+        'mod-2-desc': 'Analyze mergers, markets and competition.',
+        'mod-2-li-1': 'Concentration: HHI and change in HHI',
+        'mod-2-li-2': 'Demand and merger simulation',
+        'mod-2-li-3': 'Relevant market and cartel screening',
+        'mod-2-go': 'Open Antitrust →',
+        'mod-3-name': 'Credit Risk',
+        'mod-3-desc': 'From customer data to the portfolio report.',
+        'mod-3-li-1': 'PD model and scorecard',
+        'mod-3-li-2': 'Expected and unexpected loss',
+        'mod-3-li-3': 'Stress testing with the economy',
+        'mod-3-go': 'Open Credit Risk →',
+        'proof-1': 'Regressions compared with certified values from the US standards institute.',
+        'proof-2': 'Models rerun in packages used in academia, such as fixest, plm and AER.',
+        'proof-3': 'Further comparisons with statsmodels, scikit-learn, linearmodels and pyblp, including on real datasets.',
+        'mods-tag': 'Advanced modules',
+        'mods-title': 'Far beyond regression',
+        'mods-sub': 'Three tools for real problems in economics, competition and finance.',
+        'proof-tag': 'Trust',
+        'proof-title': 'Calculations checked against NIST, R and Python',
+        'proof-sub': 'The tests run again, automatically, whenever the calculations change.',
+        'proof-note': 'Correct math does not replace choosing the right model. The platform lists everything that was checked and the limits of each method.',
+        'nav-modulos': 'Modules',
+        'hero-btn-login': 'Log in or sign up',
+        'hero-proof': 'Calculations checked against NIST, R and Python.',
+        'hero-proof-link': 'See how',
+        'stat-label-4': 'Advanced modules',
         'hero-badge':    'Statistical analysis + Financial education',
         'hero-h1':       'Everything you need<br />to <span class="grad">master data</span><br />and the market',
-        'hero-sub':      'Slope brings together a professional regression analysis platform and a complete course on economics and financial markets — from beginner to advanced.',
-        'hero-btn-1':    'Statistical Analysis',
+        'hero-sub':      'Regressions, econometrics, antitrust and credit risk in your browser, no coding. Plus a course on economics and financial markets, from beginner to advanced.',
+        'hero-btn-1':    'Try without signing up',
         'hero-btn-2':    'Financial Markets Course',
         'stat-label-1':  'Regression models',
         'stat-label-2':  'Free to start',
         'stat-value-3':  'PT/EN',
-        'stat-label-3':  'Available in PT & EN',
+        'stat-label-3':  'In Portuguese and English',
         'about-tag':     'What is Slope',
         'about-title':   'A platform built for those who take data seriously',
         'about-sub':     'Slope was born from the idea that rigorous statistical analysis and quality financial education should be in the same place — accessible, clear, no fluff.',
@@ -1803,7 +1895,7 @@
         'card1-li-3':    'Import CSV, Excel, and market data',
         'card1-li-4':    'Share and collaborate with colleagues',
         'card1-li-5':    'Analysis history saved in the cloud',
-        'card1-li-6':    'Now available in English',
+        'card1-li-6':    'In Portuguese and English',
         'card1-btn':     'Open platform',
         'card2-title':   'Financial Markets Course',
         'card2-desc':    'From economics basics to advanced capital markets strategies — a structured, objective course without unnecessary jargon.',
@@ -1833,7 +1925,7 @@
         'model-7-desc':  'Ridge and Lasso, with lambda suggested by cross-validation.',
         'cta-title':     'Ready to <span style="background:linear-gradient(90deg,var(--x),var(--y));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">get started?</span>',
         'cta-desc':      'Access the statistical analysis platform now or explore the financial markets course — all in one place.',
-        'cta-btn-1':     'Statistical Analysis',
+        'cta-btn-1':     'Try without signing up',
         'cta-btn-2':     'Financial Markets Course',
         'footer-copy':   '© 2026 Slope. Made with <span>♥</span> in Brazil.',
       }
