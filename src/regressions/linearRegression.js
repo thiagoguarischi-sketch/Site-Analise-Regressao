@@ -33,6 +33,21 @@ let mVars = [];
 let mLastResult = null;
 const MC = {};
 
+// Erros robustos: o seletor vale para o próximo cálculo; trocar com um resultado na tela refaz a conta
+const seOf = id => document.getElementById(id)?.value || 'classic';
+const seName = t => (t === 'hc1' ? L('robustos (HC1)', 'robust (HC1)') : t === 'hc3' ? L('robustos (HC3)', 'robust (HC3)') : L('clássicos', 'classical'));
+const seNote = res => (res.seType ? `<div class="alert alert-ok" style="margin-top:8px"><b>${L('Erros-padrão', 'Standard errors')} ${seName(res.seType)}.</b> ${L('Valem mesmo com variância desigual. Os coeficientes e o R² não mudam.', 'Valid even with unequal variance. Coefficients and R² do not change.')}</div>` : '');
+// Variância desigual com erros clássicos: oferece a correção no próprio aviso
+const seTip = (res, id) => (!res.seType && !res.perfect && res.bp?.p <= 0.05 ? `<div style="margin-top:8px"><button class="btn-ghost" style="font-size:12px;padding:6px 12px" onclick="useRobust('${id}')">${L('Usar erros robustos', 'Use robust errors')}</button></div>` : '');
+export function seChanged(id) { if (id === 'reg-se' ? lastResult : mLastResult) (id === 'reg-se' ? runRegression : runMultiple)(); }
+export function useRobust(id) {
+  const n = (id === 'reg-se' ? lastResult : mLastResult)?.n || 0;
+  document.getElementById(id).value = n < 250 ? 'hc3' : 'hc1'; // Long e Ervin (2000): HC3 abaixo de 250 linhas
+  seChanged(id);
+}
+// Erro-padrão da média prevista em x
+const seMean = (res, x) => (res.V ? Math.sqrt(res.V[0][0] + 2 * (x - res.xm) * res.V[0][1] + (x - res.xm) ** 2 * res.V[1][1]) : res.se * Math.sqrt(1 / res.n + (x - res.xm) ** 2 / res.Sxx));
+
 export function getLastResult()   { return lastResult; }
 export function getMLastResult()  { return mLastResult; }
 
@@ -47,7 +62,7 @@ export async function runRegression() {
   if (xs.length < 3) { showToast(window.t('toast-min3-pairs'), 'err'); return; }
 
   try {
-    lastResult = await analyze('linear', {}, { xs, ys });
+    lastResult = await analyze('linear', { se: seOf('reg-se') }, { xs, ys });
   } catch (e) { showToast(window.t('toast-server-err') + e.message, 'err'); return; }
   hideEl('pred-result');
   lastResult.labelX = document.getElementById('label-x').value || 'X';
@@ -137,8 +152,7 @@ function renderAvancado(res) {
   const icUp = [], icLo = [], ipUp = [], ipLo = [];
   lineXs.forEach(x => {
     const yh = res.b0 + res.b1 * x;
-    const seIC = res.se * Math.sqrt(1 / res.n + (x - res.xm) ** 2 / res.Sxx);
-    const seIP = res.se * Math.sqrt(1 + 1 / res.n + (x - res.xm) ** 2 / res.Sxx);
+    const seIC = seMean(res, x), seIP = Math.hypot(res.se, seIC);
     icUp.push({ x, y: yh + res.t95 * seIC });
     icLo.push({ x, y: yh - res.t95 * seIC });
     ipUp.push({ x, y: yh + res.t95 * seIP });
@@ -181,14 +195,14 @@ function renderAvancado(res) {
     <div class="alert ${res.pF < 0.05 ? 'alert-ok' : 'alert-err'}" style="margin-top:8px">
       <b>${window.t('test-f-global')}:</b> F(1,${res.n - 2})=${fmt(res.Fstat)}, p=${fmtP(res.pF)}
       — ${window.t('anova-regression')} ${res.pF < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}
-    </div>
+    </div>${seNote(res)}
   `;
 
   document.getElementById('anova-tbl').innerHTML = `
     <table class="anova-table">
       <thead><tr><th>${window.t('anova-source')}</th><th>${window.t('anova-ss')}</th><th>${window.t('anova-df')}</th><th>${window.t('anova-ms')}</th><th>F</th><th>${window.t('tbl-pvalue')}</th></tr></thead>
       <tbody>
-        <tr><td>${window.t('anova-regression')}</td><td>${fmt(res.SSR)}</td><td>1</td><td>${fmt(res.MSR)}</td><td>${fmt(res.Fstat)}</td><td>${fmtP(res.pF)}</td></tr>
+        <tr><td>${window.t('anova-regression')}</td><td>${fmt(res.SSR)}</td><td>1</td><td>${fmt(res.MSR)}</td><td>${fmt((res.classic || res).Fstat)}</td><td>${fmtP((res.classic || res).pF)}</td></tr>
         <tr><td>${window.t('anova-residual')}</td><td>${fmt(res.SSE)}</td><td>${res.n - 2}</td><td>${fmt(res.MSE)}</td><td>—</td><td>—</td></tr>
         <tr><td><b>Total</b></td><td>${fmt(res.SST)}</td><td>${res.n - 1}</td><td>—</td><td>—</td><td>—</td></tr>
       </tbody>
@@ -223,6 +237,7 @@ async function generateAIInsight(res) {
   }
 }
 
+const ipNote = () => `<br><span style="font-size:11px">${L('O intervalo individual ainda supõe variância igual em todas as linhas.', 'The individual interval still assumes equal variance across rows.')}</span>`;
 export function runPrediction() {
   if (!lastResult) { showToast(window.t('toast-run-first'), 'err'); return; }
   const xNew = parseFloat(document.getElementById('pred-x').value);
@@ -233,8 +248,7 @@ export function runPrediction() {
   const alpha = 1 - conf;
   const tVal = tQ(1 - alpha / 2, res.n - 2);
   const yhat = res.b0 + res.b1 * xNew;
-  const seIC = res.se * Math.sqrt(1 / res.n + (xNew - res.xm) ** 2 / res.Sxx);
-  const seIP = res.se * Math.sqrt(1 + 1 / res.n + (xNew - res.xm) ** 2 / res.Sxx);
+  const seIC = seMean(res, xNew), seIP = Math.hypot(res.se, seIC);
   const icLo = yhat - tVal * seIC, icHi = yhat + tVal * seIC;
   const ipLo = yhat - tVal * seIP, ipHi = yhat + tVal * seIP;
 
@@ -246,7 +260,7 @@ export function runPrediction() {
       <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(yhat)}</div>
       <div class="pred-interval">
         ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${fmt(icLo)}, ${fmt(icHi)}]<br>
-        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(ipLo)}, ${fmt(ipHi)}]
+        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(ipLo)}, ${fmt(ipHi)}]${res.seType ? ipNote() : ''}
       </div>
     </div>`;
 }
@@ -280,7 +294,7 @@ function buildDiagnostic(res) {
       </div>
       <div class="alert ${bp.p > 0.05 ? 'alert-ok' : 'alert-warn'}">
         <b>Breusch-Pagan:</b> LM=${bp.stat.toFixed(4)}, p=${fmtP(bp.p)}<br>
-        ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}
+        ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}${seTip(res, 'reg-se')}
       </div>
       ${dwBox(dw, timeOrdered([res.labelX], [res.xs]))}
       <div class="alert alert-ok">
@@ -378,6 +392,7 @@ export async function loadSimpleAnalysis(a) {
     document.getElementById('label-y').value = a.label_y || d.labelY || 'Y';
 
     // Com os dados salvos o modelo é recalculado; sem eles, mostra o que foi salvo
+    document.getElementById('reg-se').value = d.seType || 'classic';
     if (d.xs && d.ys && d.xs.length > 0) { setRows(d.xs, d.ys); await runRegression(); }
     else initRows();
 
@@ -449,7 +464,9 @@ export function exportExcel() {
     { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), note: 'p < 0.05 = significativo', good: isSignif },
     { label: '✅ Significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
     { section: '📐 COEFICIENTES' },
-    { label: '🔢 β₀ (Intercepto)', value: fmt(res.b0, 6) },
+    { label: '📏 Erros-padrão', value: seName(res.seType) },
+    { label: '🔢 β₀ (Intercepto)', value: fmt(res.b0, 6), note: `EP ${fmt(res.se_b0, 6)}` },
+    { label: '📏 EP de β₁', value: fmt(res.se_b1, 6), note: `p ${fmtP(res.p_b1)}` },
     { label: '📈 β₁ (Inclinação)', value: fmt(res.b1, 6), note: res.b1 >= 0 ? '↑ Relação positiva' : '↓ Relação negativa' },
     { section: '🔍 AMOSTRA' },
     { label: '🔢 n (observações)', value: res.n },
@@ -474,7 +491,7 @@ export function exportExcel() {
   const wsAnova = buildWS([
     [cell('📊 ANOVA — ' + name, S.title)],
     [cell('📋 Fonte', S.hBlue), cell('∑ SQ', S.hOrange), cell('GL', S.hGray), cell('MQ', S.hOrange), cell('F', S.hTeal), cell('p-valor', S.hRed)],
-    [cell('Regressão', S.kpiLabel), cell(res.SSR, S.num4), cell(1, S.even), cell(res.MSR, S.num4), cell(res.Fstat, S.num4), cell(res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), res.pF < 0.05 ? S.good : S.crit)],
+    [cell('Regressão', S.kpiLabel), cell(res.SSR, S.num4), cell(1, S.even), cell(res.MSR, S.num4), cell((res.classic || res).Fstat, S.num4), cell((res.classic || res).pF < 0.0001 ? '<0.0001' : (res.classic || res).pF.toFixed(4), (res.classic || res).pF < 0.05 ? S.good : S.crit)],
     [cell('Resíduo',   S.kpiLabel), cell(res.SSE, S.num4Odd), cell(res.n - 2, S.odd), cell(res.MSE, S.num4Odd), cell('', S.odd), cell('', S.odd)],
     [cell('Total',     { ...S.kpiLabel, font: { bold: true, sz: 11 } }), cell(res.SST, S.num4), cell(res.n - 1, S.even), cell('', S.even), cell('', S.even), cell('', S.even)],
   ], [16, 14, 6, 14, 12, 10]);
@@ -705,7 +722,7 @@ export async function runMultiple() {
   const ly = document.getElementById('m-label-y').value || 'Y';
   let res;
   try {
-    res = await analyze('multiple', {}, { Xs, Y });
+    res = await analyze('multiple', { se: seOf('m-se') }, { Xs, Y });
   } catch (e) {
     showToast(e.message.includes('singular') ? window.t('toast-singular') : window.t('toast-server-err') + e.message, 'err');
     return;
@@ -751,7 +768,7 @@ function renderMultipleResults(res) {
     <div class="alert ${pF < 0.05 ? 'alert-ok' : 'alert-err'}">
       <b>${window.t('test-f-global')}:</b> F(${k}, ${df_resid})=${fmt(Fstat)}, p=${fmtP(pF)}
       — ${window.t('anova-regression')} ${pF < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}
-    </div>`;
+    </div>${seNote(res)}`;
 
   const pSig = p => p < 0.001 ? '***' : p < 0.01 ? '**' : p < 0.05 ? '*' : p < 0.1 ? '†' : '';
   const pClass = p => p < 0.05 ? 'sig-high' : p < 0.1 ? 'sig-med' : 'sig-none';
@@ -794,7 +811,7 @@ function renderMultipleResults(res) {
     <table class="anova-table">
       <thead><tr><th>${window.t('anova-source')}</th><th>${window.t('anova-ss')}</th><th>${window.t('anova-df')}</th><th>${window.t('anova-ms')}</th><th>F</th><th>${window.t('tbl-pvalue')}</th></tr></thead>
       <tbody>
-        <tr><td>${window.t('anova-regression')}</td><td>${fmt(SSR)}</td><td>${k}</td><td>${fmt(MSR)}</td><td>${fmt(Fstat)}</td><td>${fmtP(pF)}</td></tr>
+        <tr><td>${window.t('anova-regression')}</td><td>${fmt(SSR)}</td><td>${k}</td><td>${fmt(MSR)}</td><td>${fmt((res.classic || res).Fstat)}</td><td>${fmtP((res.classic || res).pF)}</td></tr>
         <tr><td>${window.t('anova-residual')}</td><td>${fmt(SSE)}</td><td>${df_resid}</td><td>${fmt(MSE)}</td><td>—</td><td>—</td></tr>
         <tr><td><b>Total</b></td><td>${fmt(SST)}</td><td>${n - 1}</td><td>—</td><td>—</td><td>—</td></tr>
       </tbody>
@@ -839,7 +856,7 @@ function buildMultipleDiagnostic(res) {
       </div>
       <div class="alert ${bp.p > 0.05 ? 'alert-ok' : 'alert-warn'}">
         <b>Breusch-Pagan:</b> LM=${bp.stat.toFixed(4)}, p=${fmtP(bp.p)}<br>
-        ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}
+        ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}${seTip(res, 'm-se')}
       </div>
       ${dwBox(dw, ordered)}
       <div class="alert alert-ok">
@@ -920,7 +937,7 @@ export async function runMultiplePrediction() {
   const conf = parseFloat(document.getElementById('m-pred-conf').value);
   let pred;
   try {
-    pred = await analyze('multiple_pred', { xVals, conf, beta: res.beta, se: res.se, df_resid: res.df_resid, XtXinv: res.XtXinv }, {});
+    pred = await analyze('multiple_pred', { xVals, conf, beta: res.beta, se: res.se, df_resid: res.df_resid, XtXinv: res.XtXinv, V: res.V, means: res.means }, {});
   } catch (e) { showToast(window.t('toast-pred-err') + e.message, 'err'); return; }
 
   const box = document.getElementById('m-pred-result');
@@ -933,7 +950,7 @@ export async function runMultiplePrediction() {
       <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(pred.yhat)}</div>
       <div class="pred-interval">
         ${window.t('lbl-ic')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-mean-interval')}: [${fmt(pred.icLo)}, ${fmt(pred.icHi)}]<br>
-        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}, ${fmt(pred.ipHi)}]
+        ${window.t('lbl-ip')} ${(conf * 100).toFixed(0)}% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}, ${fmt(pred.ipHi)}]${res.seType ? ipNote() : ''}
       </div>
     </div>`;
 }
@@ -973,7 +990,7 @@ export async function mSaveAnalysis() {
         labelY: res.labelY, varNames: res.varNames,
         r2: res.r2, r2adj: res.r2adj, n: res.n, k: res.k,
         Fstat: res.Fstat, pF: res.pF, beta: res.beta,
-        se: res.se, Xs: res.Xs, Y: res.Y,
+        se: res.se, seType: res.seType, Xs: res.Xs, Y: res.Y,
       },
     });
     showToast(window.t('toast-saved-mult'), 'ok');
@@ -996,6 +1013,7 @@ export async function loadMultipleAnalysis(a) {
 
     document.getElementById('m-analysis-name').value = a.nome || '';
     document.getElementById('m-label-y').value = d.labelY || 'Y';
+    document.getElementById('m-se').value = d.seType || 'classic';
 
     if (d.varNames && d.varNames.length > 0) {
       mVars = d.varNames.map(name => ({ name }));
@@ -1066,6 +1084,7 @@ export function mExportExcel() {
     { label: '📐 MAE', value: _mae.toFixed(6) }, { label: '📐 RMSE', value: _rmse.toFixed(6) },
     { label: '📊 MAPE %', value: _mape != null ? _mape.toFixed(2) + '%' : 'N/A' },
     { section: '⚗️ SIGNIFICÂNCIA' },
+    { label: '📏 Erros-padrão', value: seName(res.seType) },
     { label: '📊 F-stat', value: fmt(res.Fstat) },
     { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), good: isSignif },
     { label: '✅ Significativo?', value: isSignif ? '✅ SIM' : '❌ NÃO', good: isSignif },
@@ -1109,7 +1128,7 @@ export function mExportExcel() {
   const wsAnova = buildWS([
     [cell('📊 ANOVA — ' + name, S.title)],
     [cell('📋 Fonte', S.hBlue), cell('∑ SQ', S.hOrange), cell('GL', S.hGray), cell('MQ', S.hOrange), cell('F', S.hTeal), cell('p-valor', S.hRed)],
-    [cell('Regressão', S.kpiLabel), cell(res.SSR, S.num4), cell(res.k, S.even), cell(res.MSR, S.num4), cell(res.Fstat, S.num4), cell(res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), res.pF < 0.05 ? S.good : S.crit)],
+    [cell('Regressão', S.kpiLabel), cell(res.SSR, S.num4), cell(res.k, S.even), cell(res.MSR, S.num4), cell((res.classic || res).Fstat, S.num4), cell((res.classic || res).pF < 0.0001 ? '<0.0001' : (res.classic || res).pF.toFixed(4), (res.classic || res).pF < 0.05 ? S.good : S.crit)],
     [cell('Resíduo',   S.kpiLabel), cell(res.SSE, S.num4Odd), cell(res.df_resid, S.odd), cell(res.MSE, S.num4Odd), cell('', S.odd), cell('', S.odd)],
     [cell('Total',     S.kpiLabel), cell(res.SST, S.num4), cell(res.n - 1, S.even), cell('', S.even), cell('', S.even), cell('', S.even)],
   ], [16, 14, 6, 14, 12, 10]);

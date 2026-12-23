@@ -2,21 +2,24 @@
 // colunas e preencher a tabela. Também cuida do colar do Excel direto nas tabelas.
 import { S, setTable, readTable } from './econometria.js';
 import { TABLES, fillRows } from './rascunho.js';
+import { runCompare } from './comparar.js';
 import { showToast } from './notifications.js';
 import { columnNumber } from '../core/validation.js';
 import { esc, L } from '../core/utils.js';
+import { treat, inspect } from '../core/limpeza.js';
 
 const $ = id => document.getElementById(id);
-const MAX = 5000, MAXV = 8; // limites do cálculo das sete regressões
-const PRE = { nova: '', polinomial: 'po-', quantilica: 'qr-', regularizada: 'rr-', serie: 'st-', multipla: 'm-', logistica: 'lg-' };
-const NAME = { nova: 'analysis-name' };
-const pick = { y: '', xs: [], time: '', one: '', name: '' }; // a escolha acompanha a pessoa de aba em aba
+const MAX = 5000, limit = panel => (panel === 'regularizada' ? 20 : 8); // limites do cálculo no servidor
+const PRE = { nova: '', polinomial: 'po-', quantilica: 'qr-', regularizada: 'rr-', serie: 'st-', multipla: 'm-', logistica: 'lg-', comparar: 'cmp-' };
+const pick = { y: '', xs: [], time: '', one: '', name: '', miss: 'drop', out: 'keep' }; // a escolha acompanha a pessoa de aba em aba
 let epoch = -1;
 
 const label = c => S.labels?.[c] || c;
 const nums = () => S.cols.filter(c => S.types[c] === 'num');
 const hasBase = () => S.cols.some(c => S.data[c]?.some(v => v !== null && v !== '')); // "Nova tabela" do Construtor nasce vazia
 const levels = c => { const u = new Set(); for (const v of S.data[c]) { if (v !== null && v !== '') u.add(v); if (u.size > 2) return null; } return u.size === 2 ? [...u] : null; };
+const seenCols = new Map(); // vazios e extremos por coluna: contar de novo só quando a base muda
+const look = c => { const k = `${S.epoch}|${S.rev}|${S.n}|${c}`; if (!seenCols.has(k)) { if (seenCols.size > 500) seenCols.clear(); seenCols.set(k, inspect(S.data[c])); } return seenCols.get(k); };
 const isVar = () => $('st-var-data-card').style.display !== 'none';
 const YES = /^(1|sim|yes|true|verdadeiro)$/i;
 const TIME = /^(ano|year|data|date|m[eê]s|month|trimestre|quarter|semana|week|dia|day|tempo|time|per[ií]odo|period|t)$/i;
@@ -37,7 +40,7 @@ const field = (t, html) => `<label class="base-f"><span>${t}</span>${html}</labe
 const checks = (list, on) => `<div class="base-x" role="group">${list.map(c => `<button type="button" class="base-chip${on.includes(c) ? ' on' : ''}" aria-pressed="${on.includes(c)}" data-b="x" data-c="${esc(c)}">${esc(label(c))}</button>`).join('')}</div>`;
 
 export function renderBase(panel) {
-  if (!TABLES[panel]) return;
+  if (!PRE[panel] && panel !== 'nova') return;
   let bar = $(`base-${panel}`);
   if (!bar) {
     bar = document.createElement('div');
@@ -45,18 +48,18 @@ export function renderBase(panel) {
     $(`panel-${panel}`).prepend(bar);
     bar.addEventListener('click', onClick); bar.addEventListener('change', onChange);
   }
-  const has = hasBase(), open = bar.querySelector('details')?.open;
+  const has = hasBase(), open = bar.querySelector('.base-paste')?.open, openT = bar.querySelector('.base-treat')?.open || pick.miss !== 'drop' || pick.out !== 'keep';
   if (has && epoch !== S.epoch) guess();
   const load = `<button type="button" class="btn-ghost" data-b="file">${has ? L('Trocar arquivo', 'Change file') : L('📂 Carregar Excel ou CSV', '📂 Load Excel or CSV')}</button>`;
-  const paste = `<details${open ? ' open' : ''}><summary>${L('Colar do Excel', 'Paste from Excel')}</summary>
+  const paste = `<details class="base-paste"${open ? ' open' : ''}><summary>${L('Colar do Excel', 'Paste from Excel')}</summary>
     <textarea data-b="text" rows="4" spellcheck="false" placeholder="${L('Copie as células com o cabeçalho e cole aqui', 'Copy the cells including the header and paste here')}"></textarea>
     <button type="button" class="btn-ghost" data-b="paste">${L('Usar como base', 'Use as dataset')}</button></details>`;
   if (!has) {
-    bar.innerHTML = `<div class="base-top"><b>${L('Uma base para todos os modelos', 'One dataset for every model')}</b><span>${L('Carregue uma vez e use em qualquer aba. Ou cole direto na tabela abaixo.', 'Load once and use in any tab. Or paste straight into the table below.')}</span></div>
+    bar.innerHTML = `<div class="base-top"><b>${L('Uma base para todos os modelos', 'One dataset for every model')}</b><span>${panel === 'comparar' ? L('Carregue uma vez e use em qualquer aba.', 'Load once and use in any tab.') : L('Carregue uma vez e use em qualquer aba. Ou cole direto na tabela abaixo.', 'Load once and use in any tab. Or paste straight into the table below.')}</span></div>
       <div class="base-row">${load}</div>${paste}`;
     return;
   }
-  const n = nums(), two = panel === 'logistica' ? S.cols.filter(levels) : [], multi = ['multipla', 'logistica'].includes(panel) || (panel === 'serie' && isVar());
+  const n = nums(), two = panel === 'logistica' ? S.cols.filter(levels) : [], MAXV = limit(panel), multi = ['multipla', 'logistica', 'regularizada', 'comparar'].includes(panel) || (panel === 'serie' && isVar());
   let f = '';
   if (panel === 'serie') f += field(L('Período', 'Period'), `<select data-b="time">${opts(S.cols, pick.time, L('número da linha', 'row number'))}</select>`);
   if (panel === 'logistica') {
@@ -75,14 +78,33 @@ export function renderBase(panel) {
   if (multi) f += `<div class="base-f base-wide"><span>${panel === 'serie' ? L(`Séries (2 a ${MAXV})`, `Series (2 to ${MAXV})`) : L(`X (até ${MAXV})`, `X (up to ${MAXV})`)}</span>${checks(free, pick.xs)}</div>`;
   else if (panel !== 'serie') f += field('X', `<select data-b="x1">${opts(free, free.includes(pick.xs[0]) ? pick.xs[0] : free[0])}</select>`);
   const msg = panel === 'logistica' && !two.length ? L('Nenhuma coluna tem só dois valores. A logística precisa de um Y assim.', 'No column has exactly two values. Logistic regression needs such a Y.') : n.length < (panel === 'serie' && !isVar() ? 1 : 2) && panel !== 'logistica' ? L('A base tem poucas colunas numéricas para este modelo.', 'The dataset has too few numeric columns for this model.') : '';
+  const sel = (k, list) => `<select data-b="${k}">${list.map(([v, t]) => `<option value="${v}"${pick[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  const care = `<details class="base-treat"${openT ? ' open' : ''}><summary>${L('Vazios e valores extremos', 'Missing and extreme values')}</summary><div class="base-fields">
+    ${field(L('Células vazias', 'Empty cells'), sel('miss', [['drop', L('Tirar a linha', 'Remove the row')], ['median', L('Preencher com a mediana', 'Fill with the median')], ['mean', L('Preencher com a média', 'Fill with the mean')], ['prev', L('Repetir o valor anterior', 'Repeat the previous value')], ['interp', L('Ligar os vizinhos (interpolar)', 'Connect neighbors (interpolate)')]]))}
+    ${field(L('Valores extremos', 'Extreme values'), sel('out', [['keep', L('Manter', 'Keep')], ['cap', L('Trazer até o limite', 'Bring to the limit')], ['drop', L('Tirar a linha', 'Remove the row')]]))}</div><div class="base-info" data-info></div></details>`;
   bar.innerHTML = `<div class="base-top"><b>${L('Base', 'Dataset')}: ${esc(pick.name || S.fileName || L('dados do Construtor', 'Builder data'))}</b><span>${S.n.toLocaleString(document.documentElement.lang)} ${L('linhas', 'rows')} × ${S.cols.length} ${L('colunas', 'columns')}</span></div>
-    ${msg ? `<div class="base-msg">${msg}</div>` : `<div class="base-fields">${f}</div>`}
-    <div class="base-row">${msg ? '' : `<button type="button" class="btn-primary" data-b="use">${L('Preencher tabela', 'Fill table')}</button>`}${load}</div>${paste}`;
+    ${msg ? `<div class="base-msg">${msg}</div>` : `<div class="base-fields">${f}</div>${care}`}
+    <div class="base-row">${msg ? '' : `<button type="button" class="btn-primary" data-b="use">${panel === 'comparar' ? L('Comparar modelos', 'Compare models') : L('Preencher tabela', 'Fill table')}</button>`}${load}</div>${paste}`;
+  info(bar);
 }
+// Quantos vazios e extremos há nas colunas escolhidas, e o cuidado que a opção pede
+function info(bar) {
+  const box = bar.querySelector('[data-info]'), panel = bar.dataset.panel;
+  if (!box) return;
+  const list = [...new Set([...(panel === 'logistica' || (panel === 'serie' && isVar()) ? [] : [pick.y]), ...(panel === 'serie' && !isVar() ? [] : oneX(panel) ? chosen(panel).slice(0, 1) : chosen(panel))])].filter(c => S.types[c] === 'num');
+  const say = k => list.map(c => [label(c), look(c)[k]]).filter(x => x[1]).map(([n, q]) => `${esc(n)} ${q}`).join(', ') || L('nenhum', 'none');
+  const w = [pick.miss !== 'drop' && L('Preencher não cria informação: as margens de erro saem menores do que deveriam.', 'Filling does not create information: margins of error come out smaller than they should.') + (panel === 'serie' ? '' : L(' O Y nunca é preenchido: a linha sai.', ' Y is never filled: the row is removed.')),
+    pick.out !== 'keep' && L('Só tire ou limite um extremo que seja erro de registro. Um extremo real faz parte da história.', 'Only remove or limit an extreme value if it is a recording error. A real one is part of the story.')].filter(Boolean);
+  box.innerHTML = `${L('Vazios', 'Missing')}: ${say('missing')}. ${L('Extremos', 'Extreme')}: ${say('outliers')}.${w.map(t => `<div class="base-warn" style="margin-top:5px">${t}</div>`).join('')}`;
+}
+const oneX = panel => ['nova', 'polinomial', 'quantilica'].includes(panel);
+const chosen = panel => pick.xs.filter(c => S.types[c] === 'num' && ((panel === 'serie' && isVar()) || c !== pick.y));
+
 function onChange(e) {
   const k = e.target.dataset.b, v = e.target.value, panel = e.currentTarget.dataset.panel;
+  if (k === 'miss' || k === 'out') { pick[k] = v; info(e.currentTarget); return; }
   if (k === 'y') { pick.y = v; pick.one = ''; pick.xs = pick.xs.filter(c => c !== v); }
-  else if (k === 'x1') { pick.xs = [v]; return; } else if (k === 'one') { pick.one = v; return; } else if (k === 'time') pick.time = v; else return;
+  else if (k === 'x1') { pick.xs = [v]; info(e.currentTarget); return; } else if (k === 'one') { pick.one = v; return; } else if (k === 'time') pick.time = v; else return;
   renderBase(panel);
 }
 async function onClick(e) {
@@ -90,10 +112,10 @@ async function onClick(e) {
   if (!t) return;
   const k = t.dataset.b;
   if (k === 'x') {
-    const c = t.dataset.c, on = pick.xs.includes(c);
+    const MAXV = limit(panel), c = t.dataset.c, on = pick.xs.includes(c);
     if (!on && pick.xs.length >= MAXV) { showToast(L(`O limite é ${MAXV} variáveis.`, `The limit is ${MAXV} variables.`), 'err'); return; }
     pick.xs = on ? pick.xs.filter(x => x !== c) : [...pick.xs, c];
-    t.classList.toggle('on', !on); t.setAttribute('aria-pressed', String(!on));
+    t.classList.toggle('on', !on); t.setAttribute('aria-pressed', String(!on)); info(bar);
   } else if (k === 'file') {
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls,.csv,.txt';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; try { if (shareTable(await readTable(f), f.name)) renderBase(panel); } catch (err) { showToast(err.message, 'err'); } };
@@ -103,8 +125,8 @@ async function onClick(e) {
     if (!text.trim()) { showToast(L('Cole os dados primeiro.', 'Paste the data first.'), 'err'); return; }
     const m = split(text);
     if (m.length < 2 || !m[0].some(c => c && isNaN(toN(c)))) { showToast(L('Inclua o cabeçalho na primeira linha.', 'Include the header in the first row.'), 'err'); return; }
-    try { if (shareTable(m, L('dados colados', 'pasted data'))) { bar.querySelector('details').open = false; renderBase(panel); } } catch (err) { showToast(err.message, 'err'); }
-  } else if (k === 'use') use(panel);
+    try { if (shareTable(m, L('dados colados', 'pasted data'))) { bar.querySelector('.base-paste').open = false; renderBase(panel); } } catch (err) { showToast(err.message, 'err'); }
+  } else if (k === 'use') { if (panel === 'comparar') compare(t); else use(panel); }
 }
 
 // Torna a tabela a base comum. Devolve false se a pessoa preferiu manter a atual
@@ -120,35 +142,71 @@ export function chooseXY(ix, iy) { pick.xs = [S.cols[ix]].filter(c => S.types[c]
 
 /* ───────── da base para a tabela do modelo ───────── */
 const unique = list => { const u = new Set(); return list.map(x => { let n = x, k = 2; while (u.has(n)) n = `${x} ${k++}`; u.add(n); return n; }); };
-function setVars(p, names) { window[`${p}InitState`](); for (const n of unique(names)) { $(`${p}-new-var-name`).value = n; window[`${p}AddVar`](); } }
+function setVars(p, names) { if (p === 'rr') { const [a, ...b] = unique(names); $('rr-label-x').value = a; window.rrSetExtras(b); return; } window[`${p}InitState`](); for (const n of unique(names)) { $(`${p}-new-var-name`).value = n; window[`${p}AddVar`](); } }
 const pad = (rows, w) => (rows.length < 8 ? [...rows, ...Array.from({ length: 8 - rows.length }, () => new Array(w).fill(''))] : rows);
+
+// Junta as colunas da base numa tabela completa, com o tratamento escolhido. null: avisa e para
+function gather(panel, xs, vs) {
+  const serie = panel === 'serie', logit = panel === 'logistica', need = vs ? xs : serie ? [pick.y] : logit ? xs : [...xs, pick.y];
+  const isNum = v => typeof v === 'number' && Number.isFinite(v), at = []; // linhas com período (série) ou com Y 0/1 (logística)
+  for (let i = 0; i < S.n; i++) { const v = serie ? (pick.time ? S.data[pick.time][i] : i) : logit ? S.data[pick.y][i] : 0; if (v !== null && v !== '') at.push(i); }
+  const raw = need.map(c => at.map(i => (isNum(S.data[c][i]) ? S.data[c][i] : null)));
+  const t = treat(raw, { miss: pick.miss, out: pick.out, noFill: serie || logit ? [] : [need.length - 1] });
+  t.at = t.rows.map(i => at[i]); t.count.missing += S.n - at.length;
+  if (t.rows.length > MAX) { showToast(L(`Estas abas aceitam até ${MAX.toLocaleString('pt-BR')} linhas. Use o Construtor, que aceita mais.`, `These tabs accept up to ${MAX.toLocaleString('en-US')} rows. Use the Builder, which accepts more.`), 'err'); return null; }
+  if (!t.rows.length) { showToast(L('Nenhuma linha completa com essas colunas.', 'No complete rows with these columns.'), 'err'); return null; }
+  t.note = describe(t.count);
+  return t;
+}
+function describe({ missing, filled, outliers, capped }) {
+  const how = { median: L('a mediana', 'the median'), mean: L('a média', 'the mean'), prev: L('o valor anterior', 'the previous value'), interp: L('a linha entre vizinhos', 'the line between neighbors') }[pick.miss];
+  return [missing && L(`${missing} linha(s) sem valor ficaram de fora.`, `${missing} row(s) with missing values were left out.`), filled && L(`${filled} célula(s) vazia(s) preenchida(s) com ${how}.`, `${filled} empty cell(s) filled with ${how}.`),
+    outliers && L(`${outliers} linha(s) com valor extremo ficaram de fora.`, `${outliers} row(s) with extreme values were left out.`), capped && L(`${capped} valor(es) extremo(s) trazido(s) até o limite.`, `${capped} extreme value(s) brought to the limit.`)].filter(Boolean).join(' ');
+}
+
+// Escreve a tabela do modelo. names: X; rows: linhas prontas, na ordem das colunas da tabela
+const notes = {};
+export function put(panel, names, yName, rows, note = '', vs = false) {
+  const pre = PRE[panel], [id, add, count] = TABLES[panel][vs ? 1 : 0], text = rows.map(r => r.map(String));
+  if (['multipla', 'logistica', 'regularizada'].includes(panel)) { $(`${pre}label-y`).value = yName; setVars(pre.slice(0, -1), names); }
+  else if (vs) { window.varSetK(names.length); unique(names).forEach((n, i) => window.varUpdateName(i, n)); }
+  else { $(`${pre}label-x`).value = names[0]; $(`${pre}label-y`).value = yName; }
+  fillRows(id, add, count, pad(text, text[0].length));
+  notes[panel] = { note, id, text };
+  clearOld(panel);
+}
+// Tratamento aplicado à tabela que está na tela; some se a pessoa trocou os dados depois
+export function treatmentOf(panel) {
+  const t = notes[panel];
+  if (!t?.note) return '';
+  const now = [...$(t.id).children], same = t.text.filter((r, i) => now[i] && [...now[i].querySelectorAll('input')].every((e, j) => e.value === r[j])).length;
+  return same >= 0.9 * t.text.length ? t.note : '';
+}
 
 export function use(panel) {
   if (!S.cols.length) return false;
-  const vs = panel === 'serie' && isVar(), multi = vs || panel === 'multipla' || panel === 'logistica';
-  let xs = pick.xs.filter(c => S.types[c] === 'num' && (vs || c !== pick.y));
-  if (!multi && panel !== 'serie') xs = (xs.length ? xs : nums().filter(c => c !== pick.y)).slice(0, 1); // um X só: a tabela tem duas colunas
+  const vs = panel === 'serie' && isVar();
+  let xs = chosen(panel);
+  if (oneX(panel)) xs = (xs.length ? xs : nums().filter(c => c !== pick.y)).slice(0, 1); // um X só: a tabela tem duas colunas
   if ((panel !== 'serie' && !xs.length) || (vs && xs.length < 2)) { showToast(vs ? L('Escolha ao menos 2 séries.', 'Choose at least 2 series.') : L('Escolha ao menos um X.', 'Choose at least one X.'), 'err'); return false; }
-  const need = vs ? xs : panel === 'serie' ? [pick.y] : panel === 'logistica' ? xs : [...xs, pick.y], ok = v => typeof v === 'number' && Number.isFinite(v), rows = [];
-  let skip = 0;
-  for (let i = 0; i < S.n; i++) {
-    const v = need.map(c => S.data[c][i]);
-    if (panel === 'logistica') { const y = S.data[pick.y][i]; v.push(y === null || y === '' ? null : String(y) === pick.one ? 1 : 0); }
-    if (!v.every(ok)) { skip++; continue; }
-    if (panel === 'serie') { const t = pick.time ? S.data[pick.time][i] : i + 1; if (t === null || t === '') { skip++; continue; } v.unshift(t); }
-    rows.push(v.map(String));
-  }
-  if (rows.length > MAX) { showToast(L(`Estas abas aceitam até ${MAX.toLocaleString('pt-BR')} linhas. Use o Construtor, que aceita mais.`, `These tabs accept up to ${MAX.toLocaleString('en-US')} rows. Use the Builder, which accepts more.`), 'err'); return false; }
-  if (!rows.length) { showToast(L('Nenhuma linha completa com essas colunas.', 'No complete rows with these columns.'), 'err'); return false; }
-  const pre = PRE[panel], yName = panel === 'logistica' && !['0', '1'].includes(pick.one) ? `${label(pick.y)} = ${pick.one}` : label(pick.y);
-  const [id, add, count] = TABLES[panel][vs ? 1 : 0];
-  if (panel === 'multipla' || panel === 'logistica') { $(`${pre}label-y`).value = yName; setVars(pre.slice(0, -1), xs.map(label)); }
-  else if (vs) { window.varSetK(xs.length); unique(xs.map(label)).forEach((n, i) => window.varUpdateName(i, n)); }
-  else { $(`${pre}label-x`).value = panel === 'serie' ? (pick.time ? label(pick.time) : L('Período', 'Period')) : label(xs[0]); $(`${pre}label-y`).value = label(pick.y); }
-  fillRows(id, add, count, pad(rows, rows[0].length));
-  clearOld(panel);
-  showToast(L(`${rows.length} linhas na tabela.${skip ? ` ${skip} sem valor ficaram de fora.` : ''}`, `${rows.length} rows in the table.${skip ? ` ${skip} with missing values were left out.` : ''}`), 'ok');
+  if (xs.length > limit(panel)) { xs = xs.slice(0, limit(panel)); showToast(L(`Entraram as ${xs.length} primeiras variáveis.`, `The first ${xs.length} variables were used.`), 'info'); }
+  const t = gather(panel, xs, vs);
+  if (!t) return false;
+  const y01 = panel === 'logistica' && t.at.map(i => (String(S.data[pick.y][i]) === pick.one ? 1 : 0)), time = panel === 'serie' && t.at.map(i => (pick.time ? S.data[pick.time][i] : i + 1));
+  const rows = t.rows.map((_, i) => [...(time ? [time[i]] : []), ...t.cols.map(c => c[i]), ...(y01 ? [y01[i]] : [])]);
+  const yName = panel === 'logistica' && !['0', '1'].includes(pick.one) ? `${label(pick.y)} = ${pick.one}` : label(pick.y);
+  put(panel, panel === 'serie' && !vs ? [pick.time ? label(pick.time) : L('Período', 'Period')] : xs.map(label), yName, rows, t.note, vs);
+  showToast(L(`${rows.length} linhas na tabela. ${t.note}`, `${rows.length} rows in the table. ${t.note}`), 'ok');
   return true;
+}
+async function compare(btn) {
+  const xs = chosen('comparar').slice(0, limit('comparar'));
+  if (!xs.length) { showToast(L('Escolha ao menos um X.', 'Choose at least one X.'), 'err'); return; }
+  if (levels(pick.y)) { showToast(L('Y só tem dois valores. Use a regressão logística.', 'Y has only two values. Use logistic regression.'), 'err'); return; }
+  const t = gather('comparar', xs, false);
+  if (!t) return;
+  btn.disabled = true;
+  try { await runCompare({ Xs: t.cols.slice(0, -1), Y: t.cols[t.cols.length - 1], names: unique(xs.map(label)), yName: label(pick.y), note: t.note }); } finally { btn.disabled = false; }
 }
 // O resultado na tela era dos dados anteriores
 function clearOld(panel) {
@@ -177,7 +235,7 @@ document.addEventListener('paste', e => {
 });
 
 function pasteBlock({ panel, id, add, count }, inp, m) {
-  const box = $(id), row = inp.closest(`#${id} > *`), wide = Math.max(...m.map(r => r.length)), vs = id === 'var-data-rows', multi = ['multipla', 'logistica'].includes(panel);
+  const box = $(id), row = inp.closest(`#${id} > *`), wide = Math.max(...m.map(r => r.length)), vs = id === 'var-data-rows', rr = panel === 'regularizada', MAXV = limit(panel), multi = ['multipla', 'logistica'].includes(panel) || (rr && (wide > 2 || window.rrGetExtras().length > 0));
   let r0 = [...box.children].indexOf(row), c0 = [...row.querySelectorAll('input')].indexOf(inp);
   const textCol = j => panel === 'serie' && c0 + j === 0;
   const head = r0 === 0 && m.length > 1 && m[0].some((c, j) => !textCol(j) && c && isNaN(toN(c))) && m[0].every((c, j) => textCol(j) || !c || isNaN(toN(c)));
@@ -185,7 +243,7 @@ function pasteBlock({ panel, id, add, count }, inp, m) {
   const empty = [...box.querySelectorAll('input')].every(i => !i.value);
   if (c0 === 0 && r0 === 0 && wide > 1 && (names || empty)) { // bloco inteiro: a tabela se ajusta às colunas coladas
     if (multi) {
-      const k = Math.min(wide - 1, MAXV), cur = [...document.querySelectorAll(`#${pre}var-list .var-chip`)].map(c => c.firstChild.textContent.trim().replace(/^X\d+: /, ''));
+      const k = Math.min(wide - 1, MAXV), cur = rr ? [$('rr-label-x').value, ...window.rrGetExtras()] : [...document.querySelectorAll(`#${pre}var-list .var-chip`)].map(c => (rr ? c : c.firstChild.textContent.trim().replace(/^X\d+: /, '')));
       if (names && names[wide - 1]) $(`${pre}label-y`).value = names[wide - 1];
       if (names || k !== cur.length) setVars(pre.slice(0, -1), Array.from({ length: k }, (_, j) => names?.[j] || cur[j] || `X${j + 1}`));
       if (wide - 1 > MAXV) m = m.map(r => [...r.slice(0, MAXV), r[wide - 1]]);

@@ -1,6 +1,7 @@
 // Conclusão em linguagem simples, por regras (sem IA e sem enviar nada). Um cartão no topo de cada resultado.
 // Regra de escrita: fala em associação, nunca em causa; diz a força da evidência e até onde a conta vale.
-import { esc, L } from '../core/utils.js';
+import { esc, L, timeOrdered } from '../core/utils.js';
+import { modelName } from './comparar.js';
 
 const lang = () => (localStorage.getItem('slope-lang') === 'en' ? 'en-US' : 'pt-BR');
 const num = v => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(lang(), Math.abs(v) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 }));
@@ -23,6 +24,7 @@ const CAUSE = () => L('Associação não prova causa.', 'Association does not pr
 const effect = (y, v) => L(`${b(y)} ${v >= 0 ? 'aumenta' : 'diminui'} ${num(Math.abs(v))}, em média`, `${b(y)} ${v >= 0 ? 'increases' : 'decreases'} by ${num(Math.abs(v))}, on average`);
 const between = (lo, hi) => L(`entre ${num(Math.min(lo, hi))} e ${num(Math.max(lo, hi))}`, `between ${num(Math.min(lo, hi))} and ${num(Math.max(lo, hi))}`);
 const small = n => (n < 20 ? [L(`São só ${n} observações. Use como indício, não como prova.`, `There are only ${n} observations. Treat it as a clue, not as proof.`)] : []);
+const ROBUST = r => (r.seType ? [L(`Margens e evidência calculadas com erros robustos (${r.seType.toUpperCase()}).`, `Margins and evidence use robust errors (${r.seType.toUpperCase()}).`)] : r.bp?.p <= 0.05 ? [L('A dispersão muda ao longo dos dados. Use erros robustos para conferir as margens.', 'The spread changes along the data. Use robust errors to check the margins.')] : []);
 const EXACT = () => L('Todos os pontos caem exatamente sobre o modelo. Confira se Y não foi calculado a partir de X.', 'Every point lies exactly on the model. Check whether Y was computed from X.');
 
 const RULES = {
@@ -37,7 +39,7 @@ const RULES = {
     out.push(L(`${b(r.labelX)} acompanha ${part100(r.r2)} da variação de ${b(r.labelY)}.`, `${b(r.labelX)} accounts for ${part100(r.r2)} of the variation in ${b(r.labelY)}.`));
     out.push(L(`Vale para ${b(r.labelX)} ${between(s.lo, s.hi)}. Fora disso, é palpite.`, `Valid for ${b(r.labelX)} ${between(s.lo, s.hi)}. Outside that range it is a guess.`));
     if (r.curve && r.curve.p < 0.05 && r.curve.partial >= 0.1) out.push(L('Há sinal de curva: a reta não conta tudo. Compare com a polinomial.', 'There are signs of a curve: the line does not tell the whole story. Compare with the polynomial.'));
-    return [...out, ...small(r.n), CAUSE()];
+    return [...out, ...ROBUST(r), ...small(r.n), CAUSE()];
   },
   multipla(r) {
     if (r.perfect) return [EXACT()];
@@ -50,7 +52,7 @@ const RULES = {
     const vif = v.filter(x => r.vif[x.i] > 10);
     if (vif.length) out.push(L(`${join(vif.map(x => b(x.name)))} ${vif.length > 1 ? 'andam' : 'anda'} muito junto com outras variáveis. O efeito separado é pouco confiável.`, `${join(vif.map(x => b(x.name)))} ${vif.length > 1 ? 'move' : 'moves'} closely with other variables. The separate effect is not very reliable.`));
     out.push(L(`Juntas, as variáveis acompanham ${part100(r.r2)} da variação de ${b(r.labelY)}.`, `Together, the variables account for ${part100(r.r2)} of the variation in ${b(r.labelY)}.`));
-    return [...out, ...small(r.n), CAUSE()];
+    return [...out, ...ROBUST(r), ...small(r.n), CAUSE()];
   },
   logistica(r) {
     const out = [], ev = / = /.test(r.labelY) ? b(r.labelY) : `${b(r.labelY)} = 1`;
@@ -121,6 +123,19 @@ const RULES = {
     return [...out, L('Esta aba não calcula margem de erro. Para isso, use a quantílica do Construtor.', 'This tab does not compute a margin of error. For that, use the quantile model in the Builder.'), ...small(r.xs.length), CAUSE()];
   },
   regularizada(r) {
+    if (r.names) {
+      const k = r.type === 'ridge' ? 'ridge' : 'lasso', m = r[k], nm = k === 'ridge' ? 'Ridge' : 'Lasso', by = r.names.map((n, i) => ({ n, i, w: Math.abs(m.std[i]) })).sort((x, y) => y.w - x.w), on = by.filter(x => x.w > 0), off = by.filter(x => !x.w), out = [];
+      const list = a => (a.length > 6 ? a.slice(0, 6).map(x => b(x.n)).join(', ') + L(` e mais ${a.length - 6}`, ` and ${a.length - 6} more`) : join(a.map(x => b(x.n))));
+      if (!on.length) out.push(L(`Com λ = ${num(r.lambda)}, o Lasso zerou tudo. Diminua o λ.`, `With λ = ${num(r.lambda)}, Lasso set everything to zero. Lower λ.`));
+      else if (off.length) out.push(L(`O ${nm} ficou com ${on.length} de ${by.length} variáveis: ${list(on)}.`, `${nm} kept ${on.length} of ${by.length} variables: ${list(on)}.`), L(`Fora do modelo: ${list(off)}.`, `Left out: ${list(off)}.`));
+      if (on.length) { const x = on[0], s = step(r.Xs[x.i]); out.push(L(`Maior peso: ${b(x.n)}. ${when(x.n, s)}, ${effect(r.ly, m.betas[x.i] * s.size)}.`, `Largest weight: ${b(x.n)}. ${when(x.n, s)}, ${effect(r.ly, m.betas[x.i] * s.size)}.`)); }
+      const good = [['Ridge', r.best.ridge], ['Lasso', r.best.lasso]].filter(x => x[1]);
+      if (r.cv.ols == null) out.push(L(`OLS não tem solução aqui. Menor erro em linhas novas: ${good.map(([n, x]) => `${n} com λ = ${num(x.lambda)}`).join(L(' e ', ' and '))}.`, `OLS has no solution here. Lowest error on new rows: ${good.map(([n, x]) => `${n} with λ = ${num(x.lambda)}`).join(' and ')}.`));
+      else out.push(good.length ? L(`Em linhas novas, a penalidade ajuda: ${join(good.map(([n, x]) => `${n} com λ = ${num(x.lambda)}`))}.`, `On new rows, the penalty helps: ${join(good.map(([n, x]) => `${n} with λ = ${num(x.lambda)}`))}.`) : L('Nenhum λ testado previu melhor que a regressão múltipla comum.', 'No tested λ predicted better than ordinary multiple regression.'));
+      out.push(L('Os efeitos são encolhidos de propósito. Não há p-valor nem margem de erro.', 'Effects are shrunk on purpose. There is no p-value or margin of error.'));
+      if (off.length) out.push(L('Entre variáveis parecidas, o Lasso escolhe uma. A que saiu pode importar.', 'Among similar variables, Lasso picks one. The one left out may matter.'));
+      return [...out, ...small(r.Y.length), CAUSE()];
+    }
     const s = step(r.xs), out = [L(`Sem penalidade, ${b(r.ly)} ${r.ols.b1 >= 0 ? 'aumenta' : 'diminui'} ${num(Math.abs(r.ols.b1 * s.size))} a cada ${num(s.size)} em ${b(r.lx)}.`, `Without a penalty, ${b(r.ly)} ${r.ols.b1 >= 0 ? 'increases' : 'decreases'} by ${num(Math.abs(r.ols.b1 * s.size))} for each ${num(s.size)} in ${b(r.lx)}.`)];
     const show = (n, m) => out.push(m.b1 === 0 ? L(`O ${n} zerou o efeito com λ = ${num(r.lambda)}.`, `${n} set the effect to zero with λ = ${num(r.lambda)}.`) : L(`Com ${n} e λ = ${num(r.lambda)}, o efeito vai a ${num(m.b1 * s.size)}.`, `With ${n} and λ = ${num(r.lambda)}, the effect becomes ${num(m.b1 * s.size)}.`));
     if (r.type !== 'lasso') show('Ridge', r.ridge);
@@ -128,6 +143,16 @@ const RULES = {
     const good = [['Ridge', r.best?.ridge], ['Lasso', r.best?.lasso]].filter(x => x[1]);
     out.push(good.length ? L(`Em dados fora da amostra, a penalidade ajuda: ${join(good.map(([n, x]) => `${n} com λ = ${num(x.lambda)}`))}.`, `Out of sample, the penalty helps: ${join(good.map(([n, x]) => `${n} with λ = ${num(x.lambda)}`))}.`) : L('Nenhuma penalidade testada previu melhor. A regressão linear basta aqui.', 'No tested penalty predicted better. Linear regression is enough here.'));
     return [...out, ...small(r.xs.length), CAUSE()];
+  },
+  comparar(r) {
+    const ok = r.models.filter(m => !m.failed), best = ok.find(m => m.best), pk = ok.find(m => m.pick), nm = m => b(modelName(m, r.names)), y = b(r.yName), out = [];
+    if (pk.id === 'mean') out.push(L(`Nenhum modelo prevê ${y} com folga sobre a média. Essas variáveis dizem pouco sobre ele.`, `No model clearly beats the mean when predicting ${y}. These variables say little about it.`));
+    else out.push(L(`Indicado: ${nm(pk)}. Em linhas novas, erra perto de ${num(pk.rmse)} em ${y}, ${pct(pk.gain)} menos que chutar a média.`, `Suggested: ${nm(pk)}. On new rows it misses ${y} by about ${num(pk.rmse)}, ${pct(pk.gain)} less than guessing the mean.`));
+    if (pk !== best) out.push(L(`O menor erro é de ${nm(best)} (${num(best.rmse)}), mas a diferença é pequena. No empate, vale o mais simples.`, `The lowest error is from ${nm(best)} (${num(best.rmse)}), but the difference is small. In a tie, the simpler one wins.`));
+    else { const t = ok.filter(m => m.tie && m !== best); if (t.length) out.push(L(`Empate com ele: ${join(t.slice(0, 4).map(nm))}.`, `Tied with it: ${join(t.slice(0, 4).map(nm))}.`)); }
+    if (timeOrdered(r.names, r.Xs)) out.push(L('As linhas estão em ordem de tempo. Para prever o futuro, o erro real tende a ser maior.', 'Rows are in time order. When forecasting the future, the real error tends to be larger.'));
+    out.push(L(`Foram ${ok.length} modelos em ${r.n} linhas. Escolher entre muitos deixa o vencedor um pouco otimista.`, `${ok.length} models on ${r.n} rows. Choosing among many makes the winner look slightly optimistic.`));
+    return [...out, ...small(r.n), L('Prever bem não prova causa.', 'Predicting well does not prove causation.')];
   },
 };
 

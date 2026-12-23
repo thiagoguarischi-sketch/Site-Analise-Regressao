@@ -59,7 +59,31 @@ function curvature(xs, ys, SSE) {
   return { t, p: tP2(t, df), df, partial: Math.max(0, 1 - rest / SSE) };
 }
 
-function compute(xs, ys) {
+// Erros-padrão robustos à variância desigual (White): HC1 = e²·n/(n−p), como o "robust" do Stata; HC3 = e²/(1−h)², melhor
+// em amostras pequenas. V fica nas colunas centradas (média, inclinações): a previsão não perde casas quando X é grande.
+const SE_TYPES = ['classic', 'hc1', 'hc3'];
+function robustCov(Xs, slopeInv, resid, hi, type) {
+  const n = resid.length, p = Xs.length + 1, m = Xs.map(mean);
+  if (type === 'hc3' && hi.some(h => 1 - h < 1e-9)) throw new DataError('O HC3 não se aplica: uma linha sozinha define parte do ajuste. Use o HC1 ou tire essa linha.');
+  const D = [new Array(n).fill(1), ...Xs.map((x, j) => x.map(v => v - m[j]))];
+  const w = resid.map((e, i) => (type === 'hc1' ? e * e * n / (n - p) : (e / (1 - hi[i])) ** 2));
+  const inv = Array.from({ length: p }, (_, a) => Array.from({ length: p }, (_, b) => (a && b ? slopeInv[a - 1][b - 1] : a === b ? 1 / n : 0)));
+  // influência de cada linha em cada coeficiente; V = Σ w·f·f'
+  const F = inv.map(r => { const f = new Float64Array(n); r.forEach((c, b) => { if (c) for (let i = 0; i < n; i++) f[i] += c * D[b][i]; }); return f; });
+  const V = F.map(a => F.map(b => { let t = 0; for (let i = 0; i < n; i++) t += w[i] * a[i] * b[i]; return t; }));
+  let v0 = V[0][0]; // variância do intercepto: média − Σ m·inclinação
+  for (let a = 1; a < p; a++) { v0 -= 2 * m[a - 1] * V[0][a]; for (let b = 1; b < p; b++) v0 += m[a - 1] * m[b - 1] * V[a][b]; }
+  return { V, means: m, se: [Math.sqrt(Math.max(0, v0)), ...V.slice(1).map((r, j) => Math.sqrt(r[j + 1]))] };
+}
+// Teste F de Wald: todas as inclinações iguais a zero
+function waldF(slopes, V, df) {
+  const inv = matInv(V.slice(1).map(r => r.slice(1))), k = slopes.length;
+  if (!inv) return { F: null, p: null };
+  const F = slopes.reduce((t, b, i) => t + b * inv[i].reduce((s, v, j) => s + v * slopes[j], 0), 0) / k;
+  return { F, p: fSF(F, k, df) };
+}
+
+function compute(xs, ys, seType = 'classic') {
   const n = xs.length;
   if (constant(xs)) throw new DataError('X tem o mesmo valor em todas as linhas. Não há reta a estimar.');
   if (constant(ys)) throw new DataError('Y tem o mesmo valor em todas as linhas. Não há variação a explicar.');
@@ -104,11 +128,15 @@ function compute(xs, ys) {
   const curve = curvature(xs, ys, SSE);
   const dw = durbinWatson(resid);
 
-  return {
+  const out = {
     xs, ys, n, b0, b1, r, r2, r2adj, se, SSR, SSE, SST,
     MSR, MSE, Fstat, pF, se_b1, se_b0, t_b1, t_b0, p_b1, p_b0,
     t95, yhat, resid, resid_std, hi, cooks_d, Sxx, xm, ym, sw, bp, dw, curve,
   };
+  if (seType === 'classic') return out;
+  const rob = robustCov([xs], [[1 / Sxx]], resid, hi, seType), W = waldF([b1], rob.V, n - 2), [s0, s1] = rob.se;
+  return Object.assign(out, { seType, V: rob.V, se_b0: s0, se_b1: s1, t_b0: b0 / s0, t_b1: b1 / s1, p_b0: tP2(b0 / s0, n - 2), p_b1: tP2(b1 / s1, n - 2),
+    Fstat: W.F, pF: W.p, classic: { se_b0, se_b1, Fstat, pF } });
 }
 
 // Breusch-Pagan para k preditores: regride e² em [1, X1...Xk], LM ~ χ²(k)
@@ -126,7 +154,7 @@ function breuschPaganMultiple(Xs, resids) {
   return { stat: LM, p: 1 - chiCDF(LM, k) };
 }
 
-function computeMultiple(Xs, Y) {
+function computeMultiple(Xs, Y, seType = 'classic') {
   const n = Y.length;
   const k = Xs.length;
   if (constant(Y)) throw new DataError('Y tem o mesmo valor em todas as linhas. Não há variação a explicar.');
@@ -174,12 +202,16 @@ function computeMultiple(Xs, Y) {
   const bp = breuschPaganMultiple(Xs, resid);
   const dw = durbinWatson(resid);
 
-  return {
+  const out = {
     n, k, beta, se_beta, t_beta, p_beta, ci_lo, ci_hi,
     r2, r2adj, se, SSR, SSE, SST, MSR, MSE, Fstat, pF,
     yhat, resid, resid_std, hi, cooks_d, vif, df_resid, t_crit, ym,
     XtXinv, sw, bp, dw,
   };
+  if (seType === 'classic') return out;
+  const rob = robustCov(Xs, XtXinv.slice(1).map(r => r.slice(1)), resid, fit.hi, seType), W = waldF(beta.slice(1), rob.V, df_resid), t = beta.map((b, j) => b / rob.se[j]);
+  return Object.assign(out, { seType, V: rob.V, means: rob.means, se_beta: rob.se, t_beta: t, p_beta: t.map(v => tP2(v, df_resid)),
+    ci_lo: beta.map((b, j) => b - t_crit * rob.se[j]), ci_hi: beta.map((b, j) => b + t_crit * rob.se[j]), Fstat: W.F, pF: W.p, classic: { se_beta, Fstat, pF } });
 }
 
-module.exports = { compute, computeMultiple, olsFit, constant, DataError, exactFit, exactStats };
+module.exports = { SE_TYPES, compute, computeMultiple, olsFit, constant, DataError, exactFit, exactStats };

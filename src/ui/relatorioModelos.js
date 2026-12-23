@@ -5,6 +5,9 @@ import { buildDocx, toBlocks } from './parecer.js';
 import { download } from './econometria.js';
 import { showToast } from './notifications.js';
 import { esc, L } from '../core/utils.js';
+import { getLastResult, getMLastResult } from '../regressions/linearRegression.js';
+import { treatmentOf } from './base.js';
+import { compareNote } from './comparar.js';
 
 const $ = id => document.getElementById(id);
 const MODELS = {
@@ -15,16 +18,20 @@ const MODELS = {
   serie: [['st-results'], 'st-analysis-name', () => L('Séries temporais', 'Time series')],
   quantilica: [['qr-results'], 'qr-analysis-name', () => L('Regressão quantílica', 'Quantile regression')],
   regularizada: [['rr-results'], 'rr-analysis-name', () => L('Regressão regularizada', 'Regularized regression')],
+  comparar: [['cmp-results'], '', () => L('Comparação de modelos', 'Model comparison')],
 };
+const olsNote = r => (r?.seType ? L(`Mínimos quadrados ordinários. Erros-padrão robustos à variância desigual (${r.seType.toUpperCase()}). Intervalos de 95% pela distribuição t.`, `Ordinary least squares. Standard errors robust to unequal variance (${r.seType.toUpperCase()}). 95% intervals from the t distribution.`)
+  : L('Mínimos quadrados ordinários. Erros-padrão clássicos, que supõem variância constante. Intervalos de 95% pela distribuição t.', 'Ordinary least squares. Classical standard errors, which assume constant variance. 95% intervals from the t distribution.'));
 const NOTES = {
-  nova: () => L('Mínimos quadrados ordinários. Erros-padrão clássicos, que supõem variância constante. Intervalos de 95% pela distribuição t.', 'Ordinary least squares. Classical standard errors, which assume constant variance. 95% intervals from the t distribution.'),
+  nova: () => olsNote(getLastResult()),
+  multipla: () => olsNote(getMLastResult()),
+  comparar: () => L('Todos os modelos usam as mesmas linhas. Erro por validação cruzada em até 10 blocos (uma linha por vez abaixo de 30 linhas); o λ do Ridge e do Lasso é escolhido dentro de cada treino. Indicado: o mais simples a até 1 erro-padrão do menor erro.', 'All models use the same rows. Error from cross-validation with up to 10 folds (one row at a time below 30 rows); the Ridge and Lasso λ is chosen inside each training set. Suggested: the simplest within 1 standard error of the lowest error.'),
   logistica: () => L('Máxima verossimilhança. Testes z e intervalos de 95% pela aproximação normal. Se as variáveis separam os casos, usa o estimador de Firth.', 'Maximum likelihood. z tests and 95% intervals from the normal approximation. When variables separate the cases, the Firth estimator is used.'),
   polinomial: () => L('Mínimos quadrados sobre as potências de X. Erros-padrão clássicos.', 'Least squares on powers of X. Classical standard errors.'),
   serie: () => L('Decomposição clássica por reta e média sazonal; ARIMA por máxima verossimilhança exata; GARCH(1,1) com erros normais; VAR por mínimos quadrados, com teste F de Granger.', 'Classical decomposition with a line and seasonal means; ARIMA by exact maximum likelihood; GARCH(1,1) with normal errors; VAR by least squares, with a Granger F test.'),
   quantilica: () => L('Minimização da perda de quantil (pinball), com solução exata.', 'Quantile (pinball) loss minimization, with an exact solution.'),
   regularizada: () => L('Ridge e Lasso sobre variáveis padronizadas. Erro fora da amostra por validação cruzada.', 'Ridge and Lasso on standardized variables. Out-of-sample error from cross-validation.'),
 };
-NOTES.multipla = NOTES.nova;
 const MAXROWS = 40;
 const form = { autor: '', orgao: '', obs: '', diag: true };
 let cur = null;
@@ -61,11 +68,13 @@ const isDiag = t => /diagn|res[ií]du|resid|influ|outlier|multicolin|multicollin
 function compose(kind) {
   const [boxes, , name] = MODELS[kind], cards = boxes.flatMap(id => ($(id) && seen($(id)) ? [...$(id).querySelectorAll('.card')].filter(seen) : [])), secs = [];
   const id = [[L('Modelo', 'Model'), name()], ...(form.autor.trim() ? [[L('Autor', 'Author'), form.autor.trim()]] : []), ...(form.orgao.trim() ? [[L('Instituição', 'Institution'), form.orgao.trim()]] : []), [L('Data', 'Date'), new Date().toLocaleDateString(document.documentElement.lang, { day: '2-digit', month: 'long', year: 'numeric' })]];
+  const care = kind === 'comparar' ? compareNote() : treatmentOf(kind);
+  if (care) id.push([L('Tratamento dos dados', 'Data treatment'), care]);
   secs.push({ title: L('Identificação', 'Identification'), kv: id });
   for (const c of cards) {
     if (c.matches('.ai-only')) continue;
     const t = title(c.querySelector('.card-title')?.textContent || ''), pred = c.querySelector('[id$="pred-result"], #st-bt-out');
-    if (c.querySelector('[onclick*="ExportExcel"], [onclick^="exportExcel"]') || (pred && !(seen(pred) && pred.textContent.trim()))) continue; // exportar; previsão não feita
+    if (c.querySelector('[onclick*="ExportExcel"], [onclick^="exportExcel"], [onclick^="cmpExport"]') || (pred && !(seen(pred) && pred.textContent.trim()))) continue; // exportar; previsão não feita
     if (!form.diag && isDiag(t)) continue;
     const h = body(pred || c);
     if (h) secs.push({ title: t, html: h });

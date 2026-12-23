@@ -474,6 +474,7 @@ export function bcbImportOne(codigo, switchTabFn) {
   } else {
     const container = document.getElementById(cfg.rowsId);
     if (!container) { showToast(window.t('toast-model-unavail'), 'err'); return; }
+    if (cfg.tab === 'regularizada') window.rrSetExtras([]);
     container.innerHTML = '';
     if (effKey === 'nova') {
       window.setRows(valid.map((_, i) => i + 1), valid.map(r => r.valor));
@@ -591,6 +592,8 @@ export function bcbImportPair(switchTabFn) {
 
   const container = document.getElementById(cfg.rowsId);
   if (!container) { showToast(window.t('toast-model-unavail'), 'err'); return; }
+
+  if (cfg.tab === 'regularizada') window.rrSetExtras([]);
 
   container.innerHTML = '';
   if (model === 'nova') {

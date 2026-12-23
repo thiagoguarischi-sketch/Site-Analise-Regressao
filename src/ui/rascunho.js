@@ -38,6 +38,7 @@ export function saveDraft(uid, demo) {
     m: chips('m-var-list'), lg: chips('lg-var-list'), degree: activeIdx('#po-degree-btns .degree-btn'), model,
     varNames: [...document.querySelectorAll('.var-dh-label')].map(e => e.value),
     taus: [...document.querySelectorAll('#qr-chips .quantile-chip')].map(e => e.classList.contains('active')),
+    rrx: window.rrGetExtras(),
     rr: ['ridge', 'lasso', 'both'].find(t => $(`rr-btn-${t}`).classList.contains('active')),
   };
   d.panel = document.querySelector('.panel.active')?.id.replace('panel-', '');
@@ -94,6 +95,7 @@ function restoreModels(d) {
   if (s.degree >= 0) window.poSetDegree(s.degree + 1, document.querySelectorAll('#po-degree-btns .degree-btn')[s.degree]);
   document.querySelectorAll('#qr-chips .quantile-chip').forEach((e, i) => e.classList.toggle('active', !!s.taus[i]));
   if (s.rr) window.rrSetType(s.rr);
+  window.rrSetExtras(s.rrx || []);
   window.stSetModel(s.model);
   window.varSetK(s.varNames.length);
   s.varNames.forEach((n, i) => window.varUpdateName(i, n));

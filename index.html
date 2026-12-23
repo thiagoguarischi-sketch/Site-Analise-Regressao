@@ -1985,6 +1985,12 @@
   .base-bar details { margin-top:10px; font-size:12.5px; color:var(--txt2); }
   .base-bar summary { cursor:pointer; }
   .base-bar textarea { margin:8px 0; font-family:var(--font-mono); font-size:12px; resize:vertical; }
+  .base-info { margin-top:10px; font-size:12px; color:var(--txt2); }
+  .base-warn { color:var(--acc2); }
+  .cmp-note { font-size:11.5px; line-height:1.55; color:var(--txt3); margin:10px 0 0; }
+  .cmp-tag { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:10px; font-size:10.5px; font-weight:600; background:var(--bg3); border:1px solid var(--brd2); color:var(--txt2); white-space:nowrap; }
+  .cmp-tag.pick { background:rgba(0,212,160,.15); border-color:var(--y); color:var(--y); }
+  #cmp-tbl td:first-child { white-space:normal; min-width:150px; }
   .plain-card { border-left:3px solid var(--y); }
   .plain-list { margin:0; padding-left:18px; display:grid; gap:7px; font-size:14px; line-height:1.55; color:var(--txt); }
   /* Celular: a barra lateral vira barra inferior e as tabelas cabem na tela */
@@ -2003,7 +2009,7 @@
     .card-title { flex-wrap:wrap; }
     .data-row, .data-header { grid-template-columns:24px minmax(0,1fr) minmax(0,1fr); }
     .data-input { min-width:0; width:100%; }
-    :is(#m-table-wrap, #lg-table-wrap) :is(.data-input, .data-header-label) { min-width:84px; }
+    :is(#m-table-wrap, #lg-table-wrap, #rr-table-wrap.multi) :is(.data-input, .data-header-label) { min-width:84px; }
   }
 
   /* =====================================================================
@@ -2601,6 +2607,7 @@
       <button class="tab-btn" onclick="switchTab('serie',this)" data-i18n="tab-serie">Séries Temporais</button>
       <button class="tab-btn" onclick="switchTab('quantilica',this)" data-i18n="tab-quantilica">Reg. Quantílica</button>
       <button class="tab-btn" onclick="switchTab('regularizada',this)" data-i18n="tab-regularizada">Reg. Regularizada</button>
+      <button class="tab-btn" onclick="switchTab('comparar',this)" data-i18n="tab-comparar">Comparar</button>
     </nav>
   </div>
 
@@ -2676,6 +2683,14 @@
             <label class="field-label" data-i18n="lbl-vary">Variável Y (dependente)</label>
             <input class="label-input" type="text" id="label-y" placeholder="Ex: Vendas (R$)" value="Y">
           </div>
+        </div>
+        <div class="field-group" style="margin-top:12px;max-width:340px">
+          <label class="field-label" for="reg-se" data-i18n="lbl-se">Erros-padrão</label>
+          <select class="label-input" id="reg-se" onchange="seChanged('reg-se')">
+            <option value="classic" data-i18n="se-classic">Clássicos (variância igual)</option>
+            <option value="hc1" data-i18n="se-hc1">Robustos HC1 (muitas linhas)</option>
+            <option value="hc3" data-i18n="se-hc3">Robustos HC3 (poucas linhas)</option>
+          </select>
         </div>
       </div>
 
@@ -2855,6 +2870,14 @@
             <input class="label-input" type="text" id="m-new-var-name" placeholder="Nome da variável (ex: Tamanho)" style="flex:1">
             <button class="btn-ghost" style="font-size:12px;padding:6px 14px" onclick="mAddVar()" data-i18n="btn-variavel">+ Variável</button>
           </div>
+        </div>
+        <div class="field-group" style="margin-top:12px;max-width:340px">
+          <label class="field-label" for="m-se" data-i18n="lbl-se">Erros-padrão</label>
+          <select class="label-input" id="m-se" onchange="seChanged('m-se')">
+            <option value="classic" data-i18n="se-classic">Clássicos (variância igual)</option>
+            <option value="hc1" data-i18n="se-hc1">Robustos HC1 (muitas linhas)</option>
+            <option value="hc3" data-i18n="se-hc3">Robustos HC3 (poucas linhas)</option>
+          </select>
         </div>
       </div>
 
@@ -3815,6 +3838,15 @@
           <input class="label-input" type="text" id="rr-label-y" value="Y" placeholder="Ex: Preço">
         </div>
 
+        <div class="field-group" style="margin-bottom:16px">
+          <div class="field-label" style="margin-bottom:8px" data-i18n="lbl-rr-extra">Outras variáveis X (opcional, até 20 no total)</div>
+          <div id="rr-var-list" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <input class="label-input" type="text" id="rr-new-var-name" data-i18n-placeholder="ph-rr-var" placeholder="Nome da variável" style="flex:1" onkeydown="if(event.key==='Enter')rrAddVar()">
+            <button class="btn-ghost" style="font-size:12px;padding:6px 14px" onclick="rrAddVar()" data-i18n="btn-variavel">+ Variável</button>
+          </div>
+        </div>
+
         <!-- Toggle Ridge / Lasso -->
         <div class="field-label" style="margin-bottom:8px" data-i18n="lbl-tiporeg">Tipo de regularização</div>
         <div class="mode-toggle" style="margin-bottom:16px">
@@ -3843,12 +3875,14 @@
             <button class="btn-ghost" style="font-size:12px;padding:5px 10px" onclick="rrLoadExample()" data-i18n="btn-exemplo">Exemplo</button>
           </div>
         </div>
-        <div class="data-header">
-          <span></span>
-          <div class="data-header-label data-header-x" id="rr-dh-x">X</div>
-          <div class="data-header-label data-header-y" id="rr-dh-y">Y</div>
+        <div id="rr-table-wrap" style="overflow-x:auto">
+          <div class="data-header" id="rr-header">
+            <span></span>
+            <div class="data-header-label data-header-x" id="rr-dh-x">X</div>
+            <div class="data-header-label data-header-y" id="rr-dh-y">Y</div>
+          </div>
+          <div id="rr-data-rows"></div>
         </div>
-        <div id="rr-data-rows"></div>
         <div style="margin-top:8px;font-size:12px;color:var(--txt3)" id="rr-data-count">0 pares de dados</div>
       </div>
 
@@ -3879,7 +3913,7 @@
 
         <!-- Gráfico -->
         <div class="card">
-          <div class="card-title" data-i18n="reg-disp">📊 Dispersão + Linhas Ajustadas</div>
+          <div class="card-title" id="rr-main-title" data-i18n="reg-disp">📊 Dispersão + Linhas Ajustadas</div>
           <div class="chart-wrap" style="height:360px">
             <canvas id="rr-chart-main"></canvas>
           </div>
@@ -3909,6 +3943,32 @@
           </div>
         </div>
 
+      </div>
+    </div>
+
+    <!-- PANEL: Comparar modelos -->
+    <div class="panel" id="panel-comparar">
+      <div class="card" id="cmp-empty">
+        <div class="card-title" data-i18n="cmp-title">🏁 Comparar modelos</div>
+        <p style="font-size:13px;line-height:1.6;color:var(--txt2);margin:0" data-i18n="cmp-intro">Escolha Y e as variáveis X na base acima. O Slope ajusta vários modelos nas mesmas linhas e mede o erro de cada um em linhas que ele não viu.</p>
+      </div>
+      <div id="cmp-results" style="display:none">
+        <div class="card">
+          <div class="card-title" data-i18n="cmp-table">📋 Placar dos modelos</div>
+          <div class="tbl-wrap" id="cmp-tbl"></div>
+          <p class="cmp-note" data-i18n="cmp-note">Erro típico: RMSE em linhas fora do ajuste (validação cruzada). Ganho: quanto o erro cai em relação a chutar sempre a média. Empate: diferença de até 1 erro-padrão para o menor erro. AIC e BIC só existem para os modelos de mínimos quadrados.</p>
+        </div>
+        <div class="card">
+          <div class="card-title" data-i18n="cmp-chart">📊 Erro em linhas novas</div>
+          <div class="chart-wrap" id="cmp-chart-wrap"><canvas id="cmp-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title" data-i18n="card-export">📥 Exportar</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-primary" onclick="modelReport('comparar')" data-i18n="btn-report">📑 Relatório</button>
+            <button class="btn-ghost" onclick="cmpExportCSV()" data-i18n="btn-csv">📄 CSV</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -5242,7 +5302,7 @@
   ================================================================ */
   const TAB_ORDER = [
     'nova','multipla','logistica','polinomial','serie',
-    'quantilica','regularizada','importar','yahoo','historico',
+    'quantilica','regularizada','comparar','importar','yahoo','historico',
     'compartilhar','amigos','guia','perfil'
   ];
   let _tabIdx = 0;
@@ -5311,7 +5371,7 @@
   const RESULT_IDS = [
     'view-padrao','view-avancado',
     'm-results','lg-results','po-results',
-    'st-results','qr-results','rr-results'
+    'st-results','qr-results','rr-results','cmp-results'
   ];
 
   function staggerReveal(container) {
@@ -6754,6 +6814,19 @@ window.openCurso = openCurso;
       'tab-serie':      'Séries Temporais',
       'tab-quantilica': 'Reg. Quantílica',
       'tab-regularizada':'Reg. Regularizada',
+      'tab-comparar':'Comparar',
+      'cmp-title':'🏁 Comparar modelos',
+      'cmp-intro':'Escolha Y e as variáveis X na base acima. O Slope ajusta vários modelos nas mesmas linhas e mede o erro de cada um em linhas que ele não viu.',
+      'cmp-table':'📋 Placar dos modelos',
+      'cmp-chart':'📊 Erro em linhas novas',
+      'cmp-note':'Erro típico: RMSE em linhas fora do ajuste (validação cruzada). Ganho: quanto o erro cai em relação a chutar sempre a média. Empate: diferença de até 1 erro-padrão para o menor erro. AIC e BIC só existem para os modelos de mínimos quadrados.',
+      'lbl-se':'Erros-padrão',
+      'se-classic':'Clássicos (variância igual)',
+      'se-hc1':'Robustos HC1 (muitas linhas)',
+      'se-hc3':'Robustos HC3 (poucas linhas)',
+      'lbl-rr-extra':'Outras variáveis X (opcional, até 20 no total)',
+      'ph-rr-var':'Nome da variável',
+      'reg-obs':'📊 Observado e previsto',
       /* sidebar tooltips */
       'tip-guia':       'Guia de Modelos',
       'tip-importar':   'Importar',
@@ -7588,6 +7661,19 @@ window.openCurso = openCurso;
       'tab-serie':      'Time Series',
       'tab-quantilica': 'Quantile Reg.',
       'tab-regularizada':'Regularized Reg.',
+      'tab-comparar':'Compare',
+      'cmp-title':'🏁 Compare models',
+      'cmp-intro':'Choose Y and the X variables in the dataset above. Slope fits several models on the same rows and measures each one’s error on rows it has not seen.',
+      'cmp-table':'📋 Model ranking',
+      'cmp-chart':'📊 Error on new rows',
+      'cmp-note':'Typical error: RMSE on rows left out of the fit (cross-validation). Gain: how much the error falls compared with always guessing the mean. Tie: within 1 standard error of the lowest error. AIC and BIC exist only for least-squares models.',
+      'lbl-se':'Standard errors',
+      'se-classic':'Classical (equal variance)',
+      'se-hc1':'Robust HC1 (many rows)',
+      'se-hc3':'Robust HC3 (few rows)',
+      'lbl-rr-extra':'Other X variables (optional, up to 20 in total)',
+      'ph-rr-var':'Variable name',
+      'reg-obs':'📊 Observed and predicted',
       /* sidebar tooltips */
       'tip-guia':       'Model Guide',
       'tip-importar':   'Import',
@@ -8447,6 +8533,7 @@ window.openCurso = openCurso;
     window.shareRerender?.();
     window.friendsRerender?.();
     window.baseRerender?.();
+    window.compareRerender?.();
     window.linearSimpleRerender?.();
     window.linearMultipleRerender?.();
     window.polynomialRerender?.();
@@ -8469,7 +8556,7 @@ window.openCurso = openCurso;
 <script>
 /* Topbar 2 segmentos: Modelos / Econometria */
 (function(){
-  var MODELS=['nova','multipla','logistica','polinomial','serie','quantilica','regularizada'];
+  var MODELS=['nova','multipla','logistica','polinomial','serie','quantilica','regularizada','comparar'];
   var last='nova';
   function sync(panel){
     var isM=MODELS.indexOf(panel)>=0, isE=panel==='econometria';

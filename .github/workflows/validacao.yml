@@ -10,6 +10,7 @@ on:
       - 'server/package*.json'
       - 'src/core/statistics.js'
       - 'src/core/expr.js'
+      - 'src/core/limpeza.js'
       - 'dados/**'
       - 'validacao/**'
       - '.github/workflows/validacao.yml'

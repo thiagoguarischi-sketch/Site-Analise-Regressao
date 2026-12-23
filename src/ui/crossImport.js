@@ -101,6 +101,8 @@ export function crossImportPair(switchTabFn) {
   const container = document.getElementById(cfg.rowsId);
   if (!container) { showToast(window.t('toast-model-unavail'), 'err'); return; }
 
+  if (cfg.tab === 'regularizada') window.rrSetExtras([]);
+
   container.innerHTML = '';
   if (model === 'nova') {
     window.setRows(pairs.map(p => p.x), pairs.map(p => p.y));

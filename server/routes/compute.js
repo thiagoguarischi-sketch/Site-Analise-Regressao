@@ -5,11 +5,12 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const rateLimit = require('../middleware/limite');
 
-const { compute, computeMultiple, DataError } = require('../compute/linear');
+const { compute, computeMultiple, DataError, SE_TYPES } = require('../compute/linear');
 const { computeLogistic } = require('../compute/logistic');
 const { computePolynomial } = require('../compute/polynomial');
 const { computeAllQuantiles } = require('../compute/quantile');
-const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate, suggestLambda } = require('../compute/regularized');
+const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate, suggestLambda, computeRegularizedMulti } = require('../compute/regularized');
+const { compareModels } = require('../compute/compare');
 const { stCompute, garchCompute, varCompute } = require('../compute/timeSeries');
 const { withTimeLimit, sarimaCompute, autoSarima } = require('../compute/sarima');
 const { backtest } = require('../compute/backtest');
@@ -64,12 +65,14 @@ function _checkLimits(params = {}, dados = {}) {
   return null;
 }
 
+const validXY = (Xs, Y, max) => Array.isArray(Xs) && Array.isArray(Y) && Xs.length >= 1 && Xs.length <= max && Xs.every(x => x.length === Y.length);
+
 // ── Cálculo sem conta (modo demo) ──
 // Não lê nem grava no banco. Travas: poucas linhas, nada pesado e cota por IP. Ao bater nelas,
 // a resposta leva code 'login' e o site oferece entrar ou criar conta.
 const DEMO_ROWS = 500, WINDOW = 15 * 60 * 1000;
 const isPred = t => typeof t === 'string' && t.endsWith('_pred'); // previsões: contas de microssegundos, só cota global
-const isHeavy = t => t === 'arima' || t === 'backtest';
+const isHeavy = t => t === 'arima' || t === 'backtest' || t === 'compare';
 const tipoOf = req => (req.body && req.body.tipo) || '';
 
 function authOrDemo(req, res, next) {
@@ -106,6 +109,8 @@ const guards = [authOrDemo, demoLimits,
  *   'ridge'        — dados: { xs, ys }, params: { lambda }
  *   'lasso'        — dados: { xs, ys }, params: { lambda }
  *   'regularized'  — dados: { xs, ys }, params: { lambda, type }
+ *                    com vários X: dados: { Xs, Y }
+ *   'compare'      — dados: { Xs, Y }
  *   'serie'        — dados: { values, labels? }, params: { modelo, windowSize, futureN }
  *   'arima'        — dados: { values, labels? }, params: { p, d, q, P, D, Q, s, drift, log, auto, futureN }
  *   'backtest'     — dados: { values }, params: { model, h, origins, ...parâmetros do modelo }
@@ -128,14 +133,14 @@ router.post('/analyze', ...guards, (req, res) => {
       case 'linear': {
         const { xs, ys } = dados;
         if (!xs || !ys || xs.length < 3) return res.status(400).json({ error: 'Dados insuficientes para regressão linear.' });
-        result = compute(xs, ys);
+        result = compute(xs, ys, SE_TYPES.includes(params.se) ? params.se : 'classic');
         break;
       }
 
       case 'multiple': {
         const { Xs, Y } = dados;
         if (!Xs || !Y) return res.status(400).json({ error: 'Dados inválidos para regressão múltipla.' });
-        result = computeMultiple(Xs, Y);
+        result = computeMultiple(Xs, Y, SE_TYPES.includes(params.se) ? params.se : 'classic');
         if (!result) return res.status(422).json({ error: 'Matriz singular. Verifique multicolinearidade.' });
         break;
       }
@@ -183,6 +188,14 @@ router.post('/analyze', ...guards, (req, res) => {
       case 'regularized': {
         const { xs, ys } = dados;
         const { lambda = 0.1, type = 'ridge' } = params;
+        if (dados.Xs) {
+          const { Xs, Y } = dados;
+          if (!validXY(Xs, Y, 20)) return res.status(400).json({ error: 'Dados inválidos. Use até 20 variáveis X.' });
+          if (Y.length < 5) return res.status(400).json({ error: 'São necessárias ao menos 5 linhas.' });
+          if (!(Number(lambda) >= 0)) return res.status(400).json({ error: 'λ deve ser zero ou maior.' });
+          result = computeRegularizedMulti(Xs, Y, Number(lambda));
+          break;
+        }
         if (!xs || !ys || xs.length < 3) return res.status(400).json({ error: 'Dados insuficientes.' });
         if (new Set(xs).size < 2 || new Set(ys).size < 2) throw new DataError('X e Y precisam variar.');
         const ridge = computeRidge(xs, ys, lambda);
@@ -190,6 +203,13 @@ router.post('/analyze', ...guards, (req, res) => {
         const ols = computeOLS_rr(xs, ys);
         const sweepRidge = rrLambdaSweep(xs, ys, 'ridge'), sweepLasso = rrLambdaSweep(xs, ys, 'lasso');
         result = { ridge, lasso, ols, sweep: type === 'lasso' ? sweepLasso : sweepRidge, sweepRidge, sweepLasso, cv: crossValidate(xs, ys, lambda), best: suggestLambda(xs, ys) };
+        break;
+      }
+
+      case 'compare': {
+        const { Xs, Y } = dados;
+        if (!validXY(Xs, Y, 8)) return res.status(400).json({ error: 'Dados inválidos. Use de 1 a 8 variáveis X.' });
+        result = compareModels(Xs, Y);
         break;
       }
 
@@ -259,8 +279,11 @@ router.post('/analyze', ...guards, (req, res) => {
         const alpha = 1 - conf;
         const tVal = tQ(1 - alpha / 2, df_resid);
         const xRow = [1, ...xVals];
+        // Com erros robustos, V já é a covariância (colunas centradas nas médias) e entra no lugar de se²·(X'X)⁻¹
+        const { V, means } = params, row = V && means ? [1, ...xVals.map((v, j) => v - means[j])] : xRow, M = V && means ? V : XtXinv;
         let varMean = 0;
-        xRow.forEach((xi, i) => xRow.forEach((xj, j) => { varMean += xi * XtXinv[i][j] * xj; }));
+        row.forEach((xi, i) => row.forEach((xj, j) => { varMean += xi * M[i][j] * xj; }));
+        if (M === V) varMean /= se * se;
         const yhat = xRow.reduce((s, v, j) => s + v * beta[j], 0);
         result = {
           yhat,

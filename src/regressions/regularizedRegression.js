@@ -2,9 +2,11 @@
 // e sweep de λ. (Adicionado à estrutura para preservar a feature do monolito.)
 
 import { plainCard } from '../ui/conclusao.js';
-import { fmt, L, rmse, reveal } from '../core/utils.js';
+import { fmt, L, rmse, reveal, esc } from '../core/utils.js';
+import { renderMulti, clearMulti, multiExcel, multiCSV } from './regularizadaMulti.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
+import { fillRows } from '../ui/rascunho.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
 import { analyze } from '../services/computeService.js';
@@ -20,6 +22,45 @@ let rrLastResult = null;
 let rrType = 'ridge';
 let rrChartMain = null;
 let rrChartLambda = null;
+
+// Variáveis X além da primeira. Sem extras, a tela é a de um X só
+let rrExtra = [];
+const RR_MAX = 20;
+const rrGrid = () => (rrExtra.length ? `36px repeat(${rrExtra.length + 2}, minmax(92px, 1fr))` : '');
+const rrNames = () => [document.getElementById('rr-label-x').value || 'X', ...rrExtra];
+export const rrGetExtras = () => rrExtra.slice();
+
+function rrLayout() {
+  const head = document.getElementById('rr-header'), y = document.getElementById('rr-dh-y');
+  document.getElementById('rr-table-wrap').classList.toggle('multi', rrExtra.length > 0);
+  head.style.gridTemplateColumns = rrGrid();
+  head.querySelectorAll('.rr-dh-extra').forEach(e => e.remove());
+  rrExtra.forEach(n => { const d = document.createElement('div'); d.className = 'data-header-label data-header-x rr-dh-extra'; d.textContent = n; head.insertBefore(d, y); });
+  document.getElementById('rr-var-list').innerHTML = rrExtra.map((n, i) => `<span class="var-chip">X${i + 2}: ${esc(n)}<button class="var-chip-rm" onclick="rrRemoveVar(${i})" title="${L('Remover', 'Remove')}">×</button></span>`).join('');
+}
+// Troca as extras. Se a quantidade muda, a tabela recomeça vazia
+export function rrSetExtras(names) {
+  const same = names.length === rrExtra.length;
+  rrExtra = names.slice(0, RR_MAX - 1);
+  rrLayout();
+  if (!same) rrInitRows();
+}
+export function rrAddVar() {
+  const inp = document.getElementById('rr-new-var-name'), name = inp.value.trim();
+  if (!name) { showToast(window.t('toast-var-name-req'), 'err'); return; }
+  if (rrNames().includes(name)) { showToast(window.t('toast-var-exists'), 'err'); return; }
+  if (rrExtra.length >= RR_MAX - 1) { showToast(L(`O limite é ${RR_MAX} variáveis.`, `The limit is ${RR_MAX} variables.`), 'err'); return; }
+  rrExtra.push(name); inp.value = '';
+  for (const row of document.getElementById('rr-data-rows').children) { // o que já foi digitado fica
+    const f = row.querySelectorAll('input'), c = f[0].cloneNode(); c.value = ''; c.removeAttribute('value'); row.insertBefore(c, f[f.length - 1]); row.style.gridTemplateColumns = rrGrid();
+  }
+  rrLayout(); rrUpdateCount();
+}
+export function rrRemoveVar(i) {
+  rrExtra.splice(i, 1);
+  for (const row of document.getElementById('rr-data-rows').children) { row.querySelectorAll('input')[i + 1].remove(); row.style.gridTemplateColumns = rrGrid(); }
+  rrLayout(); rrUpdateCount();
+}
 
 export function rrSetType(t) {
   rrType = t;
@@ -39,9 +80,10 @@ export function rrAddRow() {
   const i = container.children.length + 1;
   const row = document.createElement('div');
   row.className = 'data-row';
+  row.style.gridTemplateColumns = rrGrid();
   row.innerHTML = `
     <span class="data-row-n">${i}</span>
-    <input class="data-input" type="number" placeholder="x" oninput="rrUpdateCount()" step="any">
+    ${[null, ...rrExtra].map(() => '<input class="data-input" type="number" placeholder="x" oninput="rrUpdateCount()" step="any">').join('')}
     <input class="data-input" type="number" placeholder="y" oninput="rrUpdateCount()" step="any">`;
   container.appendChild(row);
   rrUpdateCount();
@@ -51,9 +93,10 @@ export function rrAddRowTop() {
   const container = document.getElementById('rr-data-rows');
   const row = document.createElement('div');
   row.className = 'data-row';
+  row.style.gridTemplateColumns = rrGrid();
   row.innerHTML = `
     <span class="data-row-n">1</span>
-    <input class="data-input" type="number" placeholder="x" oninput="rrUpdateCount()" step="any">
+    ${[null, ...rrExtra].map(() => '<input class="data-input" type="number" placeholder="x" oninput="rrUpdateCount()" step="any">').join('')}
     <input class="data-input" type="number" placeholder="y" oninput="rrUpdateCount()" step="any">`;
   container.prepend(row);
   Array.from(container.children).forEach((r, i) => {
@@ -74,13 +117,12 @@ export function rrClearRows() {
 
 function rrGetData() {
   const rows = document.getElementById('rr-data-rows').children;
-  const xs = [], ys = [];
+  const Xs = [null, ...rrExtra].map(() => []), ys = [];
   for (const row of rows) {
-    const inputs = row.querySelectorAll('input');
-    const x = parseFloat(inputs[0].value), y = parseFloat(inputs[1].value);
-    if (!isNaN(x) && !isNaN(y)) { xs.push(x); ys.push(y); }
+    const v = Array.from(row.querySelectorAll('input'), i => parseFloat(i.value)), y = v.pop();
+    if (!isNaN(y) && !v.some(isNaN)) { v.forEach((x, j) => Xs[j].push(x)); ys.push(y); }
   }
-  return { xs, ys };
+  return { xs: Xs[0], Xs, ys };
 }
 
 export function rrUpdateCount() {
@@ -107,7 +149,14 @@ export function rrLoadExample() {
       xs: [1,2,3,4,5,6,7,8,9,10,11,12,3,6,9],
       ys: [12,22,30,36,40,43,44,42,38,32,24,14,31,42,37] },
   ];
+  // Vários X: anda de mãos dadas (área, quartos e garagem) e uma variável sem relação com o preço
+  examples.push({ name: isEn ? 'Price with several variables' : 'Preço com várias variáveis', lx: isEn ? 'Area (m²)' : 'Área (m²)', ly: isEn ? 'Price ($k)' : 'Preço (R$k)',
+    extra: isEn ? ['Bedrooms', 'Parking', 'Age (years)', 'House number'] : ['Quartos', 'Vagas', 'Idade (anos)', 'Número da rua'],
+    rows: [[45, 1, 0, 20, 312, 178], [55, 2, 1, 12, 45, 236], [60, 2, 1, 25, 780, 221], [70, 2, 1, 8, 150, 291], [80, 3, 1, 15, 921, 312], [90, 3, 2, 5, 33, 389], [100, 3, 2, 18, 402, 384], [110, 3, 2, 3, 610, 462], [120, 4, 2, 10, 87, 478],
+      [135, 4, 3, 22, 555, 497], [150, 4, 3, 6, 240, 603], [60, 2, 0, 30, 99, 205], [75, 2, 1, 4, 870, 325], [85, 3, 1, 28, 14, 301], [95, 3, 2, 11, 338, 390], [160, 5, 3, 14, 701, 622], [52, 1, 1, 9, 260, 223], [105, 4, 2, 26, 480, 395]] });
   const ex = examples[Math.floor(Math.random() * examples.length)];
+  rrSetExtras(ex.extra || []);
+  if (ex.rows) { ex.xs = ex.rows.map(r => r[0]); ex.ys = ex.rows.map(r => r[r.length - 1]); }
   document.getElementById('rr-analysis-name').value = ex.name;
   document.getElementById('rr-label-x').value = ex.lx;
   document.getElementById('rr-label-y').value = ex.ly;
@@ -116,8 +165,7 @@ export function rrLoadExample() {
     rrAddRow();
     const rows = document.getElementById('rr-data-rows').children;
     const last = rows[rows.length - 1];
-    last.querySelectorAll('input')[0].value = x;
-    last.querySelectorAll('input')[1].value = ex.ys[i];
+    last.querySelectorAll('input').forEach((e, j) => { e.value = (ex.rows ? ex.rows[i] : [x, ex.ys[i]])[j]; });
   });
   for (let i = ex.xs.length; i < 8; i++) rrAddRow();
   rrUpdateCount();
@@ -125,7 +173,8 @@ export function rrLoadExample() {
 
 
 export async function runRegularized() {
-  const { xs, ys } = rrGetData();
+  const { xs, Xs, ys } = rrGetData(), multi = Xs.length > 1;
+  if (multi && ys.length < 5) { showToast(L('Com vários X, preencha ao menos 5 linhas completas.', 'With several X variables, fill in at least 5 complete rows.'), 'err'); return; }
   if (xs.length < 3) { showToast(window.t('toast-min3-pairs-rr'), 'err'); return; }
 
   const lam = parseFloat(document.getElementById('rr-lambda').value);
@@ -139,9 +188,12 @@ export async function runRegularized() {
   await new Promise(r => setTimeout(r, 30));
 
   try {
+    if (multi) rrLastResult = { ...await analyze('regularized', { lambda }, { Xs, Y: ys }), names: rrNames(), Xs, Y: ys, lambda, lx, ly, type: rrType };
+    else {
     const { ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, best } = await analyze('regularized', { lambda, type: rrType }, { xs, ys });
 
     rrLastResult = { xs, ys, ridge, lasso, ols, sweep, sweepRidge, sweepLasso, cv, best, lambda, lx, ly, type: rrType };
+    }
     rrRenderResults(rrLastResult);
     document.getElementById('rr-results').style.display = 'block';
     document.getElementById('rr-btn-save').style.display = 'inline-flex';
@@ -163,12 +215,17 @@ const cvBest = (cv, keys) => keys.reduce((b, k) => (cv[k] < cv[b] * (1 - 1e-9) ?
 // λ sugerido por validação cruzada, só para os modelos em exibição
 function lambdaTip(res) {
   const show = [['ridge', 'Ridge'], ['lasso', 'Lasso']].filter(([k]) => res.type === k || res.type === 'both'), found = show.filter(([k]) => res.best?.[k]);
+  if (!found.length && res.names) return L('Nenhum λ testado reduziu o erro do OLS em 1% ou mais. A penalização não ajuda nestes dados.', 'No tested λ cut the OLS error by 1% or more. Penalization does not help with this data.');
   if (!found.length) return L('Nenhum λ testado (0,001 a 100) reduziu o erro do OLS em 1% ou mais. A penalização não ajuda nestes dados.', 'No tested λ (0.001 to 100) cut the OLS error by 1% or more. Penalization does not help with this data.');
   return found.map(([k, n]) => `<span>${n}: ${L('λ sugerido', 'suggested λ')} <b>${res.best[k].lambda}</b></span><button class="btn-ghost" style="font-size:11px;padding:4px 10px" onclick="document.getElementById('rr-lambda').value=${Number(res.best[k].lambda)};runRegularized()">${L('Usar', 'Use')}</button>`).join('');
 }
 
 function rrRenderResults(res) {
   plainCard('regularizada', res, 'rr-results');
+  const title = document.getElementById('rr-main-title');
+  title.dataset.i18n = res.names ? 'reg-obs' : 'reg-disp'; title.textContent = window.t(title.dataset.i18n);
+  clearMulti();
+  if (res.names) { rrChartMain?.destroy(); rrChartLambda?.destroy(); rrChartMain = rrChartLambda = null; renderMulti(res, lambdaTip(res)); return; }
   const { xs, ys, ridge, lasso, ols, lambda, lx, ly, type } = res;
 
   const models = type === 'ridge' ? [ols, ridge] : type === 'lasso' ? [ols, lasso] : [ols, ridge, lasso];
@@ -270,7 +327,10 @@ export async function rrSaveAnalysis() {
     await saveAnalysisRequest({
       nome: document.getElementById('rr-analysis-name').value || 'Regressão Regularizada',
       tipo: 'regularizada',
-      dados: {
+      dados: res.names ? {
+        labelX: res.names.join(', '), labelY: res.ly, varNames: res.names, type: res.type, lambda: res.lambda, n: res.Y.length, Xs: res.Xs, Y: res.Y,
+        ...Object.fromEntries(['ols', 'ridge', 'lasso'].filter(k => res[k]).map(k => [k, { b0: res[k].b0, betas: res[k].betas, r2: res[k].r2, nonzero: res[k].nonzero }])),
+      } : {
         labelX: res.lx, labelY: res.ly,
         type: res.type, lambda: res.lambda,
         n: res.xs.length,
@@ -294,13 +354,17 @@ export async function loadRegularizedAnalysis(a) {
   const d = a.dados || {};
   switchTab('regularizada', document.querySelector('.tab-btn[onclick*="regularizada"]'));
   await new Promise(r => setTimeout(r, 100));
+  rrSetExtras((d.varNames || []).slice(1));
   rrClearRows();
   document.getElementById('rr-analysis-name').value = a.nome || '';
-  document.getElementById('rr-label-x').value = d.labelX || 'X';
+  document.getElementById('rr-label-x').value = d.varNames?.[0] || d.labelX || 'X';
   document.getElementById('rr-label-y').value = d.labelY || 'Y';
   if (d.lambda != null) document.getElementById('rr-lambda').value = d.lambda;
   rrSetType(['ridge', 'lasso', 'both'].includes(d.type) ? d.type : 'ridge');
-  if (d.xs?.length && d.ys?.length) {
+  if (d.varNames && d.Xs?.length && d.Y?.length) {
+    fillRows('rr-data-rows', 'rrAddRow', 'rrUpdateCount', d.Y.map((y, i) => [...d.Xs.map(x => x[i]), y]));
+    await runRegularized();
+  } else if (d.xs?.length && d.ys?.length) {
     const box = document.getElementById('rr-data-rows');
     box.innerHTML = '';
     d.xs.forEach((x, i) => {
@@ -318,6 +382,7 @@ export function rrExportExcel() {
   if (!rrLastResult) return;
   const res = rrLastResult;
   const name = document.getElementById('rr-analysis-name').value || 'Regularizada';
+  if (res.names) { multiExcel(res, name); return; }
   const wb = XLSX.utils.book_new();
 
   XLSX.utils.book_append_sheet(wb, buildRawSheet('ID', [res.lx], res.ly,
@@ -434,6 +499,7 @@ export function rrExportExcel() {
 export function rrExportCSV() {
   if (!rrLastResult) return;
   const res = rrLastResult;
+  if (res.names) { multiCSV(res, document.getElementById('rr-analysis-name').value || 'regularizada'); return; }
   const header = [res.lx, res.ly, 'Yhat_OLS', 'Yhat_Ridge', 'Yhat_Lasso', 'Resid_Ridge', 'Resid_Lasso'];
   const rows = res.xs.map((x, i) => [x, res.ys[i],
     res.ols.yhat[i].toFixed(4), res.ridge.yhat[i].toFixed(4), res.lasso.yhat[i].toFixed(4),

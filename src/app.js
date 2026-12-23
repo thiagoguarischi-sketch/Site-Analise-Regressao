@@ -13,6 +13,7 @@ import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, ev
 import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { modelReport } from './ui/relatorioModelos.js';
+import { cmpExportCSV } from './ui/comparar.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -35,7 +36,7 @@ import { bcbSearchInput, bcbAddSerie, bcbRemoveSerie, bcbLoadAll, bcbSwitchView,
 import { crossRefresh, crossUpdateSeries, crossImportPair, crossSTModelChange, crossSTSrcChange, crossVarSrcChange, crossAddVarSeries, crossRemoveVarSeries, crossImportST } from './ui/crossImport.js';
 
 import {
-  runRegression, runPrediction, hideResults, setViewMode, saveAnalysis, tryCurve,
+  runRegression, runPrediction, hideResults, setViewMode, saveAnalysis, tryCurve, seChanged, useRobust,
   exportExcel, exportCSV,
   mInitState, mAddVar, mRemoveVar, mAddRow, mAddRowTop, mClearRows, mUpdateCount, mLoadExample,
   runMultiple, runMultiplePrediction, mSaveAnalysis, mExportExcel, mExportCSV,
@@ -64,7 +65,7 @@ import {
 } from './regressions/quantileRegression.js';
 
 import {
-  rrSetType, rrInitRows, rrAddRow, rrAddRowTop, rrClearRows, rrUpdateCount, rrLoadExample,
+  rrSetExtras, rrGetExtras, rrAddVar, rrRemoveVar, rrSetType, rrInitRows, rrAddRow, rrAddRowTop, rrClearRows, rrUpdateCount, rrLoadExample,
   runRegularized, rrSaveAnalysis, rrExportExcel, rrExportCSV,
 } from './regressions/regularizedRegression.js';
 
@@ -102,7 +103,7 @@ Object.assign(window, {
 
   // Linear simples — formulário e import
   initRows, addRow, addRowTop, clearRows: clearRowsWrapper, setRows, getData, updateCount, loadExample,
-  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, importTo, modelReport,
+  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, importTo, modelReport, cmpExportCSV,
   confirmImport: confirmImportWrapper, cancelImport, updateImportStats,
 
   // Modal/histórico
@@ -152,7 +153,7 @@ Object.assign(window, {
   },
 
   // Linear simples + múltipla
-  tryCurve, runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
+  tryCurve, seChanged, useRobust, runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
   exportExcel, exportCSV,
   mInitState, mAddVar, mRemoveVar, mAddRow, mAddRowTop, mClearRows, mUpdateCount, mLoadExample,
   runMultiple, runMultiplePrediction, mSaveAnalysis, mExportExcel, mExportCSV,
@@ -176,7 +177,7 @@ Object.assign(window, {
   runQuantile, qrRunPrediction, qrSaveAnalysis, qrExportExcel, qrExportCSV,
 
   // Regularizada
-  rrSetType, rrInitRows, rrAddRow, rrAddRowTop, rrClearRows, rrUpdateCount, rrLoadExample,
+  rrSetExtras, rrGetExtras, rrAddVar, rrRemoveVar, rrSetType, rrInitRows, rrAddRow, rrAddRowTop, rrClearRows, rrUpdateCount, rrLoadExample,
   runRegularized, rrSaveAnalysis, rrExportExcel, rrExportCSV,
 });
 

@@ -69,7 +69,7 @@ export async function viewAnalysis(id) {
       ].join('');
     } else if (a.tipo === 'regularizada') {
       const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
-      const model = m => (m ? `${fmt(m.b0)} + ${fmt(m.b1)}·X (R² ${fmt(m.r2)})` : '—');
+      const model = m => (m?.betas ? `R² ${fmt(m.r2)} · ${m.nonzero}/${m.betas.length} ${L('variáveis', 'variables')}` : m ? `${fmt(m.b0)} + ${fmt(m.b1)}·X (R² ${fmt(m.r2)})` : '—');
       rows = [
         line('λ', d.lambda ?? '—'), line('OLS', model(d.ols)), line('Ridge', model(d.ridge)), line('Lasso', model(d.lasso)),
         line('n', d.n ?? '—'), line('X', d.labelX || 'X'), line('Y', d.labelY || 'Y'),
