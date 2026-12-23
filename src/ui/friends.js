@@ -8,6 +8,7 @@
 import { db } from '../services/supabaseService.js';
 import { getCurrentLoggedUser } from './dashboard.js';
 import { showToast } from './notifications.js';
+import { emptyHTML } from './vazio.js';
 import { esc, safeId, initials as _initials } from '../core/utils.js';
 import {
   searchProfiles, fetchFriends, fetchRequests,
@@ -47,13 +48,11 @@ function _showSetup() {
 }
 
 function _showDemo() {
-  const el = document.getElementById('friends-demo-msg');
-  if (el) el.style.display = 'block';
   const empty = `<p style="color:var(--txt3);font-size:13px;text-align:center;padding:8px 0">—</p>`;
   const pending = document.getElementById('friends-pending');
   const list    = document.getElementById('friends-list');
   if (pending) pending.innerHTML = empty;
-  if (list)    list.innerHTML    = empty;
+  if (list)    list.innerHTML    = emptyHTML('👥', window.t('frnd-demo-title'), window.t('frnd-demo-desc'), ['login'], 'amigos');
 }
 
 function _updateSidebarBadge(count) {
@@ -270,12 +269,7 @@ function _renderFriendsList(friends) {
   }
 
   if (!friends.length) {
-    container.innerHTML = `
-      <div style="text-align:center;padding:32px 16px;color:var(--txt3)">
-        <div style="font-size:36px;margin-bottom:10px">👥</div>
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px">${window.t('frnd-empty-title')}</div>
-        <div style="font-size:12px">${window.t('frnd-empty-desc')}</div>
-      </div>`;
+    container.innerHTML = emptyHTML('👥', window.t('frnd-empty-title'), window.t('frnd-empty-desc'), ['search']);
     return;
   }
 

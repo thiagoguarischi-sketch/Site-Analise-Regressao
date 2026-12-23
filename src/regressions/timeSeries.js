@@ -105,13 +105,14 @@ export function stSetModel(model) {
     b.style.borderColor = active ? 'var(--y)' : '';
   });
   document.getElementById('st-classic-params').style.display = model === 'classic' ? 'grid' : 'none';
-  document.getElementById('st-arima-params').style.display = model === 'arima' ? 'grid' : 'none';
+  ['st-arima-params', 'st-arima-more'].forEach(id => { document.getElementById(id).style.display = model === 'arima' ? 'grid' : 'none'; });
   if (model === 'arima') stArimaSync();
   document.getElementById('st-var-params').style.display = model === 'var' ? 'grid' : 'none';
   document.getElementById('st-scalar-data-card').style.display = model === 'var' ? 'none' : 'block';
   document.getElementById('st-var-data-card').style.display = model === 'var' ? 'block' : 'none';
   // Recalcula larguras agora que o card está visível (clientWidth correto)
   if (model === 'var') varRebuildTable();
+  document.dispatchEvent(new Event('slope:opts'));
   if (document.getElementById('base-serie')) renderBase('serie');
 }
 

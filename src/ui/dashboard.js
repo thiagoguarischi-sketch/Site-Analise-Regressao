@@ -286,6 +286,7 @@ export async function doDemo() {
 // ── Salvar sem conta: entrada por cima da tela, sem perder o trabalho ──
 let _ask = null; // pedidos à espera de login: [{ resume, cancel }]
 const ASK = {
+  ver: () => L('Entre ou crie uma conta. O que você tem aberto continua aqui.', 'Log in or create an account. What you have open stays here.'),
   salvar: () => L('Para salvar, entre ou crie uma conta. Seu trabalho continua aberto e será salvo em seguida.', 'To save, log in or create an account. Your work stays open and will be saved right after.'),
   linhas: () => L('Sem conta, o cálculo aceita até 500 linhas. Entre ou crie uma conta para continuar.', 'Without an account, calculations accept up to 500 rows. Log in or create an account to continue.'),
   recurso: () => L('ARIMA automático e teste de previsão precisam de conta. Entre ou crie uma para continuar.', 'Automatic ARIMA and forecast testing need an account. Log in or create one to continue.'),
@@ -342,7 +343,6 @@ export async function loginUser(user) {
     document.getElementById('profile-email-display').textContent = currentUser.email;
     document.getElementById('edit-name').value = currentUser.name;
     document.getElementById('edit-email').value = currentUser.email;
-    document.getElementById('cloud-banner').style.display = 'flex';
 
     // Oculta opções de alterar e-mail, senha e excluir conta para usuários demo
     const demoOnly = currentUser.isDemo ? 'none' : '';

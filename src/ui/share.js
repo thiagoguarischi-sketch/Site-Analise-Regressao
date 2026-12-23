@@ -4,7 +4,9 @@ import { loadCreditAnalysis, creditSummary } from './credito.js';
 import { fetchAnalyses, fetchAnalysis, fixPF } from '../services/analysisService.js';
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
 import { showToast } from './notifications.js';
-import { arimaName, esc, fmt, safeId, initials as _initials } from '../core/utils.js';
+import { isAuthenticated } from '../services/supabaseService.js';
+import { emptyHTML } from './vazio.js';
+import { L, arimaName, esc, fmt, safeId, initials as _initials } from '../core/utils.js';
 import { loadSimpleAnalysis, loadMultipleAnalysis } from '../regressions/linearRegression.js';
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
@@ -68,17 +70,17 @@ async function _loadAcceptedFriends() {
 export async function loadShareList() {
   const container = document.getElementById('share-list');
   if (!container) return;
+  if (!(await isAuthenticated())) {
+    container.innerHTML = emptyHTML('📤', L('Entre para compartilhar', 'Log in to share'), L('Com uma conta, você envia uma análise salva por link, em texto ou para um amigo.', 'With an account, you can send a saved analysis by link, as text or to a friend.'), ['login', 'sample'], 'compartilhar');
+    document.getElementById('share-received-list').innerHTML = `<p style="color:var(--txt3);font-size:13px;text-align:center;padding:8px 0">${window.t('share-received-none')}</p>`;
+    return;
+  }
   container.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('share-loading')}</p>`;
 
   try {
     _analyses = (await fetchAnalyses()).filter(a => !['relatorio', 'construtor'].includes(a.tipo)); // relatório e tabela se enviam como arquivo
     if (!_analyses.length) {
-      container.innerHTML = `
-        <div style="text-align:center;padding:40px 20px;color:var(--txt3)">
-          <div style="font-size:36px;margin-bottom:12px">📤</div>
-          <div style="font-size:14px;font-weight:600;margin-bottom:6px">${window.t('share-empty-title')}</div>
-          <div style="font-size:13px">${window.t('share-empty-desc')}</div>
-        </div>`;
+      container.innerHTML = emptyHTML('📤', window.t('share-empty-title'), window.t('share-empty-desc'), ['start', 'sample']);
     } else {
       container.innerHTML = _analyses.map(a => _renderShareCard(a)).join('');
     }

@@ -333,8 +333,8 @@ function skeleton() {
         <div class="eco-grid2">
           <label class="f">Fonte<select id="eco-imp-kind"><option value="sgs">Banco Central — série SGS</option><option value="url">URL direta (CSV/JSON) — inclui IBGE SIDRA, ANP, ANAC</option></select></label>
           <label class="f imp-sgs">Códigos das séries SGS, separados por vírgula<input id="eco-imp-code" type="text" value="433"></label>
-          <label class="f imp-sgs">Data inicial (dd/mm/aaaa)<input id="eco-imp-from" type="text" value="01/01/2020"></label>
-          <label class="f imp-sgs">Data final (dd/mm/aaaa)<input id="eco-imp-to" type="text" value="31/12/2024"></label>
+          <label class="f imp-sgs">Data inicial (dd/mm/aaaa)<input id="eco-imp-from" type="text" value="${dmy(5)}"></label>
+          <label class="f imp-sgs">Data final (dd/mm/aaaa)<input id="eco-imp-to" type="text" value="${dmy()}"></label>
           <label class="f imp-sgs">Se uma série for diária e outra mensal<select id="eco-imp-agg"><option value="mean">Média do período</option><option value="last">Último valor do período</option><option value="sum">Soma do período</option></select></label>
           <div class="imp-sgs eco-chips" style="grid-column:1/-1">${SGS.map(([c, , t]) => `<button type="button" class="base-chip${c === '433' ? ' on' : ''}" data-act="imp-code" data-code="${c}">${t}</button>`).join('')}</div>
           <label class="f imp-url" style="grid-column:1/-1;display:none">URL (https://…gov.br/…)<input id="eco-imp-url" type="text" placeholder="https://apisidra.ibge.gov.br/values/t/1737/n1/all/v/2266/p/all"></label>
@@ -598,6 +598,8 @@ async function runReg() {
 
 // Séries mais usadas do Banco Central: [código, nome da coluna, rótulo]
 const SGS = [['4390', 'Selic_mes', 'Selic no mês (%)'], ['4189', 'Selic_ano', 'Selic ao ano (%)'], ['432', 'Selic_meta', 'Meta da Selic, diária'], ['433', 'IPCA', 'IPCA no mês (%)'], ['189', 'IGPM', 'IGP-M no mês (%)'], ['3698', 'Dolar', 'Dólar, média do mês'], ['24364', 'IBC_Br', 'IBC-Br (atividade)'], ['24369', 'Desemprego', 'Desemprego (%)']];
+// Datas padrão: hoje e 1º de janeiro de alguns anos atrás
+function dmy(back) { const d = new Date(), p = (v) => String(v).padStart(2, '0'); return back ? `01/01/${d.getFullYear() - back}` : `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; }
 const impCodes = () => [...new Set($('#eco-imp-code').value.split(/[\s,;]+/).filter(Boolean))];
 const markCodes = () => { const on = impCodes(); $$('[data-act="imp-code"]').forEach((b) => b.classList.toggle('on', on.includes(b.dataset.code))); };
 

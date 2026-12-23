@@ -14,8 +14,9 @@ import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { modelReport } from './ui/relatorioModelos.js';
 import { cmpExportCSV } from './ui/comparar.js';
-import { initFluxo } from './ui/fluxo.js';
+import { initFluxo, startExample } from './ui/fluxo.js';
 import { initMeusDados, openMeusDados } from './ui/meusDados.js';
+import { initGlossario } from './ui/glossario.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -99,7 +100,7 @@ Object.assign(window, {
 
   // Linear simples — formulário e import
   initRows, addRow, addRowTop, clearRows: clearRowsWrapper, setRows, getData, updateCount, loadExample,
-  modelReport, cmpExportCSV, openMeusDados,
+  modelReport, cmpExportCSV, openMeusDados, startExample,
 
   // Modal/histórico
   viewAnalysis, closeModal, editAnalysis, deleteAnalysis,
@@ -253,5 +254,6 @@ document.addEventListener('DOMContentLoaded', () => {
   varInitRows();
   initFluxo();
   initMeusDados();
+  initGlossario();
   tryRestoreSession();
 });

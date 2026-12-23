@@ -1,5 +1,6 @@
 // Modal de visualização e edição de uma análise persistida.
 
+import { historyEmpty } from './vazio.js';
 import { fetchAnalysis, deleteAnalysisRequest } from '../services/analysisService.js';
 import { en } from '../core/en.js';
 import { showToast } from './notifications.js';
@@ -224,7 +225,7 @@ export async function deleteAnalysis(id, refreshHistoryFn, updateProfileStatsFn)
 
     const list = document.getElementById('history-list');
     if (list && list.children.length === 0) {
-      list.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-empty')}</p>`;
+      list.innerHTML = historyEmpty(true);
     }
 
     const badge = document.getElementById('hbadge');

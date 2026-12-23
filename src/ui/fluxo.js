@@ -26,6 +26,7 @@ function renderGoals() {
   $('goals').innerHTML = `<h2>${L('O que você quer fazer?', 'What do you want to do?')}</h2><p>${L('Escolha um objetivo e o Slope abre a ferramenta certa.', 'Choose a goal and Slope opens the right tool.')}</p>
     <div class="goal-grid">${GOALS().map(([k, i, t, s, ex]) => `<div class="goal"><button type="button" class="goal-go" data-goal="${k}"><span class="goal-i" aria-hidden="true">${i}</span><span><b>${t}</b><small>${s}</small></span></button>${ex ? `<button type="button" class="goal-ex" data-goal="${k}" data-ex="${ex}">${L('Ver exemplo pronto', 'See a ready example')}</button>` : ''}</div>`).join('')}</div>`;
 }
+export const startExample = () => goGoal('multipla', 'mLoadExample');
 async function goGoal(k, ex) {
   if (k === 'did') { window.segGo('econometria'); window.slopeEco.showSub('did'); } else if (k === 'antitruste' || k === 'credito') window.segGo(k); else tab(k);
   scrollTo(0, 0);
@@ -139,6 +140,16 @@ function keepRows(p, panel) {
   undoable(`${p}RemoveVar`, panel, () => L('Variável removida.', 'Variable removed.'));
 }
 
+/* ───────── opções recolhidas: o resumo avisa o que foge do padrão ───────── */
+const hiddenBy = (e, stop) => { for (let p = e; p !== stop; p = p.parentElement) if (p.style.display === 'none') return true; return false; };
+export function showOpts() {
+  document.querySelectorAll('.more-opts').forEach(d => {
+    const diff = [...d.querySelectorAll('select, input[type=checkbox], input[type=number]')].filter(e => !e.disabled && !hiddenBy(e, d) && (e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'SELECT' ? e.selectedIndex > 0 : e.value !== e.defaultValue));
+    const name = e => (e.closest('label')?.textContent || d.querySelector(`label[for="${e.id}"]`)?.textContent || e.closest('.field-group')?.querySelector('.field-label')?.textContent || '').trim();
+    d.querySelector('.more-on').textContent = diff.map(e => (e.type === 'checkbox' ? name(e) : e.tagName === 'SELECT' ? e.selectedOptions[0].textContent : `${name(e)} = ${e.value}`)).join(' · ');
+  });
+}
+
 export function initFluxo() {
   const st = document.createElement('style');
   st.textContent = `#goals{margin-bottom:26px;padding-right:20px}@media(max-width:600px){#goals{padding:0 14px}}#goals h2{font-size:22px;margin:0 0 4px;color:var(--txt)}#goals p{margin:0 0 16px;font-size:13.5px;color:var(--txt2)}
@@ -163,10 +174,11 @@ export function initFluxo() {
     for (const [id] of TABLES[panel]) new MutationObserver(() => drop(panel)).observe($(id), { childList: true });
   }
   document.addEventListener('slope:result', onResult);
+  ['slope:result', 'slope:opts', 'change'].forEach(ev => document.addEventListener(ev, showOpts));
   addEventListener('scroll', floatBar, { passive: true });
-  const sw = window.switchTab; window.switchTab = (...a) => { const r = sw(...a); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); floatBar(); return r; };
+  const sw = window.switchTab; window.switchTab = (...a) => { const r = sw(...a); showOpts(); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); floatBar(); return r; };
   const lang = () => { renderGoals(); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); };
-  window.fluxoRerender = lang;
+  window.fluxoRerender = () => { lang(); showOpts(); };
 
   const cleared = () => L('Tabela limpa.', 'Table cleared.'), sample = () => L('Exemplo carregado no lugar dos seus dados.', 'Example loaded in place of your data.');
   keepRows('m', 'multipla'); keepRows('lg', 'logistica');

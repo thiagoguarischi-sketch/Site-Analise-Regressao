@@ -4,14 +4,17 @@ import { fetchAnalyses } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
 import { en } from '../core/en.js';
 import { savedKind } from './conta.js';
+import { historyEmpty } from './vazio.js';
 import { arimaName, esc, L, fmt, fmtDate, safeId } from '../core/utils.js';
 
 export async function loadHistory() {
   const historyContainer = document.getElementById('history-list');
   if (!historyContainer) return;
 
-  if (!(await isAuthenticated())) {
-    historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${L('Entre com sua conta para salvar e ver análises.', 'Log in to save and see analyses.')}</p>`;
+  const logged = await isAuthenticated();
+  document.getElementById('cloud-banner').style.display = logged ? 'flex' : 'none';
+  if (!logged) {
+    historyContainer.innerHTML = historyEmpty(false);
     return;
   }
   historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-loading')}</p>`;
@@ -23,7 +26,7 @@ export async function loadHistory() {
     if (badge) { badge.textContent = analyses.length; badge.style.display = analyses.length ? 'inline' : 'none'; }
 
     if (!analyses || analyses.length === 0) {
-      historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-empty')}</p>`;
+      historyContainer.innerHTML = historyEmpty(true);
       return;
     }
 
