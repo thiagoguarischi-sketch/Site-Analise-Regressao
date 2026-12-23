@@ -1,8 +1,11 @@
 // Rascunho das sete regressões: o que está digitado volta depois de recarregar a página (F5).
 // Fica em sessionStorage: só nesta aba do navegador; some ao fechá-la ou ao sair da conta. Nada vai ao servidor.
-// Construtor, Antitruste e Risco de Crédito ficam de fora (bases grandes e, no crédito, dados sensíveis).
+// Construtor e Antitruste têm uma chave própria: uma base grande demais para o navegador não derruba o resto.
+// Risco de Crédito fica de fora: a base pode ter dados sensíveis de clientes.
 
-export const DRAFT_KEY = 'slope_rascunho_v1';
+import { ecoDraft, restoreEco } from './econometria.js';
+
+export const DRAFT_KEY = 'slope_rascunho_v1', ECO_KEY = 'slope_rascunho_eco_v1';
 const $ = id => document.getElementById(id);
 
 // painel: [linhas da tabela, função que cria uma linha, função que atualiza a contagem]
@@ -39,7 +42,12 @@ export function saveDraft(uid, demo) {
   };
   d.panel = document.querySelector('.panel.active')?.id.replace('panel-', '');
   d.anti = !!$('seg-antitruste')?.classList.contains('on');
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (_) { try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) { /* armazenamento bloqueado */ } }
+  put(DRAFT_KEY, d);
+  const eco = ecoDraft();
+  if (!put(ECO_KEY, eco)) put(ECO_KEY, { ...eco, data: null, b: null, big: true });
+}
+function put(key, value) {
+  try { sessionStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { try { sessionStorage.removeItem(key); } catch (_) { /* armazenamento bloqueado */ } return false; }
 }
 
 export function readDraft() {
@@ -64,8 +72,15 @@ function fillRows(id, add, count, rows) {
   window[count]();
 }
 
-// Devolve true se havia dados digitados
+// Devolve 'big' se a base do Construtor não coube, true se havia dados
 export function restoreDraft(d) {
+  let eco = null, had = false;
+  try { eco = JSON.parse(sessionStorage.getItem(ECO_KEY)); } catch (_) { /* sem rascunho */ }
+  if (eco) { try { had = restoreEco(eco); } catch (e) { console.warn('rascunho do Construtor:', e); } }
+  const models = restoreModels(d);
+  return eco?.big ? 'big' : models || had;
+}
+function restoreModels(d) {
   const s = d.state;
   for (const [id, v] of Object.entries(d.fields)) {
     const e = $(id);

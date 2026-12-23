@@ -22,3 +22,10 @@ window.__RL_CONFIG__ = {
 
 fs.writeFileSync(path.join(__dirname, 'env-config.js'), content, 'utf8');
 console.log('[build] env-config.js gerado com sucesso.');
+
+// Imagem de compartilhamento: WhatsApp e LinkedIn exigem o endereço completo. A Vercel informa o domínio.
+const site = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+if (site) for (const f of ['index.html', 'landing.html']) {
+  const p = path.join(__dirname, f);
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('content="og.png"', `content="${site.replace(/\/$/, '')}/og.png"`), 'utf8');
+}

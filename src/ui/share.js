@@ -1,7 +1,7 @@
 // Compartilhamento de análises: gera links, resumos em texto e pré-visualização.
 
 import { loadCreditAnalysis, creditSummary } from './credito.js';
-import { fetchAnalyses, fixPF } from '../services/analysisService.js';
+import { fetchAnalyses, fetchAnalysis, fixPF } from '../services/analysisService.js';
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
 import { showToast } from './notifications.js';
 import { arimaName, esc, fmt, safeId, initials as _initials } from '../core/utils.js';
@@ -120,6 +120,14 @@ function _renderShareCard(a) {
 
 // ── Ações de compartilhamento ──
 
+// A lista traz só o resumo: a análise completa é buscada uma vez, ao compartilhar
+const _fullCache = new Map();
+async function _full(id) {
+  if (_fullCache.has(id)) return _fullCache.get(id);
+  try { const a = await fetchAnalysis(id); _fullCache.set(id, a); return a; }
+  catch (e) { showToast(window.t('toast-load-analysis-err'), 'err'); return null; }
+}
+
 // Fora de https/localhost, ou sem permissão, o navegador não oferece a área de transferência
 async function _copy(text, msg) {
   try { await navigator.clipboard.writeText(text); }
@@ -132,8 +140,8 @@ async function _copy(text, msg) {
   showToast(msg, 'ok');
 }
 
-export function copyShareLink(id) {
-  const a = _analyses.find(x => x.id === id);
+export async function copyShareLink(id) {
+  const a = await _full(id);
   if (!a) return;
   try {
     const url = _buildShareUrl(a);
@@ -143,14 +151,14 @@ export function copyShareLink(id) {
   }
 }
 
-export function copyShareText(id) {
-  const a = _analyses.find(x => x.id === id);
+export async function copyShareText(id) {
+  const a = await _full(id);
   if (!a) return;
   _copy(_buildTextSummary(a), window.t('share-toast-summary'));
 }
 
-export function previewShareCard(id) {
-  const a = _analyses.find(x => x.id === id);
+export async function previewShareCard(id) {
+  const a = await _full(id);
   if (!a) return;
   _overlayAnalysis = a;
   _openShareOverlay(a);
@@ -228,7 +236,7 @@ export function closeFriendPickOverlay() {
 }
 
 export async function sendToFriend(analysisId, receiverId) {
-  const a = _analyses.find(x => x.id === analysisId);
+  const a = await _full(analysisId);
   if (!a) return;
   // Nome do destinatário resolvido pelo cache (não trafega via onclick).
   const friend = _friendPickFriends.find(f => f.id === receiverId);

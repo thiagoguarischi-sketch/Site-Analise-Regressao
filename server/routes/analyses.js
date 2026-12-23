@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { getAnalyses, countAnalyses, saveAnalysis, deleteAnalysis } = require('../services/analysesService');
+const { listAnalyses, getAnalysis, countAnalyses, saveAnalysis, deleteAnalysis } = require('../services/analysesService');
 
 const rateLimit = require('../middleware/limite');
 
@@ -14,11 +14,24 @@ const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie','
 // GET /api/analyses
 router.get('/analyses', requireAuth, async (req, res) => {
   try {
-    const data = await getAnalyses(req.userId, req.accessToken);
+    const data = await listAnalyses(req.userId, req.accessToken);
     res.json({ analyses: data });
   } catch (err) {
     console.error('[GET analyses] ERRO COMPLETO:', err);
     res.status(500).json({ error: 'Erro ao buscar análises.' });
+  }
+});
+
+// GET /api/analysis/:id — uma análise, com os dados
+router.get('/analysis/:id', requireAuth, async (req, res) => {
+  if (!/^[0-9a-f-]{1,40}$/i.test(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
+  try {
+    const data = await getAnalysis(req.userId, req.params.id, req.accessToken);
+    if (!data) return res.status(404).json({ error: 'Análise não encontrada.' });
+    res.json({ analysis: data });
+  } catch (err) {
+    console.error('[GET analysis]', err);
+    res.status(500).json({ error: 'Erro ao buscar a análise.' });
   }
 });
 

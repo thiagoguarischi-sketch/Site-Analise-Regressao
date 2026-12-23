@@ -351,7 +351,11 @@ export async function loginUser(user) {
     const draft = ask ? null : readDraft(), mine = draft?.uid === currentUser.uid;
     if (!ask) { // com trabalho aberto, as tabelas ficam como estão
       initRows();
-      try { if (mine && restoreDraft(draft)) showToast(L('Seus dados foram recuperados.', 'Your data was restored.'), 'info'); } catch (e) { console.warn('rascunho:', e); }
+      try {
+        const back = mine && restoreDraft(draft);
+        if (back === 'big') showToast(L('A base do Construtor é grande demais para voltar sozinha. Carregue de novo.', 'The Builder dataset is too large to be restored. Load it again.'), 'err');
+        else if (back) showToast(L('Seus dados foram recuperados.', 'Your data was restored.'), 'info');
+      } catch (e) { console.warn('rascunho:', e); }
     }
 
     try { await loadHistory(); } catch (e) { console.warn('loadHistory error:', e); }

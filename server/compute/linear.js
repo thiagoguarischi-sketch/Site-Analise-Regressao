@@ -47,6 +47,18 @@ function olsFit(Xs, Y) {
   return { beta, yhat, XtXinv, hi, vif: Cinv.map((r, j) => r[j]) };
 }
 
+// Relação curva? Testa o termo quadrático (y ~ x + x²). parcial: parte da variação que sobrou da reta e que a curva explica.
+function curvature(xs, ys, SSE) {
+  const n = xs.length, m = mean(xs), s = Math.max(...xs.map(x => Math.abs(x - m)));
+  if (n < 5 || new Set(xs).size < 3) return null;
+  const u = xs.map(x => (x - m) / s), fit = olsFit([u, u.map(v => v * v)], ys);
+  if (!fit) return null;
+  const e = ys.map((y, i) => y - fit.yhat[i]), df = n - 3, rest = sum(e.map(v => v * v));
+  if (exactFit(e, ys)) return { t: null, p: 0, df, partial: 1 };
+  const t = fit.beta[2] / Math.sqrt(rest / df * fit.XtXinv[2][2]);
+  return { t, p: tP2(t, df), df, partial: Math.max(0, 1 - rest / SSE) };
+}
+
 function compute(xs, ys) {
   const n = xs.length;
   if (constant(xs)) throw new DataError('X tem o mesmo valor em todas as linhas. Não há reta a estimar.');
@@ -89,12 +101,13 @@ function compute(xs, ys) {
 
   const sw = shapiroWilk(resid);
   const bp = breuschPagan(xs, resid);
+  const curve = curvature(xs, ys, SSE);
   const dw = durbinWatson(resid);
 
   return {
     xs, ys, n, b0, b1, r, r2, r2adj, se, SSR, SSE, SST,
     MSR, MSE, Fstat, pF, se_b1, se_b0, t_b1, t_b0, p_b1, p_b0,
-    t95, yhat, resid, resid_std, hi, cooks_d, Sxx, xm, ym, sw, bp, dw,
+    t95, yhat, resid, resid_std, hi, cooks_d, Sxx, xm, ym, sw, bp, dw, curve,
   };
 }
 

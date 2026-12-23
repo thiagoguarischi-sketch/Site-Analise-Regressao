@@ -16,6 +16,11 @@ export function fixPF(a) {
   return a;
 }
 
+// Uma análise com os dados completos; a lista traz só o resumo
+export async function fetchAnalysis(id) {
+  return fixPF((await apiRequest(`/analysis/${id}`)).analysis);
+}
+
 export async function fetchAnalyses() {
   const { analyses } = await apiRequest('/analyses');
   return (analyses || []).map(fixPF);

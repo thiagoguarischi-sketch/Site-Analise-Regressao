@@ -10,6 +10,17 @@
      como header HTTP no host que serve este HTML — meta não a aplica. -->
 <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Slope · Plataforma de análise estatística</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="description" content="Regressões, séries temporais, econometria, antitruste e risco de crédito no navegador, com cálculos conferidos com R e Python.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slope">
+<meta property="og:title" content="Slope · Plataforma de análise estatística">
+<meta property="og:description" content="Regressões, séries temporais, econometria, antitruste e risco de crédito no navegador, com cálculos conferidos com R e Python.">
+<meta property="og:image" content="og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0d1a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -2684,7 +2695,7 @@
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
           <button class="btn-primary" onclick="runRegression()" data-i18n="btn-gerar">▶ Gerar análise</button>
           <button class="btn-ghost" onclick="saveAnalysis()" id="btn-save" style="display:none" data-i18n="btn-salvar-conta">☁ Salvar na conta</button>
-          <div class="cloud-saving" id="cloud-saving">
+          <div class="cloud-saving" id="cloud-saving" style="display:none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="23 4 23 10 17 10"></polyline>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
@@ -4545,7 +4556,7 @@
           Entenda quando e como usar cada modelo disponível na plataforma. Escolha o modelo certo para o seu problema e obtenha análises mais precisas e interpretáveis.
         </div>
         <div class="guide-hero-badges">
-          <span class="guide-hero-badge" data-i18n="guide-badge-count">7 modelos disponíveis</span>
+          <span class="guide-hero-badge" data-i18n="guide-badge-count">7 modelos e 3 módulos</span>
           <span class="guide-hero-badge" style="background:rgba(0,212,160,.12);color:var(--y);border-color:rgba(0,212,160,.25)" data-i18n="guide-badge-continua">Regressão Contínua</span>
           <span class="guide-hero-badge" style="background:rgba(255,107,138,.1);color:var(--acc);border-color:rgba(255,107,138,.25)" data-i18n="guide-badge-classif">Classificação</span>
           <span class="guide-hero-badge" style="background:rgba(255,179,71,.1);color:var(--acc2);border-color:rgba(255,179,71,.25)" data-i18n="guide-badge-ts">Séries Temporais</span>
@@ -4886,6 +4897,129 @@
               <span data-i18n="glvl-avancado">Nível: Avançado</span>
             </div>
             <button class="btn-guide-use" onclick="switchTab('regularizada', document.querySelector('[onclick*=\'regularizada\']'))" style="border-color:rgba(38,198,218,.4);background:rgba(38,198,218,.08);color:#4DD0E1" data-i18n="guide-btn-usar">Usar agora →</button>
+          </div>
+        </div>
+
+        <!-- 8. Construtor -->
+        <div class="guide-card">
+          <div class="guide-card-header">
+            <div class="guide-card-icon" style="background:rgba(124,131,253,.12)">🧮</div>
+            <div>
+              <span class="guide-card-name" data-i18n="gcard-name-construtor">Construtor</span>
+              <span class="guide-card-tag" style="background:rgba(124,131,253,.1);color:var(--x);border:1px solid rgba(124,131,253,.25)" data-i18n="gcard-tag-construtor">Econometria sob medida</span>
+            </div>
+          </div>
+          <div class="guide-card-body">
+            <div>
+              <div class="guide-section-label" data-i18n="guide-what">O que é</div>
+              <div class="guide-desc" data-i18n="gcard-desc-construtor">Monte o seu próprio modelo com a base que quiser: efeitos fixos, variáveis instrumentais, painel, logit, GMM, DiD, corte e pareamento.</div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-when">Quando usar</div>
+              <div class="guide-uses">
+                <div class="guide-use-item" data-i18n="gcard-use-construtor-1">Medir o efeito de uma política ou mudança</div>
+                <div class="guide-use-item" data-i18n="gcard-use-construtor-2">Controlar diferenças fixas entre empresas, estados ou anos</div>
+                <div class="guide-use-item" data-i18n="gcard-use-construtor-3">Comparar vários modelos em uma só tabela</div>
+              </div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-metrics-lbl">Métricas principais</div>
+              <div class="guide-metrics">
+                <span class="guide-metric-chip" data-i18n="gcard-chip-construtor-1">EP robusto</span>
+                <span class="guide-metric-chip">IV / 2SLS</span>
+                <span class="guide-metric-chip">DiD</span>
+                <span class="guide-metric-chip">GMM</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-card-footer">
+            <div class="guide-diff">
+              <div class="guide-diff-dot" style="background:#F44336"></div>
+              <span data-i18n="glvl-avancado">Nível: Avançado</span>
+            </div>
+            <button class="btn-guide-use" onclick="segGo('econometria')" style="border-color:rgba(124,131,253,.4);background:rgba(124,131,253,.08);color:var(--x)" data-i18n="guide-btn-usar">Usar agora →</button>
+          </div>
+        </div>
+
+        <!-- 9. Antitruste -->
+        <div class="guide-card">
+          <div class="guide-card-header">
+            <div class="guide-card-icon" style="background:rgba(255,107,138,.12)">🏢</div>
+            <div>
+              <span class="guide-card-name" data-i18n="gcard-name-antitruste">Antitruste</span>
+              <span class="guide-card-tag" style="background:rgba(255,107,138,.1);color:var(--acc);border:1px solid rgba(255,107,138,.25)" data-i18n="gcard-tag-antitruste">Fusões e concorrência</span>
+            </div>
+          </div>
+          <div class="guide-card-body">
+            <div>
+              <div class="guide-section-label" data-i18n="guide-what">O que é</div>
+              <div class="guide-desc" data-i18n="gcard-desc-antitruste">Avalie concentração, demanda e efeitos de uma fusão, defina o mercado relevante e faça a triagem de cartel.</div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-when">Quando usar</div>
+              <div class="guide-uses">
+                <div class="guide-use-item" data-i18n="gcard-use-antitruste-1">Calcular HHI antes e depois de uma fusão</div>
+                <div class="guide-use-item" data-i18n="gcard-use-antitruste-2">Simular o preço depois da fusão</div>
+                <div class="guide-use-item" data-i18n="gcard-use-antitruste-3">Procurar sinais de conluio em preços</div>
+              </div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-metrics-lbl">Métricas principais</div>
+              <div class="guide-metrics">
+                <span class="guide-metric-chip">HHI</span>
+                <span class="guide-metric-chip">GUPPI</span>
+                <span class="guide-metric-chip">BLP</span>
+                <span class="guide-metric-chip">SSNIP</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-card-footer">
+            <div class="guide-diff">
+              <div class="guide-diff-dot" style="background:#F44336"></div>
+              <span data-i18n="glvl-avancado">Nível: Avançado</span>
+            </div>
+            <button class="btn-guide-use" onclick="segGo('antitruste')" style="border-color:rgba(255,107,138,.4);background:rgba(255,107,138,.08);color:var(--acc)" data-i18n="guide-btn-usar">Usar agora →</button>
+          </div>
+        </div>
+
+        <!-- 10. Risco de Crédito -->
+        <div class="guide-card">
+          <div class="guide-card-header">
+            <div class="guide-card-icon" style="background:rgba(0,212,160,.12)">🏦</div>
+            <div>
+              <span class="guide-card-name" data-i18n="gcard-name-credito">Risco de Crédito</span>
+              <span class="guide-card-tag" style="background:rgba(0,212,160,.1);color:var(--y);border:1px solid rgba(0,212,160,.25)" data-i18n="gcard-tag-credito">Inadimplência e perdas</span>
+            </div>
+          </div>
+          <div class="guide-card-body">
+            <div>
+              <div class="guide-section-label" data-i18n="guide-what">O que é</div>
+              <div class="guide-desc" data-i18n="gcard-desc-credito">Estime a chance de inadimplência, monte um scorecard e calcule a perda esperada, a inesperada e o estresse da carteira.</div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-when">Quando usar</div>
+              <div class="guide-uses">
+                <div class="guide-use-item" data-i18n="gcard-use-credito-1">Prever quais clientes podem não pagar</div>
+                <div class="guide-use-item" data-i18n="gcard-use-credito-2">Transformar risco em pontos</div>
+                <div class="guide-use-item" data-i18n="gcard-use-credito-3">Testar a carteira em um cenário ruim</div>
+              </div>
+            </div>
+            <div>
+              <div class="guide-section-label" data-i18n="guide-metrics-lbl">Métricas principais</div>
+              <div class="guide-metrics">
+                <span class="guide-metric-chip">PD</span>
+                <span class="guide-metric-chip">AUC</span>
+                <span class="guide-metric-chip">KS</span>
+                <span class="guide-metric-chip" data-i18n="gcard-chip-credito-4">Perda esperada</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-card-footer">
+            <div class="guide-diff">
+              <div class="guide-diff-dot" style="background:#F44336"></div>
+              <span data-i18n="glvl-avancado">Nível: Avançado</span>
+            </div>
+            <button class="btn-guide-use" onclick="segGo('credito')" style="border-color:rgba(0,212,160,.4);background:rgba(0,212,160,.08);color:var(--y)" data-i18n="guide-btn-usar">Usar agora →</button>
           </div>
         </div>
 
@@ -6812,7 +6946,27 @@ window.openCurso = openCurso;
       /* guide panel */
       'guide-hero-title':'Guia de Modelos de Regressão',
       'guide-hero-sub': 'Entenda quando e como usar cada modelo disponível na plataforma. Escolha o modelo certo para o seu problema e obtenha análises mais precisas e interpretáveis.',
-      'guide-badge-count':'7 modelos disponíveis',
+      'guide-badge-count':'7 modelos e 3 módulos',
+      'gcard-name-construtor':'Construtor',
+      'gcard-tag-construtor':'Econometria sob medida',
+      'gcard-desc-construtor':'Monte o seu próprio modelo com a base que quiser: efeitos fixos, variáveis instrumentais, painel, logit, GMM, DiD, corte e pareamento.',
+      'gcard-use-construtor-1':'Medir o efeito de uma política ou mudança',
+      'gcard-use-construtor-2':'Controlar diferenças fixas entre empresas, estados ou anos',
+      'gcard-use-construtor-3':'Comparar vários modelos em uma só tabela',
+      'gcard-chip-construtor-1':'EP robusto',
+      'gcard-name-antitruste':'Antitruste',
+      'gcard-tag-antitruste':'Fusões e concorrência',
+      'gcard-desc-antitruste':'Avalie concentração, demanda e efeitos de uma fusão, defina o mercado relevante e faça a triagem de cartel.',
+      'gcard-use-antitruste-1':'Calcular HHI antes e depois de uma fusão',
+      'gcard-use-antitruste-2':'Simular o preço depois da fusão',
+      'gcard-use-antitruste-3':'Procurar sinais de conluio em preços',
+      'gcard-name-credito':'Risco de Crédito',
+      'gcard-tag-credito':'Inadimplência e perdas',
+      'gcard-desc-credito':'Estime a chance de inadimplência, monte um scorecard e calcule a perda esperada, a inesperada e o estresse da carteira.',
+      'gcard-use-credito-1':'Prever quais clientes podem não pagar',
+      'gcard-use-credito-2':'Transformar risco em pontos',
+      'gcard-use-credito-3':'Testar a carteira em um cenário ruim',
+      'gcard-chip-credito-4':'Perda esperada',
       'guide-badge-continua':'Regressão Contínua',
       'guide-badge-classif':'Classificação',
       'guide-badge-ts': 'Séries Temporais',
@@ -7625,7 +7779,27 @@ window.openCurso = openCurso;
       /* guide panel */
       'guide-hero-title':'Regression Models Guide',
       'guide-hero-sub': 'Understand when and how to use each model available on the platform. Choose the right model for your problem and get more accurate and interpretable analyses.',
-      'guide-badge-count':'7 available models',
+      'guide-badge-count':'7 models and 3 modules',
+      'gcard-name-construtor':'Model Builder',
+      'gcard-tag-construtor':'Custom econometrics',
+      'gcard-desc-construtor':'Build your own model with any dataset: fixed effects, instrumental variables, panel, logit, GMM, DiD, cutoff and matching.',
+      'gcard-use-construtor-1':'Measure the effect of a policy or change',
+      'gcard-use-construtor-2':'Control for fixed differences across firms, states or years',
+      'gcard-use-construtor-3':'Compare several models in a single table',
+      'gcard-chip-construtor-1':'Robust SE',
+      'gcard-name-antitruste':'Antitrust',
+      'gcard-tag-antitruste':'Mergers and competition',
+      'gcard-desc-antitruste':'Assess concentration, demand and merger effects, define the relevant market and screen for cartels.',
+      'gcard-use-antitruste-1':'Compute HHI before and after a merger',
+      'gcard-use-antitruste-2':'Simulate prices after a merger',
+      'gcard-use-antitruste-3':'Look for signs of collusion in prices',
+      'gcard-name-credito':'Credit Risk',
+      'gcard-tag-credito':'Default and losses',
+      'gcard-desc-credito':'Estimate the probability of default, build a scorecard and compute expected loss, unexpected loss and portfolio stress.',
+      'gcard-use-credito-1':'Predict which customers may not pay',
+      'gcard-use-credito-2':'Turn risk into points',
+      'gcard-use-credito-3':'Test the portfolio in a bad scenario',
+      'gcard-chip-credito-4':'Expected loss',
       'guide-badge-continua':'Continuous Regression',
       'guide-badge-classif':'Classification',
       'guide-badge-ts': 'Time Series',
@@ -8231,7 +8405,7 @@ window.openCurso = openCurso;
     });
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
       const v = t[el.getAttribute('data-i18n-title')];
-      if (v !== undefined) el.title = v;
+      if (v !== undefined) { el.title = v; if (el.tagName === 'BUTTON') el.setAttribute('aria-label', v); }
     });
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
       const v = t[el.getAttribute('data-i18n-placeholder')];

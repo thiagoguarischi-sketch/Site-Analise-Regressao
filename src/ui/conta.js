@@ -2,7 +2,7 @@
 // Vão a especificação (fórmula, amostra, variáveis criadas) e os resultados agregados. As linhas da base nunca são enviadas.
 
 import { apiRequest, askLogin } from '../services/supabaseService.js';
-import { deleteAnalysisRequest, fetchAnalyses } from '../services/analysisService.js';
+import { deleteAnalysisRequest, fetchAnalyses, fetchAnalysis } from '../services/analysisService.js';
 import { exportSpec, applySpec, missingCols } from './construtor.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -137,7 +137,7 @@ export async function onContaClick(act, btn) {
   if (act === 'acc-close') { opened = null; drawOpened(); C.redraw(); return; }
   if (act === 'acc-tocmp') { if (opened) C.addModels([{ ...opened.rec, id: Date.now() + Math.random() }]); return; }
   const a = (list || []).find((x) => String(x.id) === btn.dataset.id); if (!a) return;
-  if (act === 'acc-open') { try { await openSaved(a); } catch (e) { C.toast(`Erro ao abrir: ${e.message}`, 'err'); } return; }
+  if (act === 'acc-open') { try { await openSaved(await fetchAnalysis(a.id)); } catch (e) { C.toast(`Erro ao abrir: ${e.message}`, 'err'); } return; }
   if (act === 'acc-del') {
     if (!confirm(C.t('Excluir este modelo da conta?'))) return;
     try {

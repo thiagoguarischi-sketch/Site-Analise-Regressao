@@ -291,15 +291,15 @@ function skeleton() {
     <button data-sub="dados" data-g="ma" data-om="1" data-oa="1"><i class="n"></i>Dados</button>
     <button data-sub="reg" data-g="ma" data-om="2" data-oa="8"><i class="n"></i>Personalizar</button>
     <button data-sub="did" data-g="m" data-om="3"><i class="n"></i>DiD</button>
-    <button data-sub="cmp" data-g="ma" data-om="4" data-oa="10"><i class="n"></i>Comparar <span id="eco-cmp-count"></span></button>
-    <button data-sub="mod" data-g="ma" data-om="5" data-oa="9"><i class="n"></i><span data-lm>DiD moderno</span><span data-la>Fusões já feitas</span></button>
+    <button data-sub="cmp" data-g="ma" data-om="6" data-oa="10"><i class="n"></i>Comparar <span id="eco-cmp-count"></span></button>
+    <button data-sub="mod" data-g="ma" data-om="4" data-oa="9"><i class="n"></i><span data-lm>DiD moderno</span><span data-la>Fusões já feitas</span></button>
     <button data-sub="anti" data-g="a" data-oa="2"><i class="n"></i>Concentração e poder de mercado</button>
     <button data-sub="dem" data-g="a" data-oa="3"><i class="n"></i>Demanda e fusão</button>
     <button data-sub="mkt" data-g="a" data-oa="4"><i class="n"></i>Mercado relevante</button>
     <button data-sub="geo" data-g="a" data-oa="5"><i class="n"></i>Mercado geográfico</button>
     <button data-sub="ent" data-g="a" data-oa="6"><i class="n"></i>Entrada e poder de compra</button>
     <button data-sub="car" data-g="a" data-oa="7"><i class="n"></i>Triagem de cartel</button>
-    <button data-sub="cau" data-g="m" data-om="6"><i class="n"></i>Corte e pareamento</button>
+    <button data-sub="cau" data-g="m" data-om="5"><i class="n"></i>Corte e pareamento</button>
     <button data-sub="rel" data-g="ma" data-om="7" data-oa="11"><i class="n"></i>Relatório</button>
     <button data-sub="val" data-g="ma" data-om="8" data-oa="12"><i class="n"></i>Validação</button>
   </div>
@@ -1120,6 +1120,35 @@ function init() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
 // Teste/uso externo
+// ── Rascunho (F5): base, modelo montado, aba aberta e campos do Antitruste. Ver rascunho.js ──
+const DRAFT_ROOTS = { did: '[data-sec="did"]', mod: '#eco-mod-root', dem: '#eco-dem-root', mkt: '#eco-mkt-root', geo: '#eco-geo-root', ent: '#eco-ent-root', car: '#eco-car-root', cau: '#eco-cau-root', anti: '#eco-anti-root' };
+const draftFields = (sel) => $$(`${sel} :is(input, select, textarea)[id]`).filter((e) => e.type !== 'file');
+export function ecoDraft() {
+  const f = {};
+  for (const [sub, sel] of Object.entries(DRAFT_ROOTS)) { const l = draftFields(sel); if (l.length) f[sub] = l.map((e) => [e.id, ['checkbox', 'radio'].includes(e.type) ? e.checked : e.value]); }
+  return { data: S.cols.length ? { cols: S.cols, data: S.data, types: S.types, n: S.n, gen: S.gen, base: S.base } : null, b: S.cols.length ? B : null, sub: subtab, mode: ecoMode, f };
+}
+export function restoreEco(d) {
+  if (d.data) {
+    Object.assign(S, d.data, { typed: new Set(), epoch: S.epoch + 1 });
+    clearOutputs(); resetBuilder(); Object.assign(B, d.b); renderAll();
+  }
+  for (const [sub, list] of Object.entries(d.f || {})) {
+    showSub(sub);
+    const diff = () => list.filter(([id, v]) => { const e = document.getElementById(id); return e && (typeof v === 'boolean' ? e.checked : e.value) !== v; });
+    // campos que mudam as opções de outros (listas) são reaplicados até estabilizar
+    for (let i = 0; i < 3 && diff().length; i++) {
+      for (const [id, v] of diff()) {
+        const e = document.getElementById(id);
+        if (typeof v === 'boolean') e.checked = v; else e.value = v;
+        ['input', 'change'].forEach((t) => e.dispatchEvent(new Event(t, { bubbles: true })));
+      }
+    }
+  }
+  showSub(d.sub || 'dados'); setMode(d.mode);
+  return !!d.data;
+}
+
 window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito

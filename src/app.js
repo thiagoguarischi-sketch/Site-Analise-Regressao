@@ -12,6 +12,8 @@ import {
 import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, event study)
 import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
+import './ui/servidor.js';      // aviso de servidor iniciando
+
 import { showToast } from './ui/notifications.js';
 import { isAuthenticated } from './services/supabaseService.js';
 
@@ -32,7 +34,7 @@ import { bcbSearchInput, bcbAddSerie, bcbRemoveSerie, bcbLoadAll, bcbSwitchView,
 import { crossRefresh, crossUpdateSeries, crossImportPair, crossSTModelChange, crossSTSrcChange, crossVarSrcChange, crossAddVarSeries, crossRemoveVarSeries, crossImportST } from './ui/crossImport.js';
 
 import {
-  runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
+  runRegression, runPrediction, hideResults, setViewMode, saveAnalysis, tryCurve,
   exportExcel, exportCSV,
   mInitState, mAddVar, mRemoveVar, mAddRow, mAddRowTop, mClearRows, mUpdateCount, mLoadExample,
   runMultiple, runMultiplePrediction, mSaveAnalysis, mExportExcel, mExportCSV,
@@ -149,7 +151,7 @@ Object.assign(window, {
   },
 
   // Linear simples + múltipla
-  runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
+  tryCurve, runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
   exportExcel, exportCSV,
   mInitState, mAddVar, mRemoveVar, mAddRow, mAddRowTop, mClearRows, mUpdateCount, mLoadExample,
   runMultiple, runMultiplePrediction, mSaveAnalysis, mExportExcel, mExportCSV,

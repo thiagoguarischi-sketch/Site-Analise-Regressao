@@ -1,6 +1,6 @@
 // Modal de visualização e edição de uma análise persistida.
 
-import { fetchAnalyses, deleteAnalysisRequest } from '../services/analysisService.js';
+import { fetchAnalysis, deleteAnalysisRequest } from '../services/analysisService.js';
 import { en } from '../core/en.js';
 import { showToast } from './notifications.js';
 import { arimaName, esc, L, fmt, fmtP, safeId } from '../core/utils.js';
@@ -31,9 +31,7 @@ const trRows = html => (L(0, 1) ? html.replace(/(modal-row-key">)([^<]+)/g, (m, 
 
 export async function viewAnalysis(id) {
   try {
-    const analyses = await fetchAnalyses();
-    const a = analyses.find(x => x.id === id);
-    if (!a) throw new Error('Análise não encontrada.');
+    const a = await fetchAnalysis(id);
 
     const d = a.dados || {};
     // Defesa em profundidade: campos numéricos exibidos crus são coagidos —
@@ -197,9 +195,7 @@ export function closeModal(e) {
 
 export async function editAnalysis(id) {
   try {
-    const analyses = await fetchAnalyses();
-    const a = analyses.find(x => x.id === id);
-    if (!a) throw new Error('Análise não encontrada.');
+    const a = await fetchAnalysis(id);
 
     if (a.tipo === 'simples')         await loadSimpleAnalysis(a);
     else if (a.tipo === 'multipla')   await loadMultipleAnalysis(a);

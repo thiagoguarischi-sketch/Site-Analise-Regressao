@@ -24,6 +24,23 @@ export const colFmt = (values, d = 3) => {
 // Termo de equação com sinal: " + 2.0000" ou " − 2.0000"
 export const term = v => (v < 0 ? ` − ${fmt(-v)}` : ` + ${fmt(v)}`);
 export const L = (pt, en) => (localStorage.getItem('slope-lang') === 'en' ? en : pt);
+// As linhas estão em ordem de tempo? Só quando uma variável tem nome ou valores de data e segue sempre na mesma direção
+export function timeOrdered(names, cols) {
+  const T = /(^|[^\p{L}])(ano|year|data|date|m[eê]s|month|trimestre|quarter|semana|week|dia|day|per[ií]odo|period|tempo|time)(?![\p{L}])/iu;
+  return cols.some((c, j) => {
+    const dir = Math.sign(c[1] - c[0]);
+    if (!dir || c.some((v, i) => i && Math.sign(v - c[i - 1]) !== dir)) return false;
+    return T.test(names[j] || '') || c.every(v => Number.isInteger(v) && v >= 1800 && v <= 2200);
+  });
+}
+// Durbin-Watson: fora de uma série, a ordem das linhas é arbitrária e o valor não diz nada
+export const dwBox = (dw, ordered) => {
+  const ok = dw > 1.5 && dw < 2.5;
+  return `<div class="alert ${ordered ? (ok ? 'alert-ok' : 'alert-warn') : ''}"${ordered ? '' : ' style="background:var(--bg3);border:1px solid var(--brd);color:var(--txt2)"'}>
+        <b>Durbin-Watson:</b> DW=${dw.toFixed(4)}<br>
+        ${ordered ? window.t(ok ? 'diag-dw-ok' : 'diag-dw-fail') : L('Só vale com linhas em ordem de tempo. Nesse caso, valor longe de 2 indica autocorrelação.', 'Only valid when rows are in time order. In that case, a value far from 2 indicates autocorrelation.')}
+      </div>`;
+};
 // Leva a tela até o resultado recém-calculado, abaixo da barra do topo; se ele já está à vista, não mexe
 export function reveal(id) {
   const e = document.getElementById(id);

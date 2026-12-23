@@ -1,7 +1,7 @@
 // Regressão linear simples e múltipla — cálculos OLS, render, diagnóstico,
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
-import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal } from '../core/utils.js';
+import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal, timeOrdered, dwBox } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -93,6 +93,7 @@ function renderPadrao(res) {
       ${window.t('corr-prefix')} ${window.t(strengthKey)} ${window.t('corr-and')} ${window.t(dirKey)} (r = ${fmt(res.r)}).
       ${window.t('corr-explains')} <b>${(res.r2 * 100).toFixed(1)}%</b> ${window.t('corr-variance')} ${esc(res.labelY)}.
     </div>
+    ${curveBox(res)}
   `;
 
   const fx = colFmt(res.xs), fy = colFmt(res.ys), fr = colFmt(res.resid);
@@ -247,12 +248,28 @@ export function runPrediction() {
     </div>`;
 }
 
+// A curva precisa ser clara (p < 5%) e relevante (explica 10% ou mais do que a reta deixou de fora)
+function curveBox(res) {
+  const c = res.curve;
+  if (!c || !(c.p < 0.05 && c.partial >= 0.1)) return '';
+  return `<div class="alert alert-warn" style="margin:12px 0">
+    <b>${L('A relação parece curva.', 'The relationship looks curved.')}</b>
+    ${L(`Uma parábola explica ${(c.partial * 100).toFixed(0)}% do que a reta deixou de fora`, `A parabola explains ${(c.partial * 100).toFixed(0)}% of what the line leaves out`)} (p ${c.p < 0.0001 ? '< 0.0001' : '= ' + fmtP(c.p)}).
+    <div style="margin-top:8px"><button class="btn-ghost" style="font-size:12px;padding:6px 12px" onclick="tryCurve()">${L('Testar polinomial de grau 2', 'Try a degree 2 polynomial')}</button></div>
+  </div>`;
+}
+export async function tryCurve() {
+  if (!lastResult?.xs) return;
+  const { loadPolynomialAnalysis } = await import('./polynomialRegression.js');
+  await loadPolynomialAnalysis({ nome: document.getElementById('analysis-name').value, dados: { xs: lastResult.xs, ys: lastResult.ys, labelX: lastResult.labelX, labelY: lastResult.labelY, degree: 2 } });
+}
+
 function buildDiagnostic(res) {
   document.getElementById('diag-inline-section').style.display = 'block';
 
   const { sw, bp, dw } = res;
 
-  document.getElementById('diag-tests').innerHTML = res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
+  document.getElementById('diag-tests').innerHTML = (viewMode === 'avancado' ? curveBox(res) : '') + (res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
     <div class="diag-grid">
       <div class="alert ${sw.p > 0.05 ? 'alert-ok' : 'alert-err'}">
         <b>Shapiro-Wilk:</b> W=${sw.W.toFixed(4)}, p=${fmtP(sw.p)}<br>
@@ -262,15 +279,12 @@ function buildDiagnostic(res) {
         <b>Breusch-Pagan:</b> LM=${bp.stat.toFixed(4)}, p=${fmtP(bp.p)}<br>
         ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}
       </div>
-      <div class="alert ${dw > 1.5 && dw < 2.5 ? 'alert-ok' : 'alert-warn'}">
-        <b>Durbin-Watson:</b> DW=${dw.toFixed(4)}<br>
-        ${dw > 1.5 && dw < 2.5 ? window.t('diag-dw-ok') : window.t('diag-dw-fail')}
-      </div>
+      ${dwBox(dw, timeOrdered([res.labelX], [res.xs]))}
       <div class="alert alert-ok">
         <b>${window.t('diag-influential-pts')}:</b> ${res.cooks_d.filter(c => c > 4 / res.n).length} ${window.t('lbl-cook-pts')}<br>
         Leverage: ${res.hi.filter(h => h > 2 * 2 / res.n).length} ${window.t('diag-leverage-high')}
       </div>
-    </div>`;
+    </div>`);
 
   if (chartResfit) chartResfit.destroy();
   chartResfit = createResidualsVsFitted('chart-resfit', res.yhat, res.resid);
@@ -797,7 +811,8 @@ function buildMultipleDiagnostic(res) {
   const alerts = [];
   if (sw.p <= 0.05) alerts.push({ type: 'alert-err', msg: L('✗ Normalidade dos resíduos rejeitada', '✗ Residual normality rejected') + ' (Shapiro-Wilk p=' + fmtP(sw.p) + ')' });
   if (bp.p <= 0.05) alerts.push({ type: 'alert-warn', msg: L('⚠ Possível heterocedasticidade', '⚠ Possible heteroskedasticity') + ' (Breusch-Pagan p=' + fmtP(bp.p) + ')' });
-  if (dw <= 1.5 || dw >= 2.5) alerts.push({ type: 'alert-warn', msg: L('⚠ Possível autocorrelação nos resíduos', '⚠ Possible residual autocorrelation') + ' (DW=' + dw.toFixed(3) + ')' });
+  const ordered = res.Xs?.length ? timeOrdered(varNames, res.Xs) : false;
+  if (ordered && (dw <= 1.5 || dw >= 2.5)) alerts.push({ type: 'alert-warn', msg: L('⚠ Possível autocorrelação nos resíduos', '⚠ Possible residual autocorrelation') + ' (DW=' + dw.toFixed(3) + ')' });
   const nOutliers = resid_std.filter(r => Math.abs(r) > 2.5).length;
   if (nOutliers > 0) alerts.push({ type: 'alert-warn', msg: L(`⚠ ${nOutliers} outlier(s) detectado(s) (|resíduo std| > 2.5)`, `⚠ ${nOutliers} outlier(s) found (|std residual| > 2.5)`) });
   const highVIF = res.vif.filter(v => v > 10).length;
@@ -822,10 +837,7 @@ function buildMultipleDiagnostic(res) {
         <b>Breusch-Pagan:</b> LM=${bp.stat.toFixed(4)}, p=${fmtP(bp.p)}<br>
         ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}
       </div>
-      <div class="alert ${dw > 1.5 && dw < 2.5 ? 'alert-ok' : 'alert-warn'}">
-        <b>Durbin-Watson:</b> DW=${dw.toFixed(4)}<br>
-        ${dw > 1.5 && dw < 2.5 ? window.t('diag-dw-ok') : window.t('diag-dw-fail')}
-      </div>
+      ${dwBox(dw, ordered)}
       <div class="alert alert-ok">
         <b>${window.t('diag-influential-pts')}:</b> ${cooks_d.filter(c => c > 4 / n).length} ${window.t('lbl-cook-pts')}<br>
         Leverage: ${hi.filter(h => h > 2 * (k + 1) / n).length} ${window.t('diag-leverage-high')}

@@ -10,6 +10,7 @@ caso <- function(nome, d, y, xs) {
   it <- list(y = d[[y]], beta = coef(m), se = s$coefficients[, 2], t = s$coefficients[, 3], p = s$coefficients[, 4], ci = t(confint(m)),
     r2 = c(s$r.squared, s$adj.r.squared), sigma = s$sigma, F = c(f[1], pf(f[1], f[2], f[3], lower.tail = FALSE)), hat = hatvalues(m), rstd = rstandard(m), cook = cooks.distance(m),
     resid = e, sw = c(sw$statistic, sw$p.value), bp = c(bp, pchisq(bp, length(xs), lower.tail = FALSE)), dw = sum(diff(e)^2) / sum(e^2), vif = vif,
+    curva = if (length(xs) == 1 && nrow(d) > 4) summary(lm(d[[y]] ~ poly(d[[xs]], 2)))$coefficients[3, 3:4] else 0,
     novo = unlist(novo), conf95 = pr("confidence", .95), prev95 = pr("prediction", .95), conf90 = pr("confidence", .90), prev99 = pr("prediction", .99))
   X <- paste0("[", paste(apply(X, 2, num), collapse = ","), "]")
   paste0('"', nome, '":{"X":', X, ",", paste(sprintf('"%s":%s', names(it), sapply(it, num)), collapse = ","), "}")
