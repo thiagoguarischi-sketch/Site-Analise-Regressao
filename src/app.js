@@ -20,6 +20,7 @@ import { initPrevisao } from './ui/previsao.js';
 import './charts/lente.js';
 import { initGlossario } from './ui/glossario.js';
 import { initDeslize } from './ui/deslize.js';
+import { initCelular } from './ui/celular.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -260,5 +261,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initGlossario();
   initPrevisao();
   initDeslize();
+  initCelular();
   tryRestoreSession();
 });

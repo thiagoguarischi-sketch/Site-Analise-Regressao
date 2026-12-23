@@ -67,7 +67,7 @@ const isDiag = t => /diagn|res[ií]du|resid|influ|outlier|multicolin|multicollin
 
 const who = () => [...(form.autor.trim() ? [[L('Autor', 'Author'), form.autor.trim()]] : []), ...(form.orgao.trim() ? [[L('Instituição', 'Institution'), form.orgao.trim()]] : []), [L('Data', 'Date'), new Date().toLocaleDateString(document.documentElement.lang, { day: '2-digit', month: 'long', year: 'numeric' })]];
 function composeProject(p) {
-  return { titulo: $('mr-title').value.trim() || p.name, secs: [{ title: L('Identificação', 'Identification'), kv: [[L('Projeto', 'Project'), p.name], ...who(), ...p.id] }, ...p.secs,
+  return { titulo: $('mr-title').value.trim() || p.name, secs: [{ title: L('Identificação', 'Identification'), kv: [...(p.one ? [] : [[L('Projeto', 'Project'), p.name]]), ...who(), ...p.id] }, ...p.secs,
     ...(form.obs.trim() ? [{ title: L('Observações', 'Remarks'), text: form.obs.trim() }] : []),
     { title: L('Método e limites', 'Method and limits'), list: [L('Gráficos, coeficientes e conclusões recalculados com os dados salvos em cada análise. Abra a análise para ver os diagnósticos.', 'Charts, coefficients and conclusions recomputed from the data saved in each analysis. Open the analysis to see the diagnostics.'), L('Associação entre variáveis não prova relação de causa.', 'Association between variables does not prove causation.')] }] };
 }

@@ -101,18 +101,20 @@ export function openBase(a) {
   if (shareTable([d.cols, ...d.rows.filter(Array.isArray)], d.file || a.nome)) window.openMeusDados();
 }
 
+// Uma análise como parte de relatório; x é o resultado já recalculado, quando existe
+export async function sectionFor(a, x) {
+  const html = await sectionHTML(a, x), kv = detailPairs(a).filter(r => !(html.includes('<table') && /^β/.test(r[0])) && !/^(Modelo|Model)$/.test(r[0])); // coeficientes já estão na tabela
+  return { title: a.nome, kv: [[L('Modelo', 'Model'), kindName(a).replace(/&amp;/g, '&')], [L('Salva em', 'Saved on'), new Date(a.created_at).toLocaleDateString(document.documentElement.lang)], ...kv], html };
+}
 async function report() {
   const it = list.filter(a => projOf(a) === f.proj).reverse(), work = it.filter(a => !['base', 'relatorio'].includes(a.tipo)), name = f.proj;
   if (!work.length) { showToast(L('O projeto ainda não tem análises.', 'The project has no analyses yet.'), 'err'); return; }
   showToast(L('Montando o relatório…', 'Building the report…'), 'info');
   const full = [];
   for (let i = 0; i < Math.min(work.length, REPORT); i += 5) full.push(...await Promise.all(work.slice(i, Math.min(i + 5, REPORT)).map(a => fetchAnalysis(a.id))));
-  const names = k => it.filter(a => a.tipo === k).map(a => a.nome).join('; '), day = a => new Date(a.created_at).toLocaleDateString(document.documentElement.lang);
+  const names = k => it.filter(a => a.tipo === k).map(a => a.nome).join('; ');
   const secs = [];
-  for (const a of full) {
-    const html = await sectionHTML(a), kv = detailPairs(a).filter(r => !(html.includes('<table') && /^β/.test(r[0])) && !/^(Modelo|Model)$/.test(r[0])); // coeficientes já estão na tabela
-    secs.push({ title: a.nome, kv: [[L('Modelo', 'Model'), kindName(a).replace(/&amp;/g, '&')], [L('Salva em', 'Saved on'), day(a)], ...kv], html });
-  }
+  for (const a of full) secs.push(await sectionFor(a));
   modelReport({
     name, secs,
     id: [[L('Bases', 'Datasets'), names('base')], [L('Relatórios', 'Reports'), names('relatorio')], [L('Análises', 'Analyses'), work.length > REPORT ? L(`${REPORT} primeiras de ${work.length}`, `first ${REPORT} of ${work.length}`) : String(work.length)]].filter(r => r[1]),

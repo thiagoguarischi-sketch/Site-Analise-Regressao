@@ -6,7 +6,10 @@ import { chartImage } from './relatorio.js';
 import { createObsVsFitChart, createScatterWithLine } from '../charts/scatterPlot.js';
 import { createPolynomialCurve, createQuantileBand, createROC } from '../charts/dashboardCharts.js';
 import { createARIMAMainChart, createGARCHMainChart, createTimeSeriesMain, createVARMainChart } from '../charts/forecastChart.js';
-import { arimaName, dec, esc, fmt, fmtP, L } from '../core/utils.js';
+import { createCalibration, createPartialEffect, createPredictedProbsScatter } from '../charts/dashboardCharts.js';
+import { createACFChart, createGARCHVarChart, createSeasonChart, createTrendChart, createVolatilityChart } from '../charts/forecastChart.js';
+import { createHistogram, createResidualsVsFitted } from '../charts/residualPlot.js';
+import { arimaName, mean, dec, esc, fmt, fmtP, L } from '../core/utils.js';
 
 export const PANEL = { simples: 'nova', multipla: 'multipla', logistica: 'logistica', polinomial: 'polinomial', serie: 'serie', quantilica: 'quantilica', regularizada: 'regularizada' };
 export const canRecalc = a => a.tipo in PANEL;
@@ -65,6 +68,28 @@ function draw(id, { kind, res: r }) {
   if (r.model === 'var') return createVARMainChart(id, r.matrix, r.labelsList, r.forecast, r.forecast.length, r.varNames);
   return { arima: createARIMAMainChart, garch: createGARCHMainChart, classic: createTimeSeriesMain }[r.model](id, r, [...r.labels, ...future(r.futureN)]);
 }
+// Todos os gráficos de uma análise recalculada, na ordem de leitura: [{ t: título, go: id => gráfico, cap: legenda }]
+export function chartsOf(x) {
+  const { kind, res: r } = x, l = [{ t: kind === 'serie' ? L('Série e previsão', 'Series and forecast') : kind === 'multipla' || kind === 'regularizada' ? L('Observado e ajustado', 'Observed and fitted') : kind === 'logistica' ? L('Curva ROC', 'ROC curve') : L('Dados e modelo', 'Data and model'), go: id => draw(id, x), cap: CAP[kind]?.() }];
+  const add = (ok, t, go, cap) => { if (ok) l.push({ t, go, cap }); }, band = n => 1.96 / Math.sqrt(n || 1);
+  if (kind === 'multipla') r.Xs.slice(0, 4).forEach((xi, i) => add(true, `${r.varNames[i]}`, id => createPartialEffect(id, xi, r.Y, r.beta, i, r.Xs, mean, r.varNames, r.labelY), L('Efeito desta variável com as outras na média.', 'Effect of this variable with the others at their mean.')));
+  if (kind === 'logistica') {
+    add(r.probs, L('Chance prevista', 'Predicted chance'), id => createPredictedProbsScatter(id, r.probs, r.Y), L('Cada ponto é uma linha dos dados.', 'Each point is one row of the data.'));
+    add(r.probs, L('Calibração', 'Calibration'), id => createCalibration(id, r.probs, r.Y), L('Perto da diagonal, a chance prevista bate com o que ocorreu.', 'Near the diagonal, the predicted chance matches what happened.'));
+  }
+  if (r.yhat && r.resid && kind !== 'serie') {
+    add(true, L('Erros', 'Errors'), id => createResidualsVsFitted(id, r.yhat, r.resid), L('O ideal é uma nuvem sem desenho em volta do zero.', 'Ideally, a shapeless cloud around zero.'));
+    add(true, L('Distribuição dos erros', 'Error distribution'), id => createHistogram(id, r.resid, r.n), L('O ideal é um formato de sino.', 'Ideally, a bell shape.'));
+  }
+  if (r.model === 'classic') {
+    add(r.trend, L('Tendência', 'Trend'), id => createTrendChart(id, r.labels, r.trend));
+    add(r.seasonal, L('Sazonalidade', 'Seasonality'), id => createSeasonChart(id, r.labels, r.seasonal), L('O que se repete em cada ciclo.', 'What repeats in each cycle.'));
+    add(r.volatility, L('Oscilação', 'Volatility'), id => createVolatilityChart(id, r.labels, r.volatility));
+  }
+  if (r.model === 'arima') add(r.acfResid, L('Sobra de padrão nos erros', 'Pattern left in the errors'), id => createACFChart(id, r.acfResid, band(r.resid?.length)), L('Barras dentro das linhas: o modelo captou o padrão.', 'Bars within the lines: the model captured the pattern.'));
+  if (r.model === 'garch') add(r.h, L('Risco ao longo do tempo', 'Risk over time'), id => createGARCHVarChart(id, r.labels, r.h));
+  return l;
+}
 const CAP = { multipla: () => L('Observado × ajustado. Quanto mais perto da linha, melhor.', 'Observed × fitted. The closer to the line, the better.'), regularizada: () => L('Observado × ajustado. Quanto mais perto da linha, melhor.', 'Observed × fitted. The closer to the line, the better.'), logistica: () => L('Curva ROC. Quanto mais longe da diagonal, melhor.', 'ROC curve. The farther from the diagonal, the better.') };
 function picture(x) {
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-9999px;top:0;width:640px;height:320px';
@@ -75,12 +100,16 @@ function picture(x) {
   finally { Chart.defaults.animation = was; ch?.destroy(); box.remove(); }
 }
 
+export function coefTable(x) {
+  const c = coefsOf(x), se = c.some(r => r.se != null);
+  return c.length ? `<table><thead><tr><th>${L('Variável', 'Variable')}</th><th>${L('Coeficiente', 'Coefficient')}</th>${se ? `<th>${L('Erro-padrão', 'Standard error')}</th><th>${L('p-valor', 'p-value')}</th>` : ''}</tr></thead><tbody>${c.map(r => `<tr><td>${esc(r.name)}</td><td>${fmt(r.b)}</td>${se ? `<td>${r.se != null ? fmt(r.se) : '—'}</td><td>${r.p != null ? fmtP(r.p) : '—'}</td>` : ''}</tr>`).join('')}</tbody></table>` : '';
+}
 // Parte de uma análise no relatório do projeto: conclusão, gráfico e coeficientes. Uma falha não derruba o relatório
-export async function sectionHTML(a) {
+export async function sectionHTML(a, x) {
   if (!canRecalc(a)) return savedBlock(a);
-  let x; try { x = await recalc(a); } catch (e) { return `<p class="note">${esc(e.message)}</p>`; }
-  const lines = plainLines(x.kind, x.res), c = coefsOf(x), se = c.some(r => r.se != null);
+  try { x ||= await recalc(a); } catch (e) { return `<p class="note">${esc(e.message)}</p>`; }
+  const lines = plainLines(x.kind, x.res);
   let img = ''; try { img = picture(x); } catch (e) { console.warn('gráfico do relatório:', e); }
   return `${lines.length ? `<h4>${L('Em poucas palavras', 'In a few words')}</h4><ul>${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}${img}
-    ${c.length ? `<table><thead><tr><th>${L('Variável', 'Variable')}</th><th>${L('Coeficiente', 'Coefficient')}</th>${se ? `<th>${L('Erro-padrão', 'Standard error')}</th><th>${L('p-valor', 'p-value')}</th>` : ''}</tr></thead><tbody>${c.map(r => `<tr><td>${esc(r.name)}</td><td>${fmt(r.b)}</td>${se ? `<td>${r.se != null ? fmt(r.se) : '—'}</td><td>${r.p != null ? fmtP(r.p) : '—'}</td>` : ''}</tr>`).join('')}</tbody></table>` : ''}`;
+    ${coefTable(x)}`;
 }

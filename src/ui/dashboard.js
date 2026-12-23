@@ -14,6 +14,7 @@ import { loadHistory, updateProfileStats } from './tables.js';
 import { loadShareList, checkSharedLink, checkPendingSharedAnalysis } from './share.js';
 import { loadFriendsPanel } from './friends.js';
 import { initRows } from './forms.js';
+import { startPhone } from './celular.js';
 
 let currentUser = null;
 
@@ -366,6 +367,7 @@ export async function loginUser(user) {
     if (ask) { await Promise.all(ask.map(a => a.resume?.())); return; }
 
     const loadedShared = await checkPendingSharedAnalysis().catch(() => false);
+    if (!loadedShared && startPhone(mine ? draft : null)) return;
     if (!loadedShared && !(mine && reopenPanel(draft))) switchTab('guia', document.getElementById('btn-guia'));
   } catch (err) {
     console.error('loginUser error:', err);
@@ -507,6 +509,7 @@ export function switchTab(panel, btn) {
   if (panel === 'compartilhar') loadShareList();
   if (panel === 'amigos') loadFriendsPanel();
   if (panel === 'yahoo') gateFinancePanel();
+  document.dispatchEvent(new CustomEvent('slope:tab', { detail: panel }));
 }
 
 export function goProfile() {

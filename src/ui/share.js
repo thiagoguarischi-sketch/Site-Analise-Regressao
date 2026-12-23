@@ -187,7 +187,7 @@ export async function openShareWithFriendModal(analysisId) {
   _friendPickAnalysisId = analysisId;
   const overlay = document.getElementById('friend-pick-overlay');
   const content = document.getElementById('friend-pick-content');
-  const a = _analyses.find(x => x.id === analysisId);
+  const a = _analyses.find(x => x.id === analysisId) || await _full(analysisId);
 
   content.innerHTML = `<p style="color:var(--txt3);font-size:13px;text-align:center;padding:24px">${window.t('share-friends-loading')}</p>`;
   overlay.classList.add('open');
