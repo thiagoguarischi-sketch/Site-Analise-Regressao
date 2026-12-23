@@ -20,7 +20,7 @@ function say(text) {
 }
 
 async function wake() {
-  if (busy) return;
+  if (busy || !navigator.onLine) return; // sem internet: aviso próprio (semInternet.js)
   busy = true;
   const t0 = Date.now(), timer = setTimeout(() => say(L('Servidor iniciando. Pode levar até 1 minuto.', 'Server starting. It may take up to 1 minute.')), PATIENCE);
   let ok = false;

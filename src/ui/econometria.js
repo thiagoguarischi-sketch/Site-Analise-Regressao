@@ -6,17 +6,10 @@ import { dec } from '../core/utils.js';
 import { ecoBlock, note } from './conclusaoEco.js';
 import { db } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
-import { mountAntitruste } from './antitruste.js';
-import { mountDemanda } from './demanda.js';
-import { mountModerno } from './moderno.js';
-import { mountMercado } from './mercado.js';
+import { loadXLSX } from '../core/excel.js';
 import { mountRelatorio, logRun } from './relatorio.js';
-import { mountCartel } from './cartel.js';
-import { mountGeo } from './geo.js';
-import { mountEntrada } from './entrada.js';
 import { initHelp } from './ajuda.js';
 import { en, isEn, enDeep, enLines, enHtml, enCsv } from '../core/en.js';
-import { mountValidacao } from './validacao.js';
 import { isDateCol } from './datas.js';
 import { columnFor, mergeSeries, refresh } from '../core/juntar.js';
 import { stataCode, rCode, dataCSV } from './eco-scripts.js';
@@ -198,7 +191,7 @@ function undoData() {
 }
 async function readTable(file) {
   if (!/\.(xlsx|xls)$/i.test(file.name)) return parseDelimited(await readText(file));
-  if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
+  await loadXLSX();
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
 }
@@ -1034,7 +1027,7 @@ function renderCompare() {
   note(body, 'tabela', { models });
 }
 
-function exportCompare(kind) {
+async function exportCompare(kind) {
   if (!models.length) { toast('Adicione ao menos um modelo.', 'err'); return; }
   const t = enDeep(buildCompareTable({ decimals: Number($('#eco-dec')?.value || 3) }));
   if (kind === 'tex') download('tabela_modelos.tex', enLines(toLatex(t)), 'application/x-tex;charset=utf-8');
@@ -1043,7 +1036,7 @@ function exportCompare(kind) {
     (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast('LaTeX copiado.')).catch(() => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('LaTeX copiado.'); });
   } else if (kind === 'csv') download('tabela_modelos.csv', toCSV(t), 'text/csv;charset=utf-8');
   else if (kind === 'xlsx') {
-    if (typeof XLSX === 'undefined') { toast('Exportador Excel indisponível.', 'err'); return; }
+    try { await loadXLSX(); } catch (e) { toast(e.message, 'err'); return; }
     const ws = XLSX.utils.aoa_to_sheet(toAOA(t));
     ws['!cols'] = t.header.map((_, i) => ({ wch: i === 0 ? 22 : 16 }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Modelos');
@@ -1068,22 +1061,30 @@ function setMode(mode) {
   window.dispatchEvent(new CustomEvent('eco-mode', { detail: ecoMode }));
 }
 window.ecoSetMode = setMode;
+// Ferramentas que a maioria não abre: o código vem no primeiro uso (ou com a página parada, em app.js)
+const mods = {};
+const LAZY = { anti: () => import('./antitruste.js'), dem: () => import('./demanda.js'), mod: () => import('./moderno.js'), mkt: () => import('./mercado.js'), car: () => import('./cartel.js'), geo: () => import('./geo.js'), ent: () => import('./entrada.js'), val: () => import('./validacao.js') };
+export const warmTools = async () => { for (const k in LAZY) mods[k] ||= await LAZY[k](); };
+async function withMod(name, use) {
+  if (!mods[name]) try { mods[name] = await LAZY[name](); } catch (e) { toast(isEn() ? 'Could not load this tool. Check your connection and open it again.' : 'Não foi possível carregar esta ferramenta. Confira a conexão e abra de novo.', 'err'); return; }
+  use(mods[name]);
+}
 function showSub(name) {
   subtab = name;
   $$('#eco-subtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
   $$('#panel-econometria .eco-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === name));
   if (name === 'did') { fillDidSelects(); if (lastDid) drawEventChart(); }
   if (name === 'cmp') renderCompare();
-  if (name === 'mkt') { const r = $('#eco-mkt-root'); mountMercado(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._mkRefresh) r._mkRefresh(); }
-  if (name === 'ent') { mountEntrada($('#eco-ent-root')); }
-  if (name === 'geo') { const r = $('#eco-geo-root'); mountGeo(r, { getS: () => S, setTable, toast, download }); if (r._geoRefresh) r._geoRefresh(); }
-  if (name === 'car') { const r = $('#eco-car-root'); mountCartel(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._caRefresh) r._caRefresh(); }
-  if (name === 'val') mountValidacao($('#eco-val-root'));
+  if (name === 'mkt') withMod('mkt', ({ mountMercado }) => { const r = $('#eco-mkt-root'); mountMercado(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._mkRefresh) r._mkRefresh(); });
+  if (name === 'ent') withMod('ent', ({ mountEntrada }) => { mountEntrada($('#eco-ent-root')); });
+  if (name === 'geo') withMod('geo', ({ mountGeo }) => { const r = $('#eco-geo-root'); mountGeo(r, { getS: () => S, setTable, toast, download }); if (r._geoRefresh) r._geoRefresh(); });
+  if (name === 'car') withMod('car', ({ mountCartel }) => { const r = $('#eco-car-root'); mountCartel(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._caRefresh) r._caRefresh(); });
+  if (name === 'val') withMod('val', ({ mountValidacao }) => { mountValidacao($('#eco-val-root')); });
   if (name === 'rel') { const r = $('#eco-rel-root'); mountRelatorio(r, { getS: () => S, download, toast, mode: () => ecoMode, compare: compareForReport, otherModels: () => (S.cols.length ? models.filter((m) => m.base !== S.base).length : 0) }); }
   if (name === 'cau') mountCausal($('#eco-cau-root'), { getS: () => S, api, setTable, columnsPayload, toast, download: (f, t) => download(f, enLines(t), 'text/plain;charset=utf-8'), addModel: (rec) => { models.push({ id: Date.now() + Math.random(), name: `(${models.length + 1})`, filter: '', weight: '', panel: null, cuts: null, base: S.base, ...rec, cluster: rec.cluster.map((c) => c.name) }); saveModels(); renderCompare(); toast(`Modelo adicionado (${models.length} na tabela).`); } });
-  if (name === 'mod') { const r = $('#eco-mod-root'); mountModerno(r, { getS: () => S, api, setTable, columnsPayload, toast, download, chartConfig: eventChartConfig, chartPNG: eventChartPNG }); if (r._mdRefresh) r._mdRefresh(); }
-  if (name === 'dem') { const r = $('#eco-dem-root'); mountDemanda(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._dmRefresh) r._dmRefresh(); }
-  if (name === 'anti') { const r = $('#eco-anti-root'); mountAntitruste(r, () => S); if (r._atRefresh) r._atRefresh(); }
+  if (name === 'mod') withMod('mod', ({ mountModerno }) => { const r = $('#eco-mod-root'); mountModerno(r, { getS: () => S, api, setTable, columnsPayload, toast, download, chartConfig: eventChartConfig, chartPNG: eventChartPNG }); if (r._mdRefresh) r._mdRefresh(); });
+  if (name === 'dem') withMod('dem', ({ mountDemanda }) => { const r = $('#eco-dem-root'); mountDemanda(r, { getS: () => S, api, setTable, columnsPayload, toast }); if (r._dmRefresh) r._dmRefresh(); });
+  if (name === 'anti') withMod('anti', ({ mountAntitruste }) => { const r = $('#eco-anti-root'); mountAntitruste(r, () => S); if (r._atRefresh) r._atRefresh(); });
 }
 
 // Com coluna de tempo, vai junto slope_t: o índice inteiro que as defasagens dos scripts usam

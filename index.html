@@ -31,7 +31,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <!-- Bibliotecas servidas pelo próprio site (supabase-js 2.106.1, Chart.js 4.4.0):
      nenhum script vem de fora, então um CDN comprometido não atinge o site. -->
-<script src="vendor/supabase.js"></script>
+<script defer src="vendor/supabase.js"></script>
 <script>
 // Links de e-mail do Supabase (senha, confirmação) chegam no #; o cliente apaga o # ao ler
 (function () {
@@ -40,8 +40,96 @@
   if (q.get('error_description')) history.replaceState(null, '', location.pathname + location.search);
 })();
 </script>
-<script src="vendor/chart.js"></script>
-<script src="vendor/xlsx-bundle.js"></script>
+<script defer src="vendor/chart.js"></script>
+<!-- modulos -->
+<link rel="modulepreload" href="src/app.js">
+<link rel="modulepreload" href="src/ui/dashboard.js">
+<link rel="modulepreload" href="src/ui/base.js">
+<link rel="modulepreload" href="src/ui/salvar.js">
+<link rel="modulepreload" href="src/services/analysisService.js">
+<link rel="modulepreload" href="src/services/supabaseService.js">
+<link rel="modulepreload" href="src/core/utils.js">
+<link rel="modulepreload" href="src/config/constants.js">
+<link rel="modulepreload" href="src/services/guardado.js">
+<link rel="modulepreload" href="src/core/statistics.js">
+<link rel="modulepreload" href="src/ui/folha.js">
+<link rel="modulepreload" href="src/ui/notifications.js">
+<link rel="modulepreload" href="src/ui/econometria.js">
+<link rel="modulepreload" href="src/ui/conclusaoEco.js">
+<link rel="modulepreload" href="src/ui/conclusao.js">
+<link rel="modulepreload" href="src/ui/comparar.js">
+<link rel="modulepreload" href="src/services/computeService.js">
+<link rel="modulepreload" href="src/services/exportService.js">
+<link rel="modulepreload" href="src/charts/baseChart.js">
+<link rel="modulepreload" href="src/core/excel.js">
+<link rel="modulepreload" href="src/ui/relatorio.js">
+<link rel="modulepreload" href="src/ui/parecer.js">
+<link rel="modulepreload" href="src/core/en.js">
+<link rel="modulepreload" href="src/ui/causal.js">
+<link rel="modulepreload" href="src/ui/leitura.js">
+<link rel="modulepreload" href="src/ui/ajuda.js">
+<link rel="modulepreload" href="src/ui/datas.js">
+<link rel="modulepreload" href="src/core/juntar.js">
+<link rel="modulepreload" href="src/ui/eco-scripts.js">
+<link rel="modulepreload" href="src/core/expr.js">
+<link rel="modulepreload" href="src/ui/construtor.js">
+<link rel="modulepreload" href="src/ui/conta.js">
+<link rel="modulepreload" href="src/ui/rascunho.js">
+<link rel="modulepreload" href="src/ui/reusar.js">
+<link rel="modulepreload" href="src/ui/modals.js">
+<link rel="modulepreload" href="src/ui/vazio.js">
+<link rel="modulepreload" href="src/ui/historico.js">
+<link rel="modulepreload" href="src/ui/relatorioModelos.js">
+<link rel="modulepreload" href="src/regressions/linearRegression.js">
+<link rel="modulepreload" href="src/services/authService.js">
+<link rel="modulepreload" href="src/ui/forms.js">
+<link rel="modulepreload" href="src/charts/scatterPlot.js">
+<link rel="modulepreload" href="src/charts/residualPlot.js">
+<link rel="modulepreload" href="src/charts/dashboardCharts.js">
+<link rel="modulepreload" href="src/ui/recalculo.js">
+<link rel="modulepreload" href="src/charts/forecastChart.js">
+<link rel="modulepreload" href="src/ui/compararSalvas.js">
+<link rel="modulepreload" href="src/ui/apresentar.js">
+<link rel="modulepreload" href="src/ui/celular.js">
+<link rel="modulepreload" href="src/ui/share.js">
+<link rel="modulepreload" href="src/ui/credito.js">
+<link rel="modulepreload" href="src/ui/scorecard.js">
+<link rel="modulepreload" href="src/ui/perda.js">
+<link rel="modulepreload" href="src/ui/capital.js">
+<link rel="modulepreload" href="src/ui/carteira.js">
+<link rel="modulepreload" href="src/ui/estresse.js">
+<link rel="modulepreload" href="src/ui/relatorioCredito.js">
+<link rel="modulepreload" href="src/services/socialService.js">
+<link rel="modulepreload" href="src/regressions/logisticRegression.js">
+<link rel="modulepreload" href="src/ui/tables.js">
+<link rel="modulepreload" href="src/regressions/polynomialRegression.js">
+<link rel="modulepreload" href="src/regressions/timeSeries.js">
+<link rel="modulepreload" href="src/regressions/quantileRegression.js">
+<link rel="modulepreload" href="src/regressions/regularizedRegression.js">
+<link rel="modulepreload" href="src/regressions/regularizadaMulti.js">
+<link rel="modulepreload" href="src/ui/avisos.js">
+<link rel="modulepreload" href="src/ui/roteiro.js">
+<link rel="modulepreload" href="src/core/validation.js">
+<link rel="modulepreload" href="src/core/limpeza.js">
+<link rel="modulepreload" href="src/ui/meusDados.js">
+<link rel="modulepreload" href="src/ui/yahooFinance.js">
+<link rel="modulepreload" href="src/ui/alinhar.js">
+<link rel="modulepreload" href="src/ui/bcbFinance.js">
+<link rel="modulepreload" href="src/ui/friends.js">
+<link rel="modulepreload" href="src/ui/fluxo.js">
+<link rel="modulepreload" href="src/ui/lado.js">
+<link rel="modulepreload" href="src/ui/previsao.js">
+<link rel="modulepreload" href="src/charts/lente.js">
+<link rel="modulepreload" href="src/ui/glossario.js">
+<link rel="modulepreload" href="src/ui/deslize.js">
+<link rel="modulepreload" href="src/ui/inicio.js">
+<link rel="modulepreload" href="src/ui/atalhos.js">
+<link rel="modulepreload" href="src/ui/semInternet.js">
+<link rel="modulepreload" href="src/ui/servidor.js">
+<link rel="modulepreload" href="src/charts/tema.js">
+<link rel="modulepreload" href="src/ui/crossImport.js">
+<!-- depois: vendor/xlsx-bundle.js src/core/en-dict.js src/ui/antitruste.js src/ui/demanda.js src/ui/moderno.js src/ui/mercado.js src/ui/cartel.js src/ui/geo.js src/ui/entrada.js src/ui/validacao.js -->
+<!-- /modulos -->
 <style>
   :root {
     /* ---------- Surfaces (dark, default) ---------- */
@@ -5618,7 +5706,7 @@
 })();
 
 </script>
-<script src="env-config.js"></script>
+<script defer src="env-config.js"></script>
 <script type="module" src="src/app.js"></script>
 
 <script>

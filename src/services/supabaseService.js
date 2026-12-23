@@ -11,7 +11,34 @@ const hasCloudStorage =
   window.storage &&
   typeof window.storage.get === 'function';
 
+/* ───────── conexão ───────── */
+// off: o servidor não responde; user: conta lembrada neste aparelho, só para ler o que está guardado
+export const LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+const remembered = () => { try { return JSON.parse(localStorage.getItem(db.auth.storageKey))?.user || null; } catch { return null; } };
+export const net = { off: false, user: null, who: async () => { const { data: { session } } = await safeSession(); return { user: (session?.user || net.user)?.id || '' }; } };
+export function setOff(on) { if (net.off === on) return; net.off = on; if (on) net.user = remembered(); else net.user = null; document.dispatchEvent(new CustomEvent('slope:net')); }
+const offline = () => Object.assign(new Error(L('Sem conexão com o servidor. Tente de novo quando a internet voltar.', 'No connection to the server. Try again when you are back online.')), { off: true });
+export async function reach(url, opts) { // fetch que percebe a falta de conexão
+  let r; try { r = await fetch(url, opts); } catch (e) { if (e.name !== 'AbortError') setOff(true); throw e; }
+  if (net.off && navigator.onLine) setOff(false);
+  return r;
+}
+// Sem rede, o cliente do Supabase insiste por até meio minuto para renovar a sessão: não espera por ele
+const safeSession = async () => (net.off ? { data: { session: null } } : db.auth.getSession());
+export async function back() { if (!navigator.onLine) return false; try { await fetch(API_BASE.replace(/\/api\/?$/, '') + '/health', { cache: 'no-store' }); setOff(false); return true; } catch { return false; } }
+// No uso local, calcular não depende da internet; só a conta depende
+export const noNet = () => !navigator.onLine && (!LOCAL || !!remembered());
+// Abertura sem internet: entra com a conta lembrada, em modo leitura
+export async function startUser() {
+  if (net.off || noNet()) { setOff(true); return net.user; }
+  const token = remembered(), late = new Promise(ok => setTimeout(() => ok({ late: true }), 8000));
+  const r = await (token ? Promise.race([db.auth.getSession(), late]) : db.auth.getSession()), session = r.data?.session; // com a sessão vencida e sem resposta, não espera
+  if (session || !token || !(r.late || /Retryable/.test(r.error?.name || ''))) return session?.user || null;
+  setOff(true); return net.user;
+}
+
 export async function apiRequest(path, method = 'GET', body = null) {
+  if (net.off) throw offline();
   const { data: { session } } = await db.auth.getSession();
   if (!session) throw new Error(L('Entre com sua conta para usar este recurso.', 'Log in to use this feature.'));
 
@@ -24,7 +51,7 @@ export async function apiRequest(path, method = 'GET', body = null) {
   };
   if (body) opts.body = JSON.stringify(body);
 
-  const res = await fetch(`${API_BASE}${path}`, opts);
+  let res; try { res = await reach(`${API_BASE}${path}`, opts); } catch { throw offline(); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(json.error || `HTTP ${res.status}`);
@@ -36,15 +63,15 @@ export async function apiRequest(path, method = 'GET', body = null) {
 // mas não usam apiRequest (ex.: proxies Yahoo/BCB). Retorna {} sem sessão —
 // o backend então responde 401 e a UI exibe a mensagem de erro.
 export async function authHeaders() {
-  const { data: { session } } = await db.auth.getSession();
+  const { data: { session } } = await safeSession();
   return session ? { Authorization: `Bearer ${session.access_token}` } : {};
 }
 
 // True só quando há sessão Supabase real (login por e-mail). O modo demo
 // nunca cria sessão, então retorna false — usado para gating visual da UI.
 export async function isAuthenticated() {
-  const { data: { session } } = await db.auth.getSession();
-  return !!session;
+  const { data: { session } } = await safeSession();
+  return !!(session || net.user);
 }
 
 // Salvar sem conta (modo demo ou sessão vencida): abre a tela de entrada e devolve true.

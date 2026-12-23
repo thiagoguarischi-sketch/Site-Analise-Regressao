@@ -9,6 +9,7 @@ import { canRecalc, recalc, sectionHTML } from './recalculo.js';
 import { compareSaved } from './compararSalvas.js';
 import { reuse, refreshSaved } from './reusar.js';
 import { presentSaved } from './apresentar.js';
+import { isFresh } from './avisos.js';
 import { duplicateAnalysis, fetchAnalysis, getProject, patchAnalysis, renameProject, saveAnalysisRequest, setProject } from '../services/analysisService.js';
 import { esc, L } from '../core/utils.js';
 
@@ -41,8 +42,10 @@ export function mountHistory(items) {
     if (canRecalc(a)) act.insertAdjacentHTML('beforeend', `<label class="hist-pick"><input type="checkbox" data-h="pick"> ${L('Comparar', 'Compare')}</label>`);
   }
   for (const id of chosen) { const e = $(`hitem-${id}`)?.querySelector('[data-h=pick]'); if (e) e.checked = true; else chosen.delete(id); }
-  drawBar(); filter();
+  tagNews(); drawBar(); filter();
 }
+function tagNews() { for (const a of list || []) { const b = $(`hitem-${a.id}`)?.querySelector('[data-h=fresh]'), d = isFresh(a.id); if (!b) continue; b.parentElement.querySelector('.hist-novo')?.remove(); if (d) b.insertAdjacentHTML('afterend', `<span class="hist-tag hist-novo">🔔 ${L('dado novo até', 'new data up to')} ${d.split('-').reverse().join('/')}</span>`); } }
+document.addEventListener('slope:aviso', tagNews);
 export function forget(id) { chosen.delete(id); if (list) { list = list.filter(a => a.id !== id); drawBar(); filter(); } }
 
 function drawBar() {

@@ -4,6 +4,7 @@
 import { saveAnalysisRequest, setOver } from '../services/analysisService.js';
 import { forgetOpen, saveMode } from './salvar.js';
 import { API_BASE } from '../config/constants.js';
+import { loadXLSX } from '../core/excel.js';
 import { enHtml } from '../core/en.js';
 import { askLogin, db } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
@@ -87,7 +88,7 @@ async function loadSba() {
 }
 async function readRows(file) {
   if (/\.(xlsx|xls)$/i.test(file.name)) {
-    if (typeof XLSX === 'undefined') throw new Error('Leitor de Excel não carregado.');
+    await loadXLSX();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
   }
@@ -547,8 +548,8 @@ const clientRows = () => {
   return [['Cliente', 'PD', 'Inadimplente', 'Amostra', ...(sc ? ['Pontuação', 'Rating'] : []), ...(el ? ['PD na carteira', 'LGD', 'EAD', 'Perda esperada', ...(S.cap ? ['Perda inesperada (fórmula)'] : [])] : [])], ...r.pd.map((p, i) => { const k = sc && at.get(r.rows[i]), j = el && le.get(r.rows[i]), z = (a) => (j === undefined ? '' : a[j]); return [safeCell(idOf(i)), p, r.y[i], r.isTest[i] ? 'teste' : 'estimação', ...(sc ? [sc.score[k], sc.grade[k]] : []), ...(el ? [z(el.pd), z(el.lgd), z(el.ead), z(el.el), ...(S.cap ? [z(S.cap.capital)] : [])] : [])]; })];
 };
 const sheetAdder = (wb) => (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa.map((l) => l.map((v) => (v === undefined || (typeof v === 'number' && !ok(v)) ? null : v)))); ws['!cols'] = aoa[0].map((_, i) => ({ wch: i ? w : 30 })); XLSX.utils.book_append_sheet(wb, ws, name); };
-function exportXlsx() {
-  if (typeof XLSX === 'undefined') { showToast('Exportador Excel indisponível.', 'err'); return; }
+async function exportXlsx() {
+  try { await loadXLSX(); } catch (e) { showToast(e.message, 'err'); return; }
   const r = S.res, wb = XLSX.utils.book_new();
   const add = sheetAdder(wb);
   const e = [r.train, r.test].filter(Boolean), g = (l, fn) => [l, ...e.map(fn)];
@@ -567,8 +568,8 @@ function saveCsv(file, rows) {
   download(file, `\uFEFF${rows.map((l) => l.map(q).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
 }
 const exportCsv = () => saveCsv('risco_credito_pd.csv', clientRows());
-function exportNewXlsx() {
-  if (typeof XLSX === 'undefined') { showToast('Exportador Excel indisponível.', 'err'); return; }
+async function exportNewXlsx() {
+  try { await loadXLSX(); } catch (e) { showToast(e.message, 'err'); return; }
   const wb = XLSX.utils.book_new(), add = sheetAdder(wb);
   newSheets(S.np).forEach(([n, aoa]) => add(n, aoa.map((l) => l.map(safeCell)), 16));
   XLSX.writeFile(wb, 'carteira_nova.xlsx');

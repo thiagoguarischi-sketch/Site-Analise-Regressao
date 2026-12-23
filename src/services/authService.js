@@ -1,6 +1,6 @@
 // Autenticação Supabase + chamada à Edge Function de IA (proxy seguro).
 
-import { db } from './supabaseService.js';
+import { db, startUser } from './supabaseService.js';
 import { AI_EDGE_URL, AI_ENABLED, SUPABASE_ANON_KEY } from '../config/constants.js';
 import { esc, L } from '../core/utils.js';
 
@@ -44,10 +44,7 @@ export function authMsg(e, fallback) {
   return r ? L(r[1], r[2]) : m || fallback;
 }
 
-export async function getCurrentUser() {
-  const { data: { session } } = await db.auth.getSession();
-  return session?.user || null;
-}
+export const getCurrentUser = startUser;
 
 document.documentElement.classList.toggle('ai-on', AI_ENABLED);
 

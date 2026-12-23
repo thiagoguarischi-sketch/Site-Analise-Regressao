@@ -2,6 +2,7 @@
 import { cardHTML, io } from './celular.js';
 import { fetchAnalyses } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
+import { avisoHTML } from './avisos.js';
 import { L } from '../core/utils.js';
 
 const $ = id => document.getElementById(id), MAX = 4; let seq = 0, list = null;
@@ -18,7 +19,7 @@ async function load() {
   catch (e) { console.warn('últimas análises:', e); if (n === seq) { list = null; draw(); } } // sem a lista, o resto do início continua útil
 }
 export function initInicio() {
-  const box = document.createElement('div'); box.id = 'home-recent'; box.className = 'pc-only'; $('goals').before(box);
+  const box = document.createElement('div'); box.id = 'home-recent'; box.className = 'pc-only'; $('goals').before(box); box.insertAdjacentHTML('beforebegin', avisoHTML());
   box.addEventListener('click', async e => {
     if (e.target.closest('[data-r=all]')) { window.switchTab('historico', $('btn-historico')); return; }
     const c = e.target.closest('.cel-card'); if (!c || c.disabled) return;

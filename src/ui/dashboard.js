@@ -8,6 +8,7 @@ import {
 } from '../services/authService.js';
 import { deleteAccountRequest } from '../services/analysisService.js';
 import { db, setSession, clearSession, clearLocalWork, hasLocalWork, isAuthenticated } from '../services/supabaseService.js';
+import { clearKept } from '../services/guardado.js';
 import { showToast } from './notifications.js';
 import { L } from '../core/utils.js';
 import { loadHistory, updateProfileStats } from './tables.js';
@@ -380,7 +381,7 @@ export async function doLogout() {
   if (!confirm(L('Deseja sair da sua conta?', 'Log out of your account?') + warn)) return;
   await signOut();
   currentUser = null;
-  await clearSession();
+  await clearSession(); await clearKept();
   clearLocalWork();
   window.location.replace('landing.html'); // sem volta pelo botão do navegador
 }
@@ -399,7 +400,7 @@ export async function deleteAccount() {
   }
 
   await signOut();
-  await clearSession();
+  await clearSession(); await clearKept();
   currentUser = null;
   showToast(window.t('toast-deleted'), 'info');
   // Recarrega: dados e análises desta conta não podem ficar na memória para a próxima pessoa

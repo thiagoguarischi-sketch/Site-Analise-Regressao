@@ -11,7 +11,6 @@ export const sheetOpen = () => !!sh?.classList.contains('open');
 export function folha(html, name, shut = null) {
   hush();
   if (!sh) {
-    const st = document.createElement('style'); st.textContent = STYLE; document.head.appendChild(st);
     sh = document.createElement('div'); sh.id = 'cel-sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); document.body.appendChild(sh);
     sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-x]')) closeSheet(); });
     document.addEventListener('keydown', e => {
@@ -45,3 +44,5 @@ const STYLE = `#cel-sheet{position:fixed;inset:0;z-index:910;background:rgba(0,0
 .cs-box .btn-ghost,.cs-box .btn-primary{width:100%;padding:12px;margin-top:6px;text-align:center;justify-content:center}.cs-box .hist-count{margin:0 4px 8px;line-height:1.5}
 .cel-find{width:100%;background:var(--bg3);border:1px solid var(--brd2);border-radius:10px;color:var(--txt);padding:11px 13px;font:15px inherit;font-family:inherit;margin-bottom:12px}
 @media(max-width:640px){#cel-sheet{align-items:flex-end;padding:0}.cs-box{width:100%;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}}`;
+
+const st = document.createElement('style'); st.textContent = STYLE; document.head.appendChild(st); // a busca do celular usa o mesmo campo

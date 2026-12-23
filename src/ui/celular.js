@@ -13,8 +13,11 @@ import { emptyHTML } from './vazio.js';
 import { showToast } from './notifications.js';
 import { setLink } from '../services/computeService.js';
 import { openIncoming } from './share.js';
+import { avisoHTML } from './avisos.js';
+import { roteiroHTML } from './roteiro.js';
 import { deleteAnalysisRequest, duplicateAnalysis, fetchAnalyses, fetchAnalysis, fetchPublic, getProject, patchAnalysis } from '../services/analysisService.js';
-import { isAuthenticated } from '../services/supabaseService.js';
+import { isAuthenticated, net } from '../services/supabaseService.js';
+import { keepItem, readItem } from '../services/guardado.js';
 import { dec, esc, L } from '../core/utils.js';
 
 const $ = id => document.getElementById(id), mq = window.matchMedia('(max-width:640px)');
@@ -39,7 +42,13 @@ export function result(id, first) {
 function pump() {
   while (running < 2 && queue.length) {
     const { id, ok, no } = queue.shift(); running++;
-    (async () => { const a = await fetchAnalysis(id); let x = savedX(a), err = ''; if (canRecalc(a)) try { x = await recalc(a); } catch (e) { err = e.message; } return { a, x, err }; })()
+    (async () => {
+      const a = await fetchAnalysis(id); let x = savedX(a), err = '';
+      const kept = async () => (await readItem((await net.who()).user, id))?.x || null; // sem internet, vale o resultado guardado
+      if (canRecalc(a)) try { x = net.off ? await kept() : await recalc(a); } catch (e) { x = net.off ? await kept() : null; if (!x) err = e.message; }
+      if (net.off) setTimeout(() => got.delete(id)); else if (!err) net.who().then(w => keepItem(w.user, a, x));
+      return { a, x, err };
+    })()
       .then(ok, no).finally(() => { running--; pump(); });
   }
 }
@@ -105,7 +114,7 @@ function drawFeed() {
   const box = $(`panel-${FEED}`), P = [...new Set(list.map(projOf))].filter(Boolean).sort((a, b) => a.localeCompare(b));
   if (proj !== null && !P.includes(proj)) proj = null;
   const chip = (v, t, on) => `<button type="button" class="base-chip${on ? ' on' : ''}" data-p="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`;
-  box.innerHTML = `<h2 class="cel-h">${L('Minhas análises', 'My analyses')}</h2>${goOn()}
+  box.innerHTML = `<h2 class="cel-h">${L('Minhas análises', 'My analyses')}</h2>${goOn()}${avisoHTML()}
     ${list.length > 6 ? `<input type="search" class="cel-find" value="${esc(text)}" aria-label="${L('Buscar análise', 'Search analyses')}" placeholder="${L('Buscar por nome, variável ou projeto', 'Search by name, variable or project')}">` : ''}
     ${P.length ? `<div class="cel-chips" role="group" aria-label="${L('Projeto', 'Project')}">${chip('*', L('Todas', 'All'), proj === null)}${P.map(p => chip(p, p, proj === p)).join('')}</div>` : ''}<div id="cel-list"></div>`;
   drawList();
@@ -115,7 +124,7 @@ const goOn = () => { const b = resume && document.querySelector(`#models-subbar 
 async function feed() {
   const box = $(`panel-${FEED}`), n = ++seq;
   if (!list) box.innerHTML = `<h2 class="cel-h">${L('Minhas análises', 'My analyses')}</h2><p class="hist-count">${window.t('hist-loading')}</p>`;
-  const none = (logged) => { list = null; box.innerHTML = `<h2 class="cel-h">${L('Minhas análises', 'My analyses')}</h2>${goOn()}${logged ? emptyHTML('📊', L('Suas análises aparecem aqui', 'Your analyses show up here'), L('Crie a primeira no celular ou no computador. Ao salvar, ela fica pronta para ver aqui.', 'Create the first one on your phone or computer. Once saved, it is ready to view here.'), ['start', 'sample']) : emptyHTML('📊', L('Suas análises aparecem aqui', 'Your analyses show up here'), L('Entre na sua conta para ver o que você salvou. Ou veja um exemplo pronto.', 'Log in to see what you saved. Or look at a ready-made example.'), ['login', 'sample', 'start'], FEED)}`; };
+  const none = (logged) => { list = null; box.innerHTML = `<h2 class="cel-h">${L('Minhas análises', 'My analyses')}</h2>${goOn()}${roteiroHTML()}${logged ? emptyHTML('📊', L('Suas análises aparecem aqui', 'Your analyses show up here'), L('Crie a primeira no celular ou no computador. Ao salvar, ela fica pronta para ver aqui.', 'Create the first one on your phone or computer. Once saved, it is ready to view here.'), ['start', 'sample']) : emptyHTML('📊', L('Suas análises aparecem aqui', 'Your analyses show up here'), L('Entre na sua conta para ver o que você salvou. Ou veja um exemplo pronto.', 'Log in to see what you saved. Or look at a ready-made example.'), ['login', 'sample', 'start'], FEED)}`; };
   try {
     if (!await isAuthenticated()) { if (n === seq) none(false); return; }
     const all = (await fetchAnalyses()).filter(a => a.tipo !== 'base'); if (n !== seq) return;
@@ -227,7 +236,7 @@ export async function checkPublicLink() {
   } catch (e) { if (cur?.shared !== m[1]) return; const why = cur === me ? e.message : L('Não foi possível mostrar esta análise.', 'This analysis could not be shown.'); cur = me; visor.innerHTML = `${top(null)}<div class="vz-body"></div>`; visor.querySelector('.vz-body').innerHTML = `<div class="card"><div class="vazio"><div class="vazio-i" aria-hidden="true">🔗</div><b>${esc(why)}</b><p>${L('Peça um link novo a quem enviou.', 'Ask the sender for a new link.')}</p></div></div>`; }
 }
 function leaveLink() { setLink(''); document.documentElement.classList.remove('vendo'); document.title = TITLE; if (/^#ver=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
-const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${!a ? '' : cur.fresh ? `${kindName(a)} · <em>${L('não salva', 'not saved')}</em>` : `${kindName(a)} · ${when(a.created_at)}`}</small></div>${cur.fresh || cur.shared ? '' : `<button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button>`}</div>`;
+const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${!a ? '' : cur.fresh ? `${kindName(a)} · <em>${L('não salva', 'not saved')}</em>` : `${kindName(a)} · ${when(a.created_at)}`}</small></div>${cur.fresh || cur.shared || net.off ? '' : `<button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button>`}</div>`;
 function drawVisor() {
   const { a, x, err } = cur, l = linesOf(cur), kv = detailPairs(a), y = visor.querySelector('.vz-body')?.scrollTop || 0; drop();
   visor.setAttribute('aria-label', a.nome);
@@ -239,9 +248,9 @@ function drawVisor() {
     ${l.length ? `<div class="card plain-card"><div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${li(few)}</ul>${few.length < l.length ? `<details class="vz-rest"><summary>${L(`Mais ${l.length - few.length} pontos e cuidados`, `${l.length - few.length} more points and caveats`)}</summary><ul class="plain-list">${li(l.slice(few.length))}</ul></details>` : ''}</div>` : ''}
     ${ch.length ? `<div class="card vz-charts"><div class="vz-car" tabindex="0" aria-label="${L('Gráficos', 'Charts')}">${ch.map((c, i) => `<section><div class="diag-title">${esc(c.t)}</div><div class="vz-cv"><canvas id="vz-c${i}"></canvas></div>${c.cap ? `<p>${esc(c.cap)}</p>` : ''}</section>`).join('')}</div>${ch.length > 1 ? `<div class="vz-dots"><button type="button" data-v="prev" aria-label="${L('Gráfico anterior', 'Previous chart')}">‹</button><span role="status"></span><button type="button" data-v="next" aria-label="${L('Próximo gráfico', 'Next chart')}">›</button></div>` : ''}</div>` : ''}
     ${k.length ? `<div class="vz-kpi">${k.map(([t, v]) => `<div class="metric"><div class="metric-val">${esc(v)}</div><div class="metric-lab">${esc(t)}</div></div>`).join('')}</div>` : ''}
-    ${open && a.tipo !== 'relatorio' && !cur.fresh && !cur.shared ? `<p class="vz-note">${L('Toque em "Abrir" para ver a análise completa.', 'Tap "Open" to see the full analysis.')}</p>` : ''}
+    ${open && a.tipo !== 'relatorio' && !cur.fresh && !cur.shared && !net.off ? `<p class="vz-note">${L('Toque em "Abrir" para ver a análise completa.', 'Tap "Open" to see the full analysis.')}</p>` : ''}
     <details class="card vz-all"${x || l.length ? '' : ' open'}><summary>${L('Todos os números', 'All the numbers')}</summary>${x ? coefTable(x).replace('<table>', '<div class="tbl-wrap"><table class="data-table">').replace('</table>', '</table></div>') : ''}${kv.filter(p => !(x && /^β/.test(p[0]))).map(p => `<div class="modal-row"><span class="modal-row-key">${esc(p[0])}</span><span class="modal-row-val">${esc(p[1])}</span></div>`).join('')}</details></div>
-    <div class="vz-bar">${cur.fresh ? act('save', '💾', L('Salvar', 'Save')) : a.tipo === 'relatorio' || cur.shared ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred && !cur.shared ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${cur.shared ? (a.tipo === 'construtor' ? '' : act('load', '📂', L('Abrir no Slope', 'Open in Slope'))) : cur.fresh ? act('edit', '✏️', L('Dados', 'Edit data')) : act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : L('Editar', 'Edit'))}</div>`;
+    <div class="vz-bar">${cur.fresh ? act('save', '💾', L('Salvar', 'Save')) : a.tipo === 'relatorio' || cur.shared || net.off ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred && !cur.shared && !(net.off && !cur.fresh) ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${cur.shared ? (a.tipo === 'construtor' ? '' : act('load', '📂', L('Abrir no Slope', 'Open in Slope'))) : cur.fresh ? act('edit', '✏️', L('Dados', 'Edit data')) : net.off ? '' : act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : L('Editar', 'Edit'))}</div>`;
   ch.forEach((c, i) => { try { charts.push(c.go(`vz-c${i}`)); } catch (e) { console.warn('gráfico:', c.t, e); $(`vz-c${i}`)?.closest('section').remove(); } });
   const car = visor.querySelector('.vz-car'); if (car) dots(car);
   visor.querySelector('.vz-body').scrollTop = y;
@@ -353,10 +362,11 @@ export function initCelular() {
   const sw = window.switchTab;
   window.switchTab = (panel, btn) => { if (panel === FEED && !mq.matches) { panel = 'guia'; btn = $('btn-guia'); } const r = sw(panel, btn); if (panel === FEED) feed(); return r; };
   document.addEventListener('slope:tab', e => mark(e.detail)); // vale também para quem abre a aba por dentro
-  const view = window.viewAnalysis; window.viewAnalysis = id => (mq.matches ? openVisor(id) : view(id));
+  const view = window.viewAnalysis; window.viewAnalysis = id => (mq.matches || net.off ? openVisor(id) : view(id));
   // Gerar análise no celular leva direto à tela de leitura. Desfazer refaz a conta, mas fica onde a pessoa está
   let stay = false; const edit = window.editAnalysis;
-  window.editAnalysis = id => { if (document.querySelector(`#hitem-${CSS.escape(id)} .history-badge-credito`)) quiet = 'credito'; return edit(id); };
+  window.editAnalysis = id => { if (net.off) return openVisor(String(id)); // sem internet, abre para ler
+    if (document.querySelector(`#hitem-${CSS.escape(id)} .history-badge-credito`)) quiet = 'credito'; return edit(id); };
   document.addEventListener('slope:eco', ({ detail: { kind, res, tap } }) => {
     if (!mq.matches) return;
     const now = res.r || res, skip = !tap && (quiet === kind || seen[kind] === now); quiet = ''; seen[kind] = now;

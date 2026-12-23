@@ -1,6 +1,7 @@
 // Camada HTTP-fina para o BFF — listar, salvar e excluir análises.
 
-import { apiRequest } from './supabaseService.js';
+import { apiRequest, net } from './supabaseService.js';
+import { dropItem, keepList, readItem, readList } from './guardado.js';
 import { API_BASE } from '../config/constants.js';
 import { fSF } from '../core/statistics.js';
 import { L } from '../core/utils.js';
@@ -51,16 +52,26 @@ export function fixPF(a) {
 
 // Uma análise com os dados completos; a lista traz só o resumo
 export async function fetchAnalysis(id) {
-  return fixPF((await apiRequest(`/analysis/${id}`)).analysis);
+  try { return fixPF((await apiRequest(`/analysis/${id}`)).analysis); }
+  catch (e) {
+    if (!e.off) throw e;
+    const i = await readItem((await net.who()).user, id); if (i) return i.a;
+    throw new Error(L('Esta análise não está guardada neste aparelho. Abra com internet.', 'This analysis is not kept on this device. Open it while online.'));
+  }
 }
 
 export async function fetchAnalyses() {
-  const { analyses } = await apiRequest('/analyses');
-  return (analyses || []).map(fixPF);
+  let analyses;
+  try { ({ analyses } = await apiRequest('/analyses')); }
+  catch (e) { const l = e.off && await readList((await net.who()).user); if (l) return l; throw e; }
+  const list = (analyses || []).map(fixPF);
+  net.who().then(w => keepList(w.user, list));
+  return list;
 }
 
 export async function deleteAnalysisRequest(id) {
   const r = await apiRequest(`/analysis/${id}`, 'DELETE');
+  net.who().then(w => dropItem(w.user, id));
   document.dispatchEvent(new CustomEvent('slope:deleted', { detail: id }));
   return r;
 }

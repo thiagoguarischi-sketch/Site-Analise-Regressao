@@ -98,6 +98,23 @@ router.get('/bcb/search', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/bcb/ultimos?codigos=432,433 — data do último valor de cada série (aviso de dado novo)
+router.get('/bcb/ultimos', requireAuth, async (req, res) => {
+  const codigos = [...new Set(String(req.query.codigos || '').split(','))];
+  if (!codigos.length || codigos.length > 20 || !codigos.every(c => /^\d{1,6}$/.test(c))) return res.status(400).json({ error: 'Informe de 1 a 20 códigos de série.' });
+  const ultimos = {};
+  await Promise.all(codigos.map(async c => {
+    const key = `ultimo:${c}`, tem = _cacheGet(key);
+    if (tem) { ultimos[c] = tem; return; }
+    try {
+      const r = await fetch(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${c}/dados/ultimos/1?formato=json`, { headers: BCB_HEADERS, signal: AbortSignal.timeout(15000) });
+      const j = r.ok ? await r.json() : null, d = Array.isArray(j) && _parseBcbDate(j[j.length - 1]?.data);
+      if (_isIsoDate(d)) { ultimos[c] = d; _cacheSet(key, d); }
+    } catch (e) { console.error('[BCB ultimos]', c, e.message); } // uma série fora do ar não derruba o aviso das outras
+  }));
+  res.json({ ultimos });
+});
+
 // GET /api/bcb/serie?codigo=432&from=2024-01-01&to=2024-12-31
 router.get('/bcb/serie', requireAuth, async (req, res) => {
   const [codigo, from, to] = ['codigo', 'from', 'to'].map(k => (req.query[k] == null ? '' : String(req.query[k])));

@@ -218,7 +218,10 @@ export function sgsSource() {
   const sgs = S.sgs || [], date = S.cols.find(c => !sgs.includes(c)), code = c => c.split('_').pop();
   if (!sgs.length || S.gen.length || !date || S.cols.length !== sgs.length + 1 || !sgs.every(c => seriesName(code(c)).name === c)) return null;
   const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(S.data[date][0] || '');
-  return m && { codes: sgs.map(code), from: `${m[3]}/${m[2]}/${m[1]}`, agg: S.agg || 'mean' };
+  if (!m) return null;
+  // até onde vai a base e o intervalo entre as linhas: é o que permite avisar quando sair dado novo (avisos.js)
+  const d = S.data[date].map(v => String(v || '').slice(0, 10)), gaps = d.slice(1).map((v, i) => (Date.parse(v) - Date.parse(d[i])) / 864e5).filter(Number.isFinite).sort((a, b) => a - b), g = gaps[gaps.length >> 1];
+  return { codes: sgs.map(code), from: `${m[3]}/${m[2]}/${m[1]}`, agg: S.agg || 'mean', end: d[d.length - 1], freq: g > 300 ? 'a' : g > 80 ? 't' : g > 25 ? 'm' : g > 5 ? 's' : 'd' };
 }
 // De onde veio a tabela que está na tela, se ninguém mexeu nela depois
 export function tableSource(panel) {

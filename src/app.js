@@ -9,7 +9,7 @@ import {
   tryRestoreSession, switchTab, goProfile,
   verifySignupCode, resendSignupCode, backToSignupForm,
 } from './ui/dashboard.js';
-import './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, event study)
+import { warmTools } from './ui/econometria.js';   // aba Econometria (painel, FE, cluster, DiD, event study)
 import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 
 import { modelReport } from './ui/relatorioModelos.js';
@@ -18,6 +18,7 @@ import { initFluxo, startExample } from './ui/fluxo.js';
 import { initMeusDados, openMeusDados } from './ui/meusDados.js';
 import { initPrevisao } from './ui/previsao.js';
 import './charts/lente.js';
+import { loadXLSX } from './core/excel.js';
 import { initGlossario } from './ui/glossario.js';
 import { initDeslize } from './ui/deslize.js';
 import { initCelular } from './ui/celular.js';
@@ -25,6 +26,9 @@ import { initSalvar } from './ui/salvar.js';
 import { initInicio } from './ui/inicio.js';
 import { initApresentar } from './ui/apresentar.js';
 import { initAtalhos } from './ui/atalhos.js';
+import { initSemInternet } from './ui/semInternet.js';
+import { initAvisos } from './ui/avisos.js';
+import { initRoteiro } from './ui/roteiro.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -185,6 +189,14 @@ Object.assign(window, {
   runRegularized, rrSaveAnalysis, rrExportExcel, rrExportCSV,
 });
 
+// Excel: a biblioteca vem no primeiro uso
+for (const k of ['exportExcel', 'mExportExcel', 'lgExportExcel', 'poExportExcel', 'stExportExcel', 'qrExportExcel', 'rrExportExcel']) {
+  const f = window[k]; window[k] = async (...a) => { try { await loadXLSX(); } catch (e) { showToast(e.message, 'err'); return; } return f(...a); };
+}
+// Com a página parada, busca o que ficou para depois
+const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 8000 }) : setTimeout(f, 3000));
+addEventListener('load', () => setTimeout(() => idle(async () => { try { await warmTools(); await loadXLSX(); } catch (e) { console.warn('pré-carga:', e.message); } }), 2500));
+
 // ── Navegação por teclado em todas as tabelas de dados ──────────────────────
 // Cobre todos os módulos via delegação: inputs com classe .data-input.
 // ↑/↓/Enter → linha anterior/próxima (mesma coluna)
@@ -270,5 +282,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initInicio();
   initApresentar();
   initAtalhos();
+  initAvisos();
+  initRoteiro();
+  initSemInternet();
   tryRestoreSession();
 });
