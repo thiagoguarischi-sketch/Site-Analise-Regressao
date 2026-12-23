@@ -12,7 +12,10 @@ function _required(key) {
 
 export const SUPABASE_URL      = _required('SUPABASE_URL');
 export const SUPABASE_ANON_KEY = _required('SUPABASE_ANON_KEY');
-export const API_BASE          = _cfg.API_BASE || 'http://localhost:3000/api';
+// Aberto pelo celular na rede de casa, "localhost" seria o próprio celular: usa o endereço de onde a página veio.
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/, _api = _cfg.API_BASE || 'http://localhost:3000/api';
+const _rede = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(location.hostname);
+export const API_BASE          = _rede && LOCAL.test(new URL(_api, location.href).hostname) ? `${location.origin}/api` : _api;
 // Interpretação com IA: desligada até a função ai-insight existir no Supabase, exigir login e ter limite de uso.
 export const AI_ENABLED        = false;
 export const AI_EDGE_URL       = SUPABASE_URL + '/functions/v1/ai-insight';

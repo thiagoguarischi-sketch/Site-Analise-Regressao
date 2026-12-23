@@ -43,6 +43,14 @@ app.use(helmet({
   },
 }));
 
+// Teste no celular (iniciar-slope-celular.bat): abre o servidor para a rede de casa.
+// Só no uso local; publicado, a opção é ignorada.
+const CELULAR = process.env.SLOPE_CELULAR === '1' && !rateLimit.proxied;
+const VIRTUAL = /virtual|vethernet|vmware|vbox|docker|wsl|hyper-v|loopback|vpn|tailscale|zerotier|hamachi/i;
+const enderecos = !CELULAR ? [] : Object.entries(require('os').networkInterfaces())
+  .flatMap(([nome, l]) => l.filter(i => i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.')).map(i => ({ nome, url: `http://${i.address}:${PORT}` })))
+  .sort((a, b) => VIRTUAL.test(a.nome) - VIRTUAL.test(b.nome));
+
 // CORS — allowlist explícita (NUNCA '*' numa API autenticada).
 // Produção: defina ALLOWED_ORIGIN no .env (lista separada por vírgula).
 // Sem ALLOWED_ORIGIN (desenvolvimento): aceita apenas localhost/127.0.0.1.
@@ -54,6 +62,7 @@ app.use(cors({
     // Sem header Origin (curl, same-origin, apps nativas) é permitido.
     if (!origin) return cb(null, true);
     if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    if (enderecos.some(e => e.url === origin)) return cb(null, true); // esta máquina, vista pelo celular
     if (ALLOWED_ORIGINS.length === 0 && _isLocalhost(origin)) return cb(null, true);
     cb(new Error('Origem não permitida pelo CORS.'));
   },
@@ -121,5 +130,16 @@ app.use((err, req, res, next) => {
 process.on('unhandledRejection', err => console.error('[unhandledRejection]', err));
 
 // No uso local, só esta máquina acessa: outros aparelhos da mesma rede não entram
-const HOST = process.env.HOST || (rateLimit.proxied ? '0.0.0.0' : '127.0.0.1');
-app.listen(PORT, HOST, () => console.log(`Server running on port ${PORT}`));
+const HOST = process.env.HOST || (rateLimit.proxied || CELULAR ? '0.0.0.0' : '127.0.0.1');
+const servidor = app.listen(PORT, HOST, () => {
+  console.log(`Server running on port ${PORT}`);
+  if (!CELULAR) return;
+  const reais = enderecos.filter(e => !VIRTUAL.test(e.nome)), lista = reais.length ? reais : enderecos;
+  console.log(lista.length ? '\n  No celular, abra:\n' : '\n  Nenhuma rede encontrada. Conecte o computador ao Wi-Fi e abra de novo.\n');
+  lista.forEach(e => console.log(`     ${e.url}     (${e.nome})`));
+  console.log('');
+});
+servidor.on('error', err => {
+  console.error(err.code === 'EADDRINUSE' ? `\nA porta ${PORT} já está em uso. Feche a outra janela do Slope e tente de novo.\n` : err.message);
+  process.exit(1);
+});
