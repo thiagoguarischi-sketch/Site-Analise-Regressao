@@ -1665,7 +1665,7 @@ export const D = {
   'O quantil deve ficar entre 0,01 e 0,99.': 'The quantile must be between 0.01 and 0.99.',
   'O quantil vai de 0,01 a 0,99.': 'The quantile goes from 0.01 to 0.99.',
   'O que acontece com a carteira se a economia piorar.': 'What happens to the portfolio if the economy worsens.',
-  'O que foi conferido, contra o quê, e o que você precisa saber antes de usar um resultado. Os cálculos rodam no seu computador; nenhum dado é enviado a terceiros.': 'What was checked, against what, and what you need to know before using a result. The calculations run on your computer; no data are sent to third parties.',
+  'O que foi conferido, contra o quê, e o que você precisa saber antes de usar um resultado. Para calcular, seus dados vão ao servidor do Slope, que não os guarda. Só fica gravado o que você salvar na conta ou compartilhar.': 'What was checked, against what, and what you need to know before using a result. To calculate, your data go to the Slope server, which does not keep them. Only what you save to your account or share is stored.',
   'O que incluir no fim': 'What to include at the end',
   'O que você quer explicar, medir ou prever?': 'What do you want to explain, measure or predict?',
   'O que é': 'What it is',

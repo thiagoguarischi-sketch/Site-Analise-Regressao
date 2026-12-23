@@ -1,5 +1,6 @@
 // Camada de UI do app autenticado: navegação, login/logout, perfil e auth overlay.
 
+import { saveDraft, readDraft, restoreDraft, reopenPanel } from './rascunho.js';
 import {
   signUp, signIn, signOut, getCurrentUser, authMsg,
 } from '../services/authService.js';
@@ -347,7 +348,11 @@ export async function loginUser(user) {
     document.getElementById('profile-card-password').style.display = demoOnly;
     document.getElementById('btn-excluir-conta').style.display     = demoOnly;
 
-    if (!ask) initRows(); // com trabalho aberto, as tabelas ficam como estão
+    const draft = ask ? null : readDraft(), mine = draft?.uid === currentUser.uid;
+    if (!ask) { // com trabalho aberto, as tabelas ficam como estão
+      initRows();
+      try { if (mine && restoreDraft(draft)) showToast(L('Seus dados foram recuperados.', 'Your data was restored.'), 'info'); } catch (e) { console.warn('rascunho:', e); }
+    }
 
     try { await loadHistory(); } catch (e) { console.warn('loadHistory error:', e); }
     try { await updateProfileStats(); } catch (e) { console.warn('updateProfileStats error:', e); }
@@ -355,7 +360,7 @@ export async function loginUser(user) {
     if (ask) { await Promise.all(ask.map(a => a.resume?.())); return; }
 
     const loadedShared = await checkPendingSharedAnalysis().catch(() => false);
-    if (!loadedShared) switchTab('guia', document.getElementById('btn-guia'));
+    if (!loadedShared && !(mine && reopenPanel(draft))) switchTab('guia', document.getElementById('btn-guia'));
   } catch (err) {
     console.error('loginUser error:', err);
     showToast(L('Erro ao iniciar sessão: ', 'Error starting session: ') + err.message, 'err');
@@ -464,7 +469,14 @@ export async function tryRestoreSession() {
   }
   if (link.recovery && user) { showAuthTab('reset'); return; }
   if (user) await loginUser(user);
+  // F5 no modo demo: volta para onde estava. Link compartilhado aberto tem prioridade
+  else if (readDraft()?.demo && !location.hash.startsWith('#share=') && !sessionStorage.getItem('rl_pending_share')) await doDemo();
 }
+
+// Guarda o que está digitado quando a página é recarregada ou sai de vista
+const keepDraft = () => { if (currentUser) try { saveDraft(currentUser.uid, currentUser.isDemo); } catch (e) { console.warn('rascunho:', e); } };
+window.addEventListener('pagehide', keepDraft);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepDraft(); });
 
 // ── Navegação principal ──
 

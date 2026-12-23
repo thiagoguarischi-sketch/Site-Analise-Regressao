@@ -1,6 +1,6 @@
 // Regressão logística — gradient descent, deviance, AUC, ROC, calibração e exportações.
 
-import { mean, fmt, L, hideEl, fmtP, esc, sigStars } from '../core/utils.js';
+import { mean, fmt, L, hideEl, fmtP, esc, sigStars, reveal } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -190,6 +190,7 @@ export async function runLogistic() {
   document.getElementById('lg-btn-save').style.display = 'inline-flex';
   lgBuildPredInputs(res);
   lgGenerateAI(res);
+  reveal('lg-results');
   showToast(window.t('toast-done-log'), 'ok');
 }
 

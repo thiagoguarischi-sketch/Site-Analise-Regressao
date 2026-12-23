@@ -1958,6 +1958,24 @@
   html.light ::-webkit-scrollbar-track { background:var(--bg3); }
   html.light ::-webkit-scrollbar-thumb { background:var(--brd2); }
   @media (max-width:768px) { #app-body { padding-left:60px; } #sidebar { width:48px; left:6px; } }
+  /* Celular: a barra lateral vira barra inferior e as tabelas cabem na tela */
+  @media (max-width:640px) {
+    #app-body { padding-left:0; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+    #sidebar {
+      top:auto; bottom:calc(8px + env(safe-area-inset-bottom)); left:8px; right:8px; width:auto;
+      transform:none; flex-direction:row; justify-content:space-around; padding:5px 6px;
+      background:rgba(22,24,44,.94);
+    }
+    html.light #sidebar { background:rgba(255,255,255,.95); }
+    .sidebar-divider, .sidebar-spacer, .sidebar-tooltip { display:none; }
+    .sidebar-btn { width:42px; height:42px; }
+    #panel-guia { padding-left:0; }
+    #toast { bottom:calc(76px + env(safe-area-inset-bottom)); right:12px; left:12px; max-width:none; }
+    .card-title { flex-wrap:wrap; }
+    .data-row, .data-header { grid-template-columns:24px minmax(0,1fr) minmax(0,1fr); }
+    .data-input { min-width:0; width:100%; }
+    :is(#m-table-wrap, #lg-table-wrap) :is(.data-input, .data-header-label) { min-width:84px; }
+  }
 
   /* =====================================================================
      SLOPE ANIMATION SYSTEM

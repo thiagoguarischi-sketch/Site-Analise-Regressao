@@ -1,6 +1,6 @@
 // Regressão polinomial — Vandermonde + OLS, comparação de graus, diagnóstico residual.
 
-import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel } from '../core/utils.js';
+import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -179,6 +179,7 @@ export async function runPolynomial() {
   document.getElementById('po-results').style.display = 'block';
   document.getElementById('po-btn-save').style.display = 'inline-flex';
   poGenerateAI(res);
+  reveal('po-results');
   showToast(window.t('toast-done-poly'), 'ok');
 }
 

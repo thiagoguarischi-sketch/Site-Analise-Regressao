@@ -45,7 +45,7 @@ export function mountValidacao(root) {
   root.innerHTML = `
 <div class="card">
   <div class="card-title"><div class="card-title-icon" style="background:rgba(0,212,160,.15)">🛡️</div><span>Validação e limitações</span></div>
-  <div class="eco-note" style="margin:0 0 8px">O que foi conferido, contra o quê, e o que você precisa saber antes de usar um resultado. Os cálculos rodam no seu computador; nenhum dado é enviado a terceiros.</div>
+  <div class="eco-note" style="margin:0 0 8px">O que foi conferido, contra o quê, e o que você precisa saber antes de usar um resultado. Para calcular, seus dados vão ao servidor do Slope, que não os guarda. Só fica gravado o que você salvar na conta ou compartilhar.</div>
   <div class="eco-scroll" style="max-height:none"><table class="eco-tbl" style="text-align:left"><thead><tr><th style="text-align:left">Módulo</th><th style="text-align:left">Conferido contra</th><th style="text-align:left">Resultado</th><th style="text-align:left">Pressupostos e limitações</th></tr></thead><tbody>
   ${ROWS.map((r) => `<tr>${r.map((c) => `<td style="text-align:left;white-space:normal;vertical-align:top;min-width:150px">${esc(c)}</td>`).join('')}</tr>`).join('')}
   </tbody></table></div>

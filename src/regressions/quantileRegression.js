@@ -1,6 +1,6 @@
 // Regressão quantílica — pinball loss + gradient descent com adaptive lr.
 
-import { fmt, term, L, hideEl, esc } from '../core/utils.js';
+import { fmt, term, L, hideEl, esc, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -146,6 +146,7 @@ export async function runQuantile() {
     document.getElementById('qr-results').style.display = 'block';
     document.getElementById('qr-btn-save').style.display = 'inline-flex';
     qrGenerateAI(qrLastResult);
+    reveal('qr-results');
     showToast(window.t('toast-done-qr'), 'ok');
   } catch (e) {
     showToast(window.t('toast-calc-err') + e.message, 'err');

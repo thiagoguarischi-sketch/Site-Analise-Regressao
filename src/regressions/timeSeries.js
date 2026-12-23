@@ -1,6 +1,6 @@
 // Séries temporais — Decomposição Clássica, ARIMA/SARIMA, GARCH(1,1) e VAR
 
-import { arimaName, esc, L } from '../core/utils.js';
+import { arimaName, esc, L, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -471,6 +471,7 @@ export async function runSerie() {
   document.getElementById('st-btn-save').style.display = 'inline-flex';
   btReset(res);
   stGenerateAI(res);
+  reveal('st-results');
   showToast(window.t('toast-done-ts'), 'ok');
 }
 

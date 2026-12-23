@@ -24,6 +24,16 @@ export const colFmt = (values, d = 3) => {
 // Termo de equação com sinal: " + 2.0000" ou " − 2.0000"
 export const term = v => (v < 0 ? ` − ${fmt(-v)}` : ` + ${fmt(v)}`);
 export const L = (pt, en) => (localStorage.getItem('slope-lang') === 'en' ? en : pt);
+// Leva a tela até o resultado recém-calculado, abaixo da barra do topo; se ele já está à vista, não mexe
+export function reveal(id) {
+  const e = document.getElementById(id);
+  if (!e) return;
+  requestAnimationFrame(() => {
+    const top = e.getBoundingClientRect().top, bar = (document.querySelector('.topbar')?.offsetHeight || 0) + 12;
+    if (top >= bar - 4 && top < innerHeight * 0.35) return;
+    scrollTo({ top: scrollY + top - bar, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+}
 export const hideEl = id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; };
 export const fmtP = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
 

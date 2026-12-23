@@ -1,7 +1,7 @@
 // Regressão linear simples e múltipla — cálculos OLS, render, diagnóstico,
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
-import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars } from '../core/utils.js';
+import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -61,6 +61,7 @@ export async function runRegression() {
   document.getElementById('export-section').style.display = 'block';
   document.getElementById('cloud-saving').style.display = 'none';
 
+  reveal(viewMode === 'padrao' ? 'view-padrao' : 'view-avancado');
   showToast(window.t('toast-done-linear'), 'ok');
 }
 
@@ -704,6 +705,7 @@ export async function runMultiple() {
   document.getElementById('m-btn-save').style.display = 'inline-flex';
   buildMultiplePredInputs(res);
   mGenerateAI(res);
+  reveal('m-results');
   showToast(window.t('toast-done-mult'), 'ok');
 }
 

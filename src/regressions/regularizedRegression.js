@@ -1,7 +1,7 @@
 // Regressão regularizada — Ridge e Lasso em forma fechada (um preditor), OLS baseline
 // e sweep de λ. (Adicionado à estrutura para preservar a feature do monolito.)
 
-import { fmt, L, rmse } from '../core/utils.js';
+import { fmt, L, rmse, reveal } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { switchTab } from '../ui/dashboard.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -144,6 +144,7 @@ export async function runRegularized() {
     rrRenderResults(rrLastResult);
     document.getElementById('rr-results').style.display = 'block';
     document.getElementById('rr-btn-save').style.display = 'inline-flex';
+    reveal('rr-results');
     showToast(window.t('toast-done-rr'), 'ok');
   } catch (e) {
     showToast(window.t('toast-server-err') + e.message, 'err');
