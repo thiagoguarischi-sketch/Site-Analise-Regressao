@@ -399,6 +399,7 @@ ${builderHTML()}
 /* ───────────────────────── renderização: dados ───────────────────────── */
 function renderAll() {
   renderData(); renderBuilder(); fillDidSelects(); renderCompare();
+  document.dispatchEvent(new Event('slope:base'));
 }
 
 function renderData() {
@@ -610,35 +611,54 @@ async function importOfficial(add) {
       toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${num(S.n)} linhas, ${S.cols.length} colunas.`);
       return;
     }
-    const codes = impCodes(), agg = $('#eco-imp-agg').value, from = $('#eco-imp-from').value.trim(), to = $('#eco-imp-to').value.trim();
-    if (!codes.length) throw new Error('Informe ao menos um código de série.');
-    if (codes.length > 10) throw new Error('Baixe até 10 séries por vez.');
-    const full = S.cols.some((c) => S.data[c].some((v) => v !== null && v !== '')), date = add && full ? S.cols.find((c) => isDateCol({ name: c, type: S.types[c], values: S.data[c] })) : null;
-    if (add && full && !date) throw new Error('A base atual não tem coluna de data para juntar. Use "Substituir a base".');
+    const agg = $('#eco-imp-agg').value;
+    if (add) dateToJoin();
     toast('Baixando…');
-    const epoch = S.epoch, rev = S.rev, got = [];
-    for (const code of codes) { // baixa tudo antes de mexer na base: se uma falhar, nada muda
-      let r; try { r = await api('/import-url', { params: { preset: 'sgs', code, from, to } }); } catch (e) { throw new Error(`Série ${code}: ${e.message}`); }
-      const h = r.rows?.[0] || [], d = h.indexOf('data'), v = h.indexOf('valor');
-      if (d < 0 || v < 0 || r.rows.length < 2) throw new Error(`Série ${code}: sem valores no período.`);
-      const known = SGS.find((x) => x[0] === code);
-      got.push({ name: `${known ? known[1] : 'Serie'}_${code}`, label: known ? known[2].replace(', diária', '') : `Série SGS ${code}`, rows: r.rows.slice(1).map((x) => [x[d], isMiss(x[v]) ? null : toNum(x[v])]) });
-    }
-    if (epoch !== S.epoch || rev !== S.rev) throw new Error('Os dados mudaram durante o download. Tente de novo.');
-    // Base só com séries do Banco Central: junta por data. Outra base: as linhas dela ficam como estão e a série entra como coluna
-    const pure = date && !S.gen.length && S.cols.every((c) => c === date || (S.sgs || []).includes(c));
-    if (date && !pure) { addSeries(date, got, agg); return; }
-    const old = pure ? S.cols.filter((c) => c !== date).map((c) => ({ name: c, label: S.labels?.[c] || c, rows: S.data[date].map((d, i) => [d, S.data[c][i]]) })) : [];
-    const again = (o) => { const g = got.find((x) => x.name === o.name); return g ? { ...g, rows: refresh(o.rows, g.rows) } : o; };
-    const all = [...old.map(again), ...got.filter((g) => !old.some((o) => o.name === g.name))], m = mergeSeries(all, agg);
-    if (m.rows.length < 2) throw new Error('Nenhum valor no período.');
-    setTable(m.rows);
-    S.sgs = all.map((s) => s.name); all.forEach((s) => { S.labels[s.name] = s.label; });
-    S.fileName = `Banco Central, SGS ${S.sgs.map((n) => n.split('_').pop()).join(', ')}`;
-    const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
-    toast(e ? `${all.length} series in the dataset, ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`);
+    toast(joinSeries(await fetchSgs({ codes: impCodes(), from: $('#eco-imp-from').value.trim(), to: $('#eco-imp-to').value.trim() }), { agg, add }));
   } catch (err) { toast(err.message, 'err'); }
 }
+const seriesName = (code) => { const k = SGS.find((x) => x[0] === String(code)); return { known: !!k, name: `${k ? k[1] : 'Serie'}_${code}`, label: k ? k[2].replace(', diária', '') : `Série SGS ${code}` }; };
+// Baixa tudo antes de mexer na base: se uma série falhar, nada muda
+async function fetchSgs({ codes, from, to }) {
+  if (!codes.length) throw new Error('Informe ao menos um código de série.');
+  if (codes.length > 10) throw new Error('Baixe até 10 séries por vez.');
+  const epoch = S.epoch, rev = S.rev, got = [];
+  for (const code of codes) {
+    let r; try { r = await api('/import-url', { params: { preset: 'sgs', code, from, to } }); } catch (e) { throw new Error(`Série ${code}: ${e.message}`); }
+    const h = r.rows?.[0] || [], d = h.indexOf('data'), v = h.indexOf('valor');
+    if (d < 0 || v < 0 || r.rows.length < 2) throw new Error(`Série ${code}: sem valores no período.`);
+    got.push({ ...seriesName(code), rows: r.rows.slice(1).map((x) => [x[d], isMiss(x[v]) ? null : toNum(x[v])]) });
+  }
+  if (epoch !== S.epoch || rev !== S.rev) throw new Error('Os dados mudaram durante o download. Tente de novo.');
+  return got;
+}
+const hasData = () => S.cols.some((c) => S.data[c].some((v) => v !== null && v !== ''));
+function dateToJoin() {
+  if (!hasData()) return null;
+  const date = S.cols.find((c) => isDateCol({ name: c, type: S.types[c], values: S.data[c] }));
+  if (!date) throw new Error('A base atual não tem coluna de data para juntar. Use "Substituir a base".');
+  return date;
+}
+// Séries com data → base. got: [{ name, label, rows: [[data, valor]] }]. Devolve o aviso
+function joinSeries(got, { agg = 'mean', add = true } = {}) {
+  const num = (v) => v.toLocaleString(document.documentElement.lang || 'pt-BR'), date = add ? dateToJoin() : null, used = new Set();
+  got = got.map((g, i) => ({ ...g, name: sanitizeName(g.name, i, used) }));
+  // Base só com séries: junta por data. Outra base: as linhas dela ficam como estão e a série entra como coluna
+  const pure = date && !S.gen.length && S.cols.every((c) => c === date || (S.sgs || []).includes(c));
+  if (date && !pure) return addSeries(date, got, agg);
+  const old = pure ? S.cols.filter((c) => c !== date).map((c) => ({ name: c, label: S.labels?.[c] || c, rows: S.data[date].map((d, i) => [d, S.data[c][i]]) })) : [];
+  const again = (o) => { const g = got.find((x) => x.name === o.name); return g ? { ...g, rows: refresh(o.rows, g.rows) } : o; };
+  const all = [...old.map(again), ...got.filter((g) => !old.some((o) => o.name === g.name))], m = mergeSeries(all, agg);
+  if (m.rows.length < 2) throw new Error('Nenhum valor no período.');
+  setTable(m.rows);
+  S.sgs = all.map((s) => s.name); all.forEach((s) => { S.labels[s.name] = s.label; });
+  S.fileName = S.sgs.every((n) => /_\d{1,6}$/.test(n)) ? `Banco Central, SGS ${S.sgs.map((n) => n.split('_').pop()).join(', ')}` : S.sgs.join(', ').slice(0, 60);
+  document.dispatchEvent(new Event('slope:base'));
+  const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
+  return e ? `${all.length} series in the dataset, ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`;
+}
+// Tira a base; devolve a função que a traz de volta
+function resetTable() { const u = undoData(); blankTable(); return u; }
 function addSeries(date, got, agg) {
   const cols = got.map((g) => ({ ...g, ...columnFor(S.data[date], g.rows, agg) })), none = cols.find((c) => !c.found);
   if (none) throw new Error(`Série ${none.name.split('_').pop()}: nenhuma data em comum com a base.`);
@@ -650,7 +670,7 @@ function addSeries(date, got, agg) {
   S.sgs = [...new Set([...(S.sgs || []), ...cols.map((c) => c.name)])]; S.base = baseId(); S.epoch++;
   clearOutputs(); renderAll(); dataLoaded();
   const rep = cols.filter((c) => c.repeats).map((c) => c.name).join(', '), gaps = Math.max(...cols.map((c) => S.n - c.found));
-  toast(isEn() ? `${cols.length} series added by column ${date}.${gaps ? ` Up to ${gaps} rows with no value.` : ''}${rep ? ` ${rep}: value repeated within the period.` : ''}`
+  return (isEn() ? `${cols.length} series added by column ${date}.${gaps ? ` Up to ${gaps} rows with no value.` : ''}${rep ? ` ${rep}: value repeated within the period.` : ''}`
     : `${cols.length} série(s) somada(s) à base pela coluna ${date}.${gaps ? ` Até ${gaps} linha(s) sem valor.` : ''}${rep ? ` ${rep}: valor repetido dentro do período.` : ''}`);
 }
 
@@ -1214,4 +1234,4 @@ export function restoreEco(d) {
 window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
-export { parseDelimited, isMiss, toNum, download, readText, numReader, S, setTable, readTable };
+export { parseDelimited, isMiss, toNum, download, readText, numReader, S, SGS, setTable, readTable, undoData, resetTable, fetchSgs, joinSeries, seriesName };

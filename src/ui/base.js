@@ -1,6 +1,6 @@
 // Uma base para todos os modelos: a mesma do Construtor (slopeEco.S). Cada regressão ganha uma barra para escolher as
 // colunas e preencher a tabela. Também cuida do colar do Excel direto nas tabelas.
-import { S, setTable, readTable } from './econometria.js';
+import { S, setTable, readTable, undoData } from './econometria.js';
 import { TABLES, fillRows } from './rascunho.js';
 import { runCompare } from './comparar.js';
 import { showToast } from './notifications.js';
@@ -16,7 +16,7 @@ let epoch = -1;
 
 const label = c => S.labels?.[c] || c;
 const nums = () => S.cols.filter(c => S.types[c] === 'num');
-const hasBase = () => S.cols.some(c => S.data[c]?.some(v => v !== null && v !== '')); // "Nova tabela" do Construtor nasce vazia
+export const hasBase = () => S.cols.some(c => S.data[c]?.some(v => v !== null && v !== '')); // "Nova tabela" do Construtor nasce vazia
 const levels = c => { const u = new Set(); for (const v of S.data[c]) { if (v !== null && v !== '') u.add(v); if (u.size > 2) return null; } return u.size === 2 ? [...u] : null; };
 const seenCols = new Map(); // vazios e extremos por coluna: contar de novo só quando a base muda
 const look = c => { const k = `${S.epoch}|${S.rev}|${S.n}|${c}`; if (!seenCols.has(k)) { if (seenCols.size > 500) seenCols.clear(); seenCols.set(k, inspect(S.data[c])); } return seenCols.get(k); };
@@ -50,7 +50,7 @@ export function renderBase(panel) {
   }
   const has = hasBase(), open = bar.querySelector('.base-paste')?.open, openT = bar.querySelector('.base-treat')?.open || pick.miss !== 'drop' || pick.out !== 'keep';
   if (has && epoch !== S.epoch) guess();
-  const load = `<button type="button" class="btn-ghost" data-b="file">${has ? L('Trocar arquivo', 'Change file') : L('📂 Carregar Excel ou CSV', '📂 Load Excel or CSV')}</button>`;
+  const load = `<button type="button" class="btn-ghost" data-b="file">${has ? L('Trocar arquivo', 'Change file') : L('📂 Carregar Excel ou CSV', '📂 Load Excel or CSV')}</button><button type="button" class="btn-ghost" data-b="more">${has ? L('Meus dados', 'My data') : L('Banco Central, mercado e mais', 'Central Bank, market and more')}</button>`;
   const paste = `<details class="base-paste"${open ? ' open' : ''}><summary>${L('Colar do Excel', 'Paste from Excel')}</summary>
     <textarea data-b="text" rows="4" spellcheck="false" placeholder="${L('Copie as células com o cabeçalho e cole aqui', 'Copy the cells including the header and paste here')}"></textarea>
     <button type="button" class="btn-ghost" data-b="paste">${L('Usar como base', 'Use as dataset')}</button></details>`;
@@ -82,7 +82,7 @@ export function renderBase(panel) {
   const care = `<details class="base-treat"${openT ? ' open' : ''}><summary>${L('Vazios e valores extremos', 'Missing and extreme values')}</summary><div class="base-fields">
     ${field(L('Células vazias', 'Empty cells'), sel('miss', [['drop', L('Tirar a linha', 'Remove the row')], ['median', L('Preencher com a mediana', 'Fill with the median')], ['mean', L('Preencher com a média', 'Fill with the mean')], ['prev', L('Repetir o valor anterior', 'Repeat the previous value')], ['interp', L('Ligar os vizinhos (interpolar)', 'Connect neighbors (interpolate)')]]))}
     ${field(L('Valores extremos', 'Extreme values'), sel('out', [['keep', L('Manter', 'Keep')], ['cap', L('Trazer até o limite', 'Bring to the limit')], ['drop', L('Tirar a linha', 'Remove the row')]]))}</div><div class="base-info" data-info></div></details>`;
-  bar.innerHTML = `<div class="base-top"><b>${L('Base', 'Dataset')}: ${esc(pick.name || S.fileName || L('dados do Construtor', 'Builder data'))}</b><span>${S.n.toLocaleString(document.documentElement.lang)} ${L('linhas', 'rows')} × ${S.cols.length} ${L('colunas', 'columns')}</span></div>
+  bar.innerHTML = `<div class="base-top"><b>${L('Base', 'Dataset')}: ${esc(S.fileName || L('dados do Construtor', 'Builder data'))}</b><span>${S.n.toLocaleString(document.documentElement.lang)} ${L('linhas', 'rows')} × ${S.cols.length} ${L('colunas', 'columns')}</span></div>
     ${msg ? `<div class="base-msg">${msg}</div>` : `<div class="base-fields">${f}</div>${care}`}
     <div class="base-row">${msg ? '' : `<button type="button" class="btn-primary" data-b="use">${panel === 'comparar' ? L('Comparar modelos', 'Compare models') : L('Preencher tabela', 'Fill table')}</button>`}${load}</div>${paste}`;
   info(bar);
@@ -121,24 +121,29 @@ async function onClick(e) {
     i.onchange = async () => { const f = i.files[0]; if (!f) return; try { if (shareTable(await readTable(f), f.name)) renderBase(panel); } catch (err) { showToast(err.message, 'err'); } };
     i.click();
   } else if (k === 'paste') {
-    const text = bar.querySelector('textarea').value;
-    if (!text.trim()) { showToast(L('Cole os dados primeiro.', 'Paste the data first.'), 'err'); return; }
-    const m = split(text);
-    if (m.length < 2 || !m[0].some(c => c && isNaN(toN(c)))) { showToast(L('Inclua o cabeçalho na primeira linha.', 'Include the header in the first row.'), 'err'); return; }
-    try { if (shareTable(m, L('dados colados', 'pasted data'))) { bar.querySelector('.base-paste').open = false; renderBase(panel); } } catch (err) { showToast(err.message, 'err'); }
+    if (pasteTable(bar.querySelector('textarea').value)) { bar.querySelector('.base-paste').open = false; renderBase(panel); }
+  } else if (k === 'more') { window.openMeusDados();
   } else if (k === 'use') { if (panel === 'comparar') compare(t); else use(panel); }
 }
 
+export function pasteTable(text) {
+  if (!text.trim()) { showToast(L('Cole os dados primeiro.', 'Paste the data first.'), 'err'); return false; }
+  const m = split(text);
+  if (m.length < 2 || !m[0].some(c => c && isNaN(toN(c)))) { showToast(L('Inclua o cabeçalho na primeira linha.', 'Include the header in the first row.'), 'err'); return false; }
+  try { return shareTable(m, L('dados colados', 'pasted data')); } catch (err) { showToast(err.message, 'err'); return false; }
+}
 // Torna a tabela a base comum. Devolve false se a pessoa preferiu manter a atual
 export function shareTable(rows, name) {
   if (hasBase() && $('eco-regout')?.childElementCount && !confirm(L('Isto troca a base do Construtor, e o resultado que está lá sai da tela. Continuar?', 'This replaces the Builder dataset and clears the result shown there. Continue?'))) return false;
+  const undo = undoData();
   setTable(rows);
   S.fileName = pick.name = String(name || '').slice(0, 60);
   guess();
-  showToast(L(`Base pronta: ${S.n} linhas e ${S.cols.length} colunas.`, `Dataset ready: ${S.n} rows and ${S.cols.length} columns.`), 'ok');
+  showToast(L(`Base pronta: ${S.n} linhas e ${S.cols.length} colunas.`, `Dataset ready: ${S.n} rows and ${S.cols.length} columns.`), 'ok', undo && { label: L('Desfazer', 'Undo'), run: () => { undo(); pick.name = S.fileName; } });
+  document.dispatchEvent(new Event('slope:base'));
   return true;
 }
-export function chooseXY(ix, iy) { pick.xs = [S.cols[ix]].filter(c => S.types[c] === 'num'); if (S.cols[iy]) pick.y = S.cols[iy]; }
+export function chooseXY(x, y) { if (epoch !== S.epoch) guess(); pick.xs = [x]; pick.y = y; pick.one = ''; }
 
 /* ───────── da base para a tabela do modelo ───────── */
 const unique = list => { const u = new Set(); return list.map(x => { let n = x, k = 2; while (u.has(n)) n = `${x} ${k++}`; u.add(n); return n; }); };
@@ -279,4 +284,5 @@ function pasteBlock({ panel, id, add, count }, inp, m) {
   showToast(`${total} ${L('linhas coladas.', 'rows pasted.')} ${extra.join(' ')}`, extra.length ? 'info' : 'ok');
 }
 
+document.addEventListener('slope:base', () => window.baseRerender()); // carregada, desfeita ou editada em outro lugar
 window.baseRerender = () => { const p = document.querySelector('.panel.active')?.id.slice(6); if (p) renderBase(p); };

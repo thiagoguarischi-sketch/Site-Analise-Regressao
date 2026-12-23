@@ -54,8 +54,8 @@
 
     /* ---------- Text ---------- */
     --txt:  #ECEDF8;
-    --txt2: #8987A8;
-    --txt3: #4E4C68;
+    --txt2: #ABA9C8;
+    --txt3: #8583A4;
 
     /* ---------- Lines ---------- */
     --brd:  #1C1D30;
@@ -257,8 +257,9 @@
     --bg3:  #EEEEF8;
     --bg4:  #E4E4F2;
     --txt:  #0F0F20;
-    --txt2: #565478;
-    --txt3: #9290AE;
+    --x:    #474ECF; --x2: #3F46C4; --y: #00705A; --acc: #B82C4B; --acc2: #855500; /* cores de texto legíveis no claro */
+    --txt2: #4C4A6E;
+    --txt3: #656385;
     --brd:  #DDDDED;
     --brd2: #CACCDE;
     --shadow-sm:   0 1px 3px rgba(0,0,0,.08);
@@ -565,13 +566,19 @@
     border-radius:8px; cursor:pointer; transition:.15s; white-space:nowrap;
   }
   .seg-btn:hover { background:var(--bg3); color:var(--txt); }
-  .seg-btn.on { color:var(--x); background:rgba(124,131,253,.15); font-weight:700; }
+  .seg-btn.on { color:#A3A8FF; background:rgba(124,131,253,.15); font-weight:700; }
+  @media (max-width:900px) {
+    .topbar-nav#topbar-seg { display:none; position:absolute; left:150px; top:calc(100% + 6px); margin:0; transform:none; padding:6px; flex-direction:column; min-width:200px; background:var(--bg2); border-color:var(--brd2); box-shadow:0 12px 32px rgba(0,0,0,.45); overflow:visible; }
+    .topbar-nav#topbar-seg.open { display:flex; }
+    .topbar-nav#topbar-seg .seg-btn { text-align:left; padding:12px 14px; font-size:14px; }
+    .mod-btn { display:block; margin-left:150px; margin-right:auto; background:var(--bg3); border:1px solid var(--brd2); border-radius:10px; color:var(--txt); padding:9px 12px; font:600 13px var(--font-sans); cursor:pointer; white-space:nowrap; max-width:calc(100vw - 246px); overflow:hidden; text-overflow:ellipsis; }
+  }
   @media (max-width:640px) {
-    .topbar-nav#topbar-seg { position:static; transform:none; margin-left:auto; margin-right:8px; }
+    .topbar-nav#topbar-seg { left:72px; }
+    .mod-btn { margin-left:70px; }
     .seg-btn { padding:7px 9px; font-size:12px; }
     .topbar .user-name { display:none; }
     .topbar-logo { left:8px; font-size:18px; padding-left:10px; padding-right:10px; }
-    .topbar-nav#topbar-seg { margin-left:84px; margin-right:auto; padding:3px; }
     .topbar .user-area { margin-left:0; }
   }
   .subbar { display:none; justify-content:center; padding:8px 12px 0; position:relative; z-index:90; }
@@ -718,7 +725,7 @@
     color:var(--txt2); font-size:12px; font-weight:500;
     border-radius:6px; cursor:pointer; transition:.2s;
   }
-  .mode-btn.active { background:var(--x); color:#fff; }
+  .mode-btn.active { background:var(--x2); color:#fff; }
 
   /* Metrics */
   .metrics-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; margin-bottom:16px; }
@@ -1739,82 +1746,6 @@
     .guide-hero-title { font-size: 20px; }
   }
 
-  /* ====== IMPORT STATS & SUGGESTIONS ====== */
-  .import-stat-strip {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .import-stat-box {
-    flex: 1;
-    min-width: 90px;
-    background: var(--bg3);
-    border: 1px solid var(--brd);
-    border-radius: 10px;
-    padding: 11px 12px;
-    text-align: center;
-  }
-  .import-stat-val {
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--txt);
-    line-height: 1;
-  }
-  .import-stat-lab {
-    font-size: 10px;
-    color: var(--txt3);
-    margin-top: 4px;
-    text-transform: uppercase;
-    letter-spacing: .5px;
-  }
-  .import-stat-tbl {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-    margin-top: 10px;
-  }
-  .import-stat-tbl th {
-    background: rgba(124,131,253,.08);
-    padding: 6px 10px;
-    color: var(--x);
-    font-weight: 600;
-    text-align: left;
-    border-bottom: 1px solid var(--brd);
-  }
-  .import-stat-tbl td {
-    padding: 5px 10px;
-    border-bottom: 1px solid var(--brd);
-    color: var(--txt2);
-  }
-  .import-stat-tbl td:first-child {
-    color: var(--txt3);
-    font-size: 11px;
-  }
-  .import-stat-tbl tr:last-child td {
-    border-bottom: none;
-  }
-  .import-sug-card {
-    background: var(--bg3);
-    border: 1px solid var(--brd);
-    border-left: 3px solid var(--x);
-    border-radius: 0 10px 10px 0;
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    transition: .15s;
-  }
-  .import-sug-card:hover {
-    background: var(--bg4);
-  }
-  .import-section-label {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .6px;
-    color: var(--txt3);
-    margin-bottom: 8px;
-    margin-top: 16px;
-  }
-
   /* ====== COMPARTILHAR ====== */
   .share-card {
     background: var(--bg3);
@@ -1968,7 +1899,27 @@
   html.light .auth-bg::after { background: radial-gradient(circle, rgba(0,212,160,.08) 0%, transparent 70%); }
   html.light ::-webkit-scrollbar-track { background:var(--bg3); }
   html.light ::-webkit-scrollbar-thumb { background:var(--brd2); }
-  @media (max-width:768px) { #app-body { padding-left:60px; } #sidebar { width:48px; left:6px; } }
+  html.light .seg-btn.on { color:var(--x); }
+  html.light :is(.guide-card-tag, .btn-guide-use) { color:var(--txt) !important; }
+  /* Menu lateral com nome em cada ícone */
+  #app-body { padding-left:98px; }
+  #sidebar { width:84px; }
+  .sidebar-btn { width:74px; height:46px; flex-direction:column; gap:3px; font-size:16px; line-height:1; }
+  .sidebar-divider { margin:2px 0; }
+  .sb-lab { font-size:10.5px; font-weight:500; line-height:1.1; color:var(--txt2); white-space:nowrap; }
+  .sidebar-btn.active .sb-lab, .sidebar-btn:hover .sb-lab { color:var(--txt); }
+  #panel-guia { padding-left:0; }
+  @media (min-width:901px) { .mod-btn { display:none; } }
+  @media (max-width:768px) { #sidebar { width:84px; left:6px; } }
+  /* Meus dados */
+  .md-drop { display:block; width:100%; background:none; color:inherit; font-family:inherit; }
+  .md-drop > span { display:block; }
+  .md-tabs { margin-bottom:14px; }
+  .base-f input { background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font-size:13px; font-family:inherit; width:100%; }
+  .base-f textarea { background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font-family:var(--font-mono); font-size:12px; width:100%; resize:vertical; }
+  .md-prev { margin-top:12px; } .md-prev td, .md-prev th { white-space:nowrap; } .md-no { color:var(--txt3); }
+  .md-hint { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; margin-top:10px; padding:10px 14px; border-left:3px solid var(--y); background:var(--bg3); border-radius:8px; font-size:13px; color:var(--txt); }
+  .md-lab { margin:16px 0 8px; font-size:12px; color:var(--txt2); }
   /* Base comum e conclusão */
   .base-bar { padding:14px 18px; }
   .base-top { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; font-size:13px; color:var(--txt); }
@@ -2002,8 +1953,10 @@
       background:rgba(22,24,44,.94);
     }
     html.light #sidebar { background:rgba(255,255,255,.95); }
-    .sidebar-divider, .sidebar-spacer, .sidebar-tooltip { display:none; }
-    .sidebar-btn { width:42px; height:42px; }
+    .sidebar-divider, .sidebar-spacer { display:none; }
+    .sidebar-btn { width:auto; flex:1 1 0; min-width:0; height:44px; }
+    .sb-lab { font-size:9.5px; max-width:100%; }
+    .sb-lab[data-i18n="lab-compartilhar"] { letter-spacing:-.35px; font-size:9px; }
     #panel-guia { padding-left:0; }
     #toast { bottom:calc(76px + env(safe-area-inset-bottom)); right:12px; left:12px; max-width:none; }
     .card-title { flex-wrap:wrap; }
@@ -2583,6 +2536,7 @@
     <a href="landing.html" class="topbar-logo" title="Voltar à página inicial" style="text-decoration:none;cursor:pointer;">
       <span class="topbar-logo-text">Slope</span>
     </a>
+    <button class="mod-btn" id="mod-btn" aria-haspopup="true" aria-expanded="false" aria-controls="topbar-seg" onclick="modMenu()"><span id="mod-name"></span> ▾</button>
     <nav class="topbar-nav" id="topbar-seg">
       <button class="seg-btn" id="seg-modelos" onclick="segGo('modelos')">Modelos</button>
       <button class="seg-btn" id="seg-econometria" onclick="segGo('econometria')">Construtor</button>
@@ -2618,41 +2572,41 @@
     <div id="sidebar">
       <button class="sidebar-btn" id="btn-guia" onclick="switchTab('guia',this)" title="Início e guia" data-i18n-title="tip-guia">
         🏠
-        <span class="sidebar-tooltip" data-i18n="tip-guia">Início e guia</span>
+        <span class="sb-lab" data-i18n="lab-guia">Início</span>
       </button>
       <div class="sidebar-divider"></div>
-      <button class="sidebar-btn" onclick="switchTab('importar',this)" title="Importar" data-i18n-title="tip-importar">
+      <button class="sidebar-btn" id="btn-dados" onclick="switchTab('importar',this)" title="Meus dados" data-i18n-title="tip-importar">
         📂
-        <span class="sidebar-tooltip" data-i18n="tip-importar">Importar</span>
+        <span class="sb-lab" data-i18n="lab-importar">Dados</span>
       </button>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" id="btn-yahoo" onclick="switchTab('yahoo',this)" title="Mercado Financeiro" data-i18n-title="tip-mercado">
         📈
-        <span class="sidebar-tooltip" data-i18n="tip-mercado">Mercado Financeiro</span>
+        <span class="sb-lab" data-i18n="lab-mercado">Mercado</span>
       </button>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" id="btn-historico" onclick="switchTab('historico',this)" title="Histórico" data-i18n-title="tip-historico">
         📚
         <span class="sidebar-badge" id="hbadge">0</span>
-        <span class="sidebar-tooltip" data-i18n="tip-historico">Histórico</span>
+        <span class="sb-lab" data-i18n="lab-historico">Histórico</span>
       </button>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" id="btn-compartilhar" onclick="switchTab('compartilhar',this)" title="Compartilhar" data-i18n-title="tip-compartilhar">
         🔗
-        <span class="sidebar-tooltip" data-i18n="tip-compartilhar">Compartilhar</span>
+        <span class="sb-lab" data-i18n="lab-compartilhar">Compartilhar</span>
       </button>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" id="btn-amigos" onclick="switchTab('amigos',this)" title="Amigos" data-i18n-title="tip-amigos">
         👥
         <span class="sidebar-badge" id="friends-badge" style="display:none">0</span>
-        <span class="sidebar-tooltip" data-i18n="tip-amigos">Amigos</span>
+        <span class="sb-lab" data-i18n="lab-amigos">Amigos</span>
       </button>
 
       <div class="sidebar-spacer"></div>
       <div class="sidebar-divider"></div>
       <button class="sidebar-btn" onclick="openAbout()" title="Quem Somos" data-i18n-title="tip-sobre">
         ℹ️
-        <span class="sidebar-tooltip" data-i18n="tip-sobre">Quem Somos</span>
+        <span class="sb-lab" data-i18n="lab-sobre">Sobre</span>
       </button>
     </div>
 
@@ -3375,7 +3329,7 @@
           <label class="field-label" style="margin-bottom:6px;display:block" data-i18n="lbl-modelo">Modelo</label>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn-ghost st-model-btn" data-model="classic" onclick="stSetModel('classic')"
-              style="flex:1;font-size:12px;min-width:120px;background:var(--y);color:#fff;border-color:var(--y)">
+              style="flex:1;font-size:12px;min-width:120px;background:var(--y);color:var(--bg);border-color:var(--y)">
               📊 Decomposição Clássica
             </button>
             <button class="btn-ghost st-model-btn" data-model="arima" onclick="stSetModel('arima')"
@@ -3974,56 +3928,7 @@
 
     <!-- PANEL: Importar -->
     <div class="panel" id="panel-importar">
-      <div class="card">
-        <div class="card-title" data-i18n="imp-dados">📂 Importar Dados</div>
-        <div class="drop-zone" id="drop-zone"
-          ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
-          onclick="document.getElementById('file-input').click()">
-          <div class="drop-icon">📎</div>
-          <div class="drop-text" data-i18n="imp-drop-text">Arraste seu arquivo aqui ou clique para selecionar</div>
-          <div class="drop-subtext" data-i18n="imp-drop-sub">Suporta .xlsx, .xls, .csv</div>
-        </div>
-        <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="onFileSelect(event)">
-
-        <div style="margin-top:20px">
-          <div class="field-label" style="margin-bottom:6px" data-i18n="imp-url-label">Importar via URL (CSV público ou Google Sheets)</div>
-          <div class="url-row">
-            <input class="url-input" type="url" id="import-url" placeholder="https://docs.google.com/spreadsheets/... ou URL do CSV" data-i18n-placeholder="imp-url-placeholder">
-            <button class="btn-primary" onclick="importURL()" data-i18n="btn-imp-url">Importar</button>
-          </div>
-        </div>
-
-        <div id="import-preview" style="display:none;margin-top:20px">
-          <div class="field-label" style="margin-bottom:8px" data-i18n="imp-preview-label">Pré-visualização — selecione as colunas X e Y:</div>
-          <div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">
-            <div>
-              <label class="field-label" data-i18n="imp-col-x">Coluna X (independente)</label>
-              <select class="data-input" id="col-x" style="min-width:140px" onchange="updateImportStats()"></select>
-            </div>
-            <div>
-              <label class="field-label" data-i18n="imp-col-y">Coluna Y (dependente)</label>
-              <select class="data-input" id="col-y" style="min-width:140px" onchange="updateImportStats()"></select>
-            </div>
-          </div>
-          <div class="preview-wrap" id="preview-tbl"></div>
-
-          <!-- Estatísticas descritivas -->
-          <div id="import-stats" style="display:none">
-            <div class="import-section-label" data-i18n="imp-stats-label">Estatísticas dos dados</div>
-            <div id="import-stat-strip" class="import-stat-strip"></div>
-            <div id="import-stat-table"></div>
-
-            <!-- Sugestões de modelos -->
-            <div class="import-section-label" style="margin-top:20px" data-i18n="imp-suggestions-label">Modelos sugeridos para seus dados</div>
-            <div id="import-suggestions"></div>
-          </div>
-
-          <div style="margin-top:16px;display:flex;gap:8px">
-            <button class="btn-primary" onclick="confirmImport()" data-i18n="btn-importar">✓ Importar para análise</button>
-            <button class="btn-ghost" onclick="cancelImport()" data-i18n="btn-cancelar">Cancelar</button>
-          </div>
-        </div>
-      </div>
+      <div id="md-root"></div>
     </div>
 
     <!-- PANEL: Histórico -->
@@ -4159,6 +4064,8 @@
           <button class="btn-primary" style="width:100%" data-i18n="mf-lock-btn" onclick="document.getElementById('auth-overlay').classList.remove('hidden')">Fazer login</button>
         </div>
       </div>
+
+      <div style="margin-bottom:12px"><button class="btn-ghost" onclick="openMeusDados('mercado')" data-i18n="mf-to-base">📂 Levar séries para Meus dados</button></div>
 
       <!-- Seletor de fonte de dados -->
       <div class="yf-view-tabs" style="margin-bottom:16px">
@@ -6831,8 +6738,16 @@ window.openCurso = openCurso;
       'reg-obs':'📊 Observado e previsto',
       /* sidebar tooltips */
       'tip-guia':       'Início e guia',
-      'tip-importar':   'Importar',
+      'lab-guia': 'Início',
+      'lab-importar': 'Dados',
+      'lab-mercado': 'Mercado',
+      'lab-historico': 'Histórico',
+      'lab-compartilhar': 'Compartilhar',
+      'lab-amigos': 'Amigos',
+      'lab-sobre': 'Sobre',
+      'tip-importar':   'Meus dados',
       'tip-mercado':    'Mercado Financeiro',
+      'mf-to-base':     '📂 Levar séries para Meus dados',
       'tip-historico':  'Histórico',
       'tip-compartilhar':'Compartilhar',
       'tip-amigos':     'Amigos',
@@ -7027,15 +6942,6 @@ window.openCurso = openCurso;
       'reg-tbl':        '📐 Tabela de Resultados',
       'reg-lambda':     '🔬 Efeito do λ nos Coeficientes',
       /* import */
-      'imp-dados':           '📂 Importar Dados',
-      'imp-drop-text':       'Arraste seu arquivo aqui ou clique para selecionar',
-      'imp-drop-sub':        'Suporta .xlsx, .xls, .csv',
-      'imp-url-label':       'Importar via URL (CSV público ou Google Sheets)',
-      'imp-url-placeholder': 'https://docs.google.com/spreadsheets/... ou URL do CSV',
-      'btn-imp-url':         'Importar',
-      'imp-preview-label':   'Pré-visualização — selecione as colunas X e Y:',
-      'imp-col-x':           'Coluna X (independente)',
-      'imp-col-y':           'Coluna Y (dependente)',
       /* config titles */
       'cfg-linear':     'Configuração da análise',
       'cfg-multipla':   'Configuração — Regressão Múltipla',
@@ -7262,9 +7168,6 @@ window.openCurso = openCurso;
       'share-metric-acuracia':  'Acurácia',
       'share-metric-grau':      'Grau',
       'share-metric-tendencia': 'Tendência',
-      'imp-stats-label':    'Estatísticas dos dados',
-      'imp-suggestions-label':'Modelos sugeridos para seus dados',
-      'btn-importar':       '✓ Importar para análise',
       'btn-cancelar':       'Cancelar',
       /* mercado financeiro */
       'mf-yf-titulo':       'Mercado Financeiro',
@@ -7678,8 +7581,16 @@ window.openCurso = openCurso;
       'reg-obs':'📊 Observed and predicted',
       /* sidebar tooltips */
       'tip-guia':       'Home and guide',
-      'tip-importar':   'Import',
+      'lab-guia': 'Home',
+      'lab-importar': 'Data',
+      'lab-mercado': 'Market',
+      'lab-historico': 'History',
+      'lab-compartilhar': 'Share',
+      'lab-amigos': 'Friends',
+      'lab-sobre': 'About',
+      'tip-importar':   'My data',
       'tip-mercado':    'Financial Market',
+      'mf-to-base':     '📂 Take series to My data',
       'tip-historico':  'History',
       'tip-compartilhar':'Share',
       'tip-amigos':     'Friends',
@@ -7874,15 +7785,6 @@ window.openCurso = openCurso;
       'reg-tbl':        '📐 Results Table',
       'reg-lambda':     '🔬 λ Effect on Coefficients',
       /* import */
-      'imp-dados':           '📂 Import Data',
-      'imp-drop-text':       'Drag your file here or click to select',
-      'imp-drop-sub':        'Supports .xlsx, .xls, .csv',
-      'imp-url-label':       'Import via URL (public CSV or Google Sheets)',
-      'imp-url-placeholder': 'https://docs.google.com/spreadsheets/... or CSV URL',
-      'btn-imp-url':         'Import',
-      'imp-preview-label':   'Preview — select X and Y columns:',
-      'imp-col-x':           'X Column (independent)',
-      'imp-col-y':           'Y Column (dependent)',
       /* config titles */
       'cfg-linear':     'Analysis configuration',
       'cfg-multipla':   'Configuration — Multiple Regression',
@@ -8109,9 +8011,6 @@ window.openCurso = openCurso;
       'share-metric-acuracia':  'Accuracy',
       'share-metric-grau':      'Degree',
       'share-metric-tendencia': 'Trend',
-      'imp-stats-label':    'Data statistics',
-      'imp-suggestions-label':'Suggested models for your data',
-      'btn-importar':       '✓ Import for analysis',
       'btn-cancelar':       'Cancel',
       /* financial market */
       'mf-yf-titulo':       'Financial Market',
@@ -8536,6 +8435,7 @@ window.openCurso = openCurso;
     window.friendsRerender?.();
     window.baseRerender?.();
     window.fluxoRerender?.();
+    if (document.getElementById('panel-importar').classList.contains('active')) window.switchTab('importar', document.getElementById('btn-dados'));
     window.compareRerender?.();
     window.linearSimpleRerender?.();
     window.linearMultipleRerender?.();
@@ -8574,6 +8474,14 @@ window.openCurso = openCurso;
     var d=document.getElementById('seg-credito');
     if(d) d.classList.toggle('on',panel==='credito');
   }
+  // Celular: os quatro módulos num menu; o botão mostra onde a pessoa está
+  var nav=document.getElementById('topbar-seg'), mb=document.getElementById('mod-btn');
+  window.modMenu=function(on){ on=on===undefined?!nav.classList.contains('open'):on; nav.classList.toggle('open',on); mb.setAttribute('aria-expanded',on); };
+  function modName(){ var a=nav.querySelector('.on'); document.getElementById('mod-name').textContent=a?a.textContent:(document.documentElement.lang.indexOf('en')===0?'Modules':'Módulos'); }
+  new MutationObserver(modName).observe(nav,{subtree:true,attributes:true,attributeFilter:['class'],childList:true,characterData:true});
+  new MutationObserver(modName).observe(document.documentElement,{attributes:true,attributeFilter:['lang']}); modName();
+  document.addEventListener('click',function(e){ if(!e.target.closest('#mod-btn')) window.modMenu(false); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') window.modMenu(false); });
   var mode='m';
   window.addEventListener('eco-mode',function(ev){ mode=ev.detail; var p=document.querySelector('.panel.active'); if(p&&p.id) sync(p.id.replace('panel-','')); });
   window.segGo=function(seg){

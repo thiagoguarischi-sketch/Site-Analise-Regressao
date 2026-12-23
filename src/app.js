@@ -15,6 +15,7 @@ import './ui/credito.js';       // aba Risco de Crédito (PD e validação)
 import { modelReport } from './ui/relatorioModelos.js';
 import { cmpExportCSV } from './ui/comparar.js';
 import { initFluxo } from './ui/fluxo.js';
+import { initMeusDados, openMeusDados } from './ui/meusDados.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -22,8 +23,6 @@ import { isAuthenticated } from './services/supabaseService.js';
 
 import {
   initRows, addRow, addRowTop, clearRows, setRows, getData, updateCount, loadExample,
-  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, confirmImport, importTo, cancelImport,
-  updateImportStats,
 } from './ui/forms.js';
 
 import { viewAnalysis, closeModal, editAnalysis, deleteAnalysis as deleteAnalysisModal } from './ui/modals.js';
@@ -84,10 +83,6 @@ function toggleTheme() {
   rethemeCharts();
 }
 
-function confirmImportWrapper() {
-  return confirmImport(switchTab);
-}
-
 function clearRowsWrapper() {
   return clearRows(hideResults);
 }
@@ -104,8 +99,7 @@ Object.assign(window, {
 
   // Linear simples — formulário e import
   initRows, addRow, addRowTop, clearRows: clearRowsWrapper, setRows, getData, updateCount, loadExample,
-  onDragOver, onDragLeave, onDrop, onFileSelect, importURL, importTo, modelReport, cmpExportCSV,
-  confirmImport: confirmImportWrapper, cancelImport, updateImportStats,
+  modelReport, cmpExportCSV, openMeusDados,
 
   // Modal/histórico
   viewAnalysis, closeModal, editAnalysis, deleteAnalysis,
@@ -258,5 +252,6 @@ document.addEventListener('DOMContentLoaded', () => {
   rrInitRows();
   varInitRows();
   initFluxo();
+  initMeusDados();
   tryRestoreSession();
 });

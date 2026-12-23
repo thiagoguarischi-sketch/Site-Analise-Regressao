@@ -101,7 +101,7 @@ export function stSetModel(model) {
   document.querySelectorAll('.st-model-btn').forEach(b => {
     const active = b.dataset.model === model;
     b.style.background = active ? 'var(--y)' : '';
-    b.style.color = active ? '#fff' : '';
+    b.style.color = active ? 'var(--bg)' : '';
     b.style.borderColor = active ? 'var(--y)' : '';
   });
   document.getElementById('st-classic-params').style.display = model === 'classic' ? 'grid' : 'none';
