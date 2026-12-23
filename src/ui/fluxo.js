@@ -68,7 +68,7 @@ function drawBar(panel) {
   let bar = p.querySelector(':scope > .res-bar');
   if (!bar) { bar = document.createElement('div'); bar.className = 'card res-bar'; runCard(panel).before(bar); }
   const jump = list.map((s, i) => `<button type="button" data-jump="${i}">${s.t}</button>`).join(''), edit = `<button type="button" class="res-edit" data-fold>${open ? L('Recolher dados', 'Hide data') : L('✏️ Editar dados', '✏️ Edit data')}</button>`;
-  bar.innerHTML = `<div class="res-what">${describe(panel)}</div><div class="res-nav">${edit}${jump}</div>`;
+  bar.innerHTML = `<div class="res-what">${describe(panel)}</div><div class="res-nav"><button type="button" class="cel-only" data-full>${L('📊 Ver em tela cheia', '📊 View full screen')}</button>${edit}${jump}</div>`;
   $('res-float').innerHTML = `<div class="res-nav">${edit}${jump}</div>`;
 }
 function setFold(panel, on) { $(`panel-${panel}`).classList.toggle('folded', on); drawBar(panel); }

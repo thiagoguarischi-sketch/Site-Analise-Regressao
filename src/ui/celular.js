@@ -1,14 +1,14 @@
 // Celular: a tela inicial são as análises salvas, e cada uma abre em tela cheia para ler, não para montar.
 // Criar análise continua em "Nova". No computador nada disto aparece.
 import { chartsOf, canRecalc, coefTable, PANEL, recalc } from './recalculo.js';
-import { num, plainLines } from './conclusao.js';
+import { lastOf, num, plainLines } from './conclusao.js';
 import { savedBlock } from './conclusaoEco.js';
 import { detailPairs, kindName, loadAnalysis } from './modals.js';
 import { modelReport } from './relatorioModelos.js';
 import { sectionFor } from './historico.js';
 import { emptyHTML } from './vazio.js';
 import { showToast } from './notifications.js';
-import { deleteAnalysisRequest, duplicateAnalysis, fetchAnalyses, fetchAnalysis, patchAnalysis } from '../services/analysisService.js';
+import { deleteAnalysisRequest, duplicateAnalysis, fetchAnalyses, fetchAnalysis, getProject, patchAnalysis } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
 import { dec, esc, L } from '../core/utils.js';
 
@@ -129,21 +129,48 @@ const act = (k, i, t) => `<button type="button" data-v="${k}"><span aria-hidden=
 function drop() { charts.forEach(c => c.destroy()); charts = []; }
 function hide() { if (!visor?.classList.contains('open')) return; visor.classList.remove('open'); document.documentElement.classList.remove('cel-lock'); drop(); visor.innerHTML = ''; const b = document.querySelector(`.cel-card[data-id="${CSS.escape(cur?.id || '')}"]`); cur = null; b?.focus({ preventScroll: true }); }
 function shut() { hide(); if (pushed) { pushed = false; history.back(); } }
-export async function openVisor(id) {
+function build() {
   if (!visor) {
     visor = document.createElement('div'); visor.id = 'visor'; visor.setAttribute('role', 'dialog'); visor.setAttribute('aria-modal', 'true'); document.body.appendChild(visor);
     visor.addEventListener('click', onVisor);
     visor.addEventListener('scroll', e => { if (e.target.matches?.('.vz-car')) dots(e.target); }, true);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && visor.classList.contains('open') && !document.querySelector('#lens.open,#mr-overlay.open,#cel-sheet.open,#friend-pick-overlay.open')) shut(); });
   }
-  const a = list?.find(x => x.id === id); cur = { id, a };
-  if (!pushed) { history.pushState({ visor: id }, ''); pushed = true; }
+  if (!pushed) { history.pushState({ visor: 1 }, ''); pushed = true; }
   visor.classList.add('open'); document.documentElement.classList.add('cel-lock');
+}
+export async function openVisor(id) {
+  build();
+  const a = list?.find(x => x.id === id); cur = { id, a };
   visor.innerHTML = `${top(a)}<div class="vz-body"><div class="card"><i class="cel-wait"></i></div></div>`; visor.querySelector('[data-v=back]').focus();
   try { const r = await result(id, true); if (cur?.id !== id) return; cur = { id, ...r, a: { ...r.a, nome: a?.nome || r.a.nome } }; drawVisor(); }
   catch (e) { console.warn('visor:', e); if (cur?.id === id) visor.querySelector('.vz-body').innerHTML = `<div class="card"><p style="color:var(--acc);font-size:13px">${window.t('toast-load-analysis-err')}</p></div>`; }
 }
-const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${a ? `${kindName(a)} · ${when(a.created_at)}` : ''}</small></div><button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button></div>`;
+/* ───────── análise recém-calculada: mesma tela, ainda sem salvar ───────── */
+const TIPO = Object.fromEntries(Object.entries(PANEL).map(([t, p]) => [p, t]));
+const RUN = { nova: 'runRegression', multipla: 'runMultiple', logistica: 'runLogistic', polinomial: 'runPolynomial', serie: 'runSerie', quantilica: 'runQuantile', regularizada: 'runRegularized' };
+const PRE = { nova: '', multipla: 'm-', logistica: 'lg-', polinomial: 'po-', serie: 'st-', quantilica: 'qr-', regularizada: 'rr-' };
+const SAVE = { nova: 'saveAnalysis', multipla: 'mSaveAnalysis', logistica: 'lgSaveAnalysis', polinomial: 'poSaveAnalysis', serie: 'stSaveAnalysis', quantilica: 'qrSaveAnalysis', regularizada: 'rrSaveAnalysis' };
+const nameIn = p => $(`${PRE[p]}analysis-name`);
+function fresh(panel) { // o resultado da aba no formato de uma análise salva
+  const r = lastOf[panel], lx = r.labelX ?? r.lx, ly = r.labelY ?? r.ly;
+  return { nome: nameIn(panel).value.trim() || L('Análise', 'Analysis'), tipo: TIPO[panel], label_x: lx, label_y: ly, created_at: new Date().toISOString(),
+    dados: { ...r, labelX: r.names ? r.names.join(', ') : lx, labelY: ly, modelo: r.model, varNames: r.varNames || r.names, n: r.n ?? r.T ?? (r.Y || r.ys || r.values || []).length,
+      ...(panel === 'quantilica' ? { quantisSalvos: r.taus.map(t => ({ tau: t, ...r.quantileResults[t] })) } : {}) } };
+}
+export function openFresh(panel) {
+  if (!lastOf[panel]) return;
+  hush(); build(); cur = { id: null, fresh: panel, a: fresh(panel), x: { kind: panel, res: lastOf[panel] } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
+}
+// Salvou (por aqui ou pela aba): a tela vira a da análise salva, sem recalcular
+function onSaved({ detail: d }) {
+  if (!mq.matches || !d.id) return;
+  const p = PANEL[d.tipo], x = p && lastOf[p] && { kind: p, res: lastOf[p] }, a = { ...d, created_at: new Date().toISOString() };
+  if (x) got.set(d.id, Promise.resolve({ a, x, err: '' }));
+  if (cur?.fresh && cur.fresh === p) { cur = { id: d.id, a, x, err: '' }; drawVisor(); }
+  if (document.querySelector(`#panel-${FEED}.active`)) feed(); // nas outras abas, a lista se refaz ao entrar
+}
+const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${!a ? '' : cur.fresh ? `${kindName(a)} · <em>${L('não salva', 'not saved')}</em>` : `${kindName(a)} · ${when(a.created_at)}`}</small></div>${cur.fresh ? '' : `<button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button>`}</div>`;
 function drawVisor() {
   const { a, x, err } = cur, l = linesOf(cur), kv = detailPairs(a), y = visor.querySelector('.vz-body')?.scrollTop || 0; drop();
   visor.setAttribute('aria-label', a.nome);
@@ -157,7 +184,7 @@ function drawVisor() {
     ${k.length ? `<div class="vz-kpi">${k.map(([t, v]) => `<div class="metric"><div class="metric-val">${esc(v)}</div><div class="metric-lab">${esc(t)}</div></div>`).join('')}</div>` : ''}
     ${open && a.tipo !== 'relatorio' ? `<p class="vz-note">${L('Toque em "Abrir" para ver a análise completa.', 'Tap "Open" to see the full analysis.')}</p>` : ''}
     <details class="card vz-all"${x || l.length ? '' : ' open'}><summary>${L('Todos os números', 'All the numbers')}</summary>${x ? coefTable(x).replace('<table>', '<div class="tbl-wrap"><table class="data-table">').replace('</table>', '</table></div>') : ''}${kv.filter(p => !(x && /^β/.test(p[0]))).map(p => `<div class="modal-row"><span class="modal-row-key">${esc(p[0])}</span><span class="modal-row-val">${esc(p[1])}</span></div>`).join('')}</details></div>
-    <div class="vz-bar">${['relatorio', 'construtor'].includes(a.tipo) ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : L('Editar', 'Edit'))}</div>`;
+    <div class="vz-bar">${cur.fresh ? act('save', '💾', L('Salvar', 'Save')) : ['relatorio', 'construtor'].includes(a.tipo) ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : cur.fresh ? L('Dados', 'Edit data') : L('Editar', 'Edit'))}</div>`;
   ch.forEach((c, i) => { try { charts.push(c.go(`vz-c${i}`)); } catch (e) { console.warn('gráfico:', c.t, e); $(`vz-c${i}`)?.closest('section').remove(); } });
   const car = visor.querySelector('.vz-car'); if (car) dots(car);
   visor.querySelector('.vz-body').scrollTop = y;
@@ -166,10 +193,17 @@ const at = car => Math.round(car.scrollLeft / car.clientWidth);
 function dots(car) { const s = car.parentElement.querySelector('.vz-dots span'), n = car.children.length, i = at(car); if (!s) return; const t = `${i + 1} ${L('de', 'of')} ${n}`; if (s.textContent !== t) s.textContent = t; s.previousElementSibling.disabled = i === 0; s.nextElementSibling.disabled = i === n - 1; }
 async function onVisor(e) {
   const b = e.target.closest('[data-v]'); if (!b || !cur) return;
-  const k = b.dataset.v, { a, id, x } = cur;
+  const k = b.dataset.v, { a, id, x, fresh: panel } = cur;
   if (k === 'back') return shut();
   if (k === 'prev' || k === 'next') { const c = visor.querySelector('.vz-car'); c.scrollTo({ left: (at(c) + (k === 'next' ? 1 : -1)) * c.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (!a?.dados) return; // ainda carregando
+  if (panel) {
+    const p = getProject();
+    if (k === 'save') ask(L('Nome da análise', 'Analysis name'), a.nome, 120, async v => { if (!v) throw new Error(L('Escreva um nome.', 'Enter a name.')); nameIn(panel).value = v; await window[SAVE[panel]](); }, [], p ? L(`Entra no projeto ${p}.`, `Goes into project ${p}.`) : '');
+    else if (k === 'report') modelReport(panel);
+    else { shut(); if (k === 'pred') toPred(panel); else { const f = $(`panel-${panel}`); if (f.classList.contains('folded')) f.querySelector('.res-bar [data-fold]').click(); scrollTo(0, 0); } }
+    return;
+  }
   if (k === 'send') return sheet(L('Enviar análise', 'Send analysis'), [
     ['👥', L('Para um amigo do Slope', 'To a Slope friend'), () => window.openShareWithFriendModal(id)],
     ['📋', L('Copiar resumo em texto', 'Copy text summary'), () => window.copyShareText(id)],
@@ -182,14 +216,17 @@ async function onVisor(e) {
   b.disabled = true;
   try {
     if (k === 'report') modelReport({ name: a.nome, one: true, secs: [await sectionFor(a, x)], id: [] });
-    else { shut(); await loadAnalysis(a); scrollTo(0, 0); if (k === 'pred') setTimeout(() => $({ nova: 'pred-x', multipla: 'm-px-0', logistica: 'lg-px-0', polinomial: 'po-pred-x', quantilica: 'qr-pred-x', regularizada: 'rr-px-0' }[x.kind])?.closest('.card')?.scrollIntoView({ block: 'start' }), 500); }
+    else { shut(); await loadAnalysis(a); scrollTo(0, 0); if (k === 'pred') toPred(x.kind); }
   } catch (err) { console.error('visor:', err); showToast(window.t('toast-load-analysis-err'), 'err'); } finally { b.disabled = false; }
 }
+const toPred = kind => setTimeout(() => { const c = $({ nova: 'pred-x', multipla: 'm-px-0', logistica: 'lg-px-0', polinomial: 'po-pred-x', quantilica: 'qr-pred-x', regularizada: 'rr-px-0' }[kind])?.closest('.card'); if (c) scrollTo({ top: scrollY + c.getBoundingClientRect().top - 64 }); }, 500);
 function change(id, f) { const i = list?.find(z => z.id === id); if (i) f(i); if (cur?.id === id && cur.a !== i) f(cur.a); got.get(id)?.then(r => f(r.a), () => {}); if (cur?.id === id) drawVisor(); if (list) drawFeed(); window.loadHistory(); }
 
 /* ───────── folha de opções ───────── */
 let sh;
+const hush = () => $('toast').classList.remove('show'); // o aviso não pode cobrir os botões
 function folha(html, name) {
+  hush();
   if (!sh) {
     sh = document.createElement('div'); sh.id = 'cel-sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); document.body.appendChild(sh);
     sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-x]')) closeSheet(); });
@@ -203,10 +240,10 @@ function sheet(name, items) {
   folha(items.map(([i, t, , bad, n], j) => `<button type="button" class="cs-i${bad ? ' bad' : ''}" data-j="${j}"><span aria-hidden="true">${i}</span>${esc(t)}${n ? `<em>${esc(n)}</em>` : ''}</button>`).join(''), name);
   sh.querySelectorAll('[data-j]').forEach(b => b.addEventListener('click', () => { closeSheet(); guard(items[b.dataset.j][2]); })); sh.querySelector('button').focus();
 }
-function ask(label, value, max, go, options = []) {
-  folha(`<form><input type="text" class="cel-find" maxlength="${max}" value="${esc(value)}" aria-label="${esc(label)}" list="cs-dl"><datalist id="cs-dl">${options.map(o => `<option value="${esc(o)}">`).join('')}</datalist><button type="submit" class="btn-primary">${L('Salvar', 'Save')}</button></form>`, label);
+function ask(label, value, max, go, options = [], hint = '') {
+  folha(`<form><input type="text" class="cel-find" maxlength="${max}" value="${esc(value)}" aria-label="${esc(label)}" list="cs-dl"><datalist id="cs-dl">${options.map(o => `<option value="${esc(o)}">`).join('')}</datalist>${hint ? `<p class="hist-count">${esc(hint)}</p>` : ''}<button type="submit" class="btn-primary">${L('Salvar', 'Save')}</button></form>`, label);
   const f = sh.querySelector('form'), i = f.querySelector('input'); i.focus(); i.select();
-  f.addEventListener('submit', e => { e.preventDefault(); guard(async () => { await go(i.value.trim()); closeSheet(); }); });
+  f.addEventListener('submit', e => { e.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; guard(async () => { await go(i.value.trim()); closeSheet(); }).finally(() => { b.disabled = false; }); });
 }
 
 /* ───────── barra de baixo ───────── */
@@ -231,7 +268,7 @@ export function startPhone(draft) {
   window.switchTab(FEED, $('cel-feed')); return true;
 }
 
-const STYLE = `.cel-nav,#cel-start{display:none}
+const STYLE = `.cel-nav,#cel-start,.cel-only{display:none!important}.vz-top em{font-style:normal;color:var(--acc2)}
 .cel-h{font-size:22px;margin:0 0 14px;color:var(--txt)}.cel-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 14px;padding:0 14px}.cel-chips::-webkit-scrollbar{display:none}.cel-chips .base-chip{flex:none;padding:8px 14px;font-size:13px}
 .cel-find{width:100%;background:var(--bg3);border:1px solid var(--brd2);border-radius:10px;color:var(--txt);padding:11px 13px;font:15px inherit;font-family:inherit;margin-bottom:12px}
 .cel-card{display:block;width:100%;text-align:left;background:var(--bg2);border:1px solid var(--brd);border-radius:var(--r-card);box-shadow:var(--shadow-card);padding:15px 16px;margin-bottom:12px;color:var(--txt);font-family:inherit;cursor:pointer}
@@ -253,7 +290,7 @@ html.cel-lock,html.cel-lock body{overflow:hidden}
 #cel-sheet{position:fixed;inset:0;z-index:910;background:rgba(0,0,0,.6);display:none;align-items:flex-end}#cel-sheet.open{display:flex}.cs-box{width:100%;max-height:85dvh;overflow:auto;background:var(--bg2);border:1px solid var(--brd2);border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
 .cs-t{margin:0 4px 8px!important;overflow-wrap:anywhere}.cs-i{display:flex;align-items:center;gap:14px;min-height:48px;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--txt);font:15px inherit;font-family:inherit;text-align:left;cursor:pointer}.cs-i:active{background:var(--bg3)}.cs-i.bad{color:var(--acc)}.cs-i em{margin-left:auto;font-style:normal;font-size:12px;background:var(--x);color:#fff;border-radius:10px;padding:2px 8px}
 .cs-box .btn-ghost,.cs-box .btn-primary{width:100%;padding:12px;margin-top:6px}
-@media(max-width:640px){#panel-analises{padding:0 14px}#cel-start{display:block;padding:0 14px}#sidebar>:not(.cel-nav):not(#btn-yahoo){display:none}.cel-nav{display:flex}#cel-feed{order:1}#cel-new{order:2}#btn-yahoo{order:3}#cel-more{order:4}#toast{z-index:1000}#sidebar .sb-lab{font-size:11px}#toast{z-index:1000}}
+@media(max-width:640px){#panel-analises{padding:0 14px}#cel-start{display:block!important;padding:0 14px}.res-nav .cel-only{display:inline-block!important;background:rgba(124,131,253,.18);border-color:var(--x)}#sidebar>:not(.cel-nav):not(#btn-yahoo){display:none}.cel-nav{display:flex!important}#cel-feed{order:1}#cel-new{order:2}#btn-yahoo{order:3}#cel-more{order:4}#toast{z-index:1000}#sidebar .sb-lab{font-size:11px}#toast{z-index:1000}}
 @media(max-width:640px) and (hover:none){#sidebar .sidebar-btn:not(.active):hover{background:none}}`;
 
 export function initCelular() {
@@ -276,6 +313,15 @@ export function initCelular() {
   window.switchTab = (panel, btn) => { if (panel === FEED && !mq.matches) { panel = 'guia'; btn = $('btn-guia'); } const r = sw(panel, btn); if (panel === FEED) feed(); return r; };
   document.addEventListener('slope:tab', e => mark(e.detail)); // vale também para quem abre a aba por dentro
   const view = window.viewAnalysis; window.viewAnalysis = id => (mq.matches ? openVisor(id) : view(id));
+  // Gerar análise no celular leva direto à tela de leitura. Desfazer refaz a conta, mas fica onde a pessoa está
+  let stay = false;
+  document.addEventListener('click', e => { if (e.target.closest('.toast-act')) { stay = true; setTimeout(() => { stay = false; }, 500); } }, true);
+  for (const [panel, fn] of Object.entries(RUN)) {
+    const run = window[fn];
+    window[fn] = async (...a) => { const was = lastOf[panel], quiet = stay; stay = false; const r = await run(...a); if (mq.matches && !quiet && lastOf[panel] && lastOf[panel] !== was && document.querySelector(`#panel-${panel}.active`)) openFresh(panel); return r; };
+  }
+  document.addEventListener('click', e => { if (e.target.closest('[data-full]')) openFresh(document.querySelector('.panel.active').id.slice(6)); });
+  document.addEventListener('slope:saved', onSaved);
   addEventListener('popstate', () => { pushed = false; closeSheet(); hide(); });
   mq.addEventListener('change', () => { const a = document.querySelector('.panel.active')?.id.slice(6); if (mq.matches) mark(a); else { if (visor?.classList.contains('open')) shut(); closeSheet(); if (a === FEED) window.switchTab('guia', $('btn-guia')); } });
   window.addEventListener('slope:lang', () => { labels(); if (document.querySelector(`#panel-${FEED}.active`)) { if (list) drawFeed(); else feed(); } if (cur?.a?.dados) drawVisor(); });

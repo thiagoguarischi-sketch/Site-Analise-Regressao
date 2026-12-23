@@ -11,7 +11,10 @@ export const setOnSave = fn => { onSave = fn; };
 export async function saveAnalysisRequest(payload, project) {
   payload = { ...payload, dados: { ...payload.dados, ...onSave?.(payload) } };
   const p = project || getProject();
-  return apiRequest('/save-analysis', 'POST', p ? { ...payload, dados: { ...payload.dados, projeto: p } } : payload);
+  if (p) payload = { ...payload, dados: { ...payload.dados, projeto: p } };
+  const r = await apiRequest('/save-analysis', 'POST', payload);
+  document.dispatchEvent(new CustomEvent('slope:saved', { detail: { ...payload, id: r?.id } }));
+  return r;
 }
 
 // Projeto atual: o que for salvo entra nele. Só a escolha fica no navegador; o projeto em si está na conta.

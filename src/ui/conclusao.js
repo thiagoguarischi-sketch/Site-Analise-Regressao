@@ -160,7 +160,9 @@ const RULES = {
 export function plainLines(kind, res) { try { return RULES[kind](res); } catch (e) { console.warn('conclusão:', e); return []; } }
 
 // Cartão no topo do bloco de resultados. Uma falha aqui nunca derruba a análise.
+export const lastOf = {}; // último resultado desenhado em cada aba (o celular o mostra em tela cheia)
 export function plainCard(kind, res, boxId) {
+  lastOf[kind] = res;
   const box = document.getElementById(boxId);
   if (!box) return;
   box.querySelector(':scope > .plain-card')?.remove();
