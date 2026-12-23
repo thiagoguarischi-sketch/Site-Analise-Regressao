@@ -1,5 +1,8 @@
 // Compartilhamento de análises: gera links, resumos em texto e pré-visualização.
 
+import { closeSheet, folha, guard } from './folha.js';
+import { forgetOpen } from './salvar.js';
+import { cancelLink, createLink } from '../services/analysisService.js';
 import { loadCreditAnalysis, creditSummary } from './credito.js';
 import { fetchAnalyses, fetchAnalysis, fixPF } from '../services/analysisService.js';
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
@@ -29,8 +32,10 @@ const VALID_TIPOS = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 
 
 // Crédito: compartilha só o modelo agregado, nunca os dados dos clientes.
 function _shareDados(a) {
-  if (a.tipo !== 'risco_credito' || !a.dados) return a.dados;
-  const { columns, ...rest } = a.dados;
+  if (!a.dados) return a.dados;
+  const { projeto, linkPublico, ...dados } = a.dados;
+  if (a.tipo !== 'risco_credito') return dados;
+  const { columns, ...rest } = dados;
   return rest;
 }
 
@@ -111,7 +116,7 @@ function _renderShareCard(a) {
         </div>
       </div>
       <div class="share-actions">
-        <button class="share-btn" onclick="copyShareLink('${id}')">${window.t('share-btn-link')}</button>
+        <button class="share-btn" onclick="copyShareLink('${id}')">${d.linkPublico ? L('🔗 Link ativo', '🔗 Active link') : L('🔗 Criar link', '🔗 Create link')}</button>
         <button class="share-btn" onclick="copyShareText('${id}')">${window.t('share-btn-summary')}</button>
         <button class="share-btn" style="color:var(--y);border-color:rgba(0,212,160,.35)" onclick="openShareWithFriendModal('${id}')">${window.t('share-btn-friend')}</button>
         <button class="share-btn share-btn-preview" onclick="previewShareCard('${id}')">${window.t('share-btn-preview')}</button>
@@ -142,16 +147,38 @@ async function _copy(text, msg) {
   showToast(msg, 'ok');
 }
 
+// Link curto: o código fica na análise, na conta. Quem abre lê sem conta; cancelar o código fecha o link.
+const _isLocal = () => /^(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+function _markLink(a, t) {
+  const set = i => { if (i) i.dados = { ...i.dados, linkPublico: t || undefined }; };
+  set(a); const i = _analyses.find(x => x.id === a.id); if (i !== a) set(i);
+  document.dispatchEvent(new CustomEvent('slope:link', { detail: { id: a.id, token: t } }));
+  if (document.querySelector('#panel-compartilhar.active')) shareRerender();
+}
+function _linkSheet(a, token) {
+  const url = `${location.origin}${location.pathname}#ver=${token}`, box = folha(`<input type="text" class="cel-find" readonly value="${esc(url)}" aria-label="Link">
+    <p class="hist-count">${/^(localhost|127\.|\[)/.test(location.hostname) ? L('O site ainda está só no seu computador: este link abre apenas nele. Depois de publicado, os links abrem em qualquer lugar.', 'The site still runs only on your computer: this link opens only there. Once published, links open anywhere.') : _isLocal() ? L('Este link abre em aparelhos da mesma rede, com o modo celular ligado. Depois de publicado, os links abrem em qualquer lugar.', 'This link opens on devices in the same network, with phone mode on. Once published, links open anywhere.') : L('Quem tiver o link vê esta análise, sem precisar de conta.', 'Anyone with the link can view this analysis, no account needed.')}</p>
+    <button type="button" class="btn-primary" data-l="copy">${L('Copiar link', 'Copy link')}</button>${navigator.share ? `<button type="button" class="btn-ghost" data-l="share">${L('Enviar por outro aplicativo', 'Send with another app')}</button>` : ''}
+    <button type="button" class="btn-ghost" data-l="off" style="color:var(--acc)">${L('Cancelar o link', 'Cancel the link')}</button>`, L('Link da análise', 'Analysis link'));
+  const act = {
+    copy: async () => { await _copy(url, window.t('share-toast-link')); closeSheet(); },
+    share: async () => { try { await navigator.share({ title: a.nome, url }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') throw e; } },
+    off: async () => { await cancelLink(a.id); _markLink(a, ''); closeSheet(); showToast(L('Link cancelado. Ele não abre mais.', 'Link canceled. It no longer opens.'), 'ok'); },
+  };
+  box.querySelector('input').addEventListener('focus', e => e.target.select());
+  box.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => guard(act[b.dataset.l]))); box.querySelector('[data-l=copy]').focus();
+}
 export async function copyShareLink(id) {
   const a = await _full(id);
   if (!a) return;
-  try {
-    const url = _buildShareUrl(a);
-    _copy(url, window.t('share-toast-link'));
-  } catch {
-    showToast(window.t('share-toast-link-err'), 'err');
-  }
+  if (a.dados?.linkPublico) { _linkSheet(a, a.dados.linkPublico); return; }
+  const data = a.tipo === 'risco_credito' ? L('Os dados dos clientes não vão junto.', 'Customer data is not included.') : a.tipo === 'construtor' ? L('As linhas da base não vão junto.', 'The dataset rows are not included.') : L('Os números que você usou vão junto, para os gráficos funcionarem.', 'The numbers you used are included so the charts work.');
+  const b = folha(`<p class="hist-count">${L('Quem tiver o link vê a conclusão, os gráficos e os números, sem precisar de conta.', 'Anyone with the link sees the conclusion, charts and numbers, no account needed.')} ${data} ${L('Você pode cancelar quando quiser.', 'You can cancel it at any time.')}</p><button type="button" class="btn-primary" data-l="new">${L('Criar link', 'Create link')}</button>`, L('Criar um link?', 'Create a link?')).querySelector('[data-l=new]');
+  b.focus();
+  b.addEventListener('click', () => { b.disabled = true; guard(async () => { const t = await createLink(id); _markLink(a, t); _linkSheet(a, t); }).finally(() => { b.disabled = false; }); });
 }
+// Análise recebida por link: carrega na aba dela (e pede login antes, se preciso)
+export function openIncoming(a) { _incomingShared = _sanitizeSharedAnalysis(a); triggerLoadShared(); }
 
 export async function copyShareText(id) {
   const a = await _full(id);
@@ -168,7 +195,7 @@ export async function previewShareCard(id) {
 
 export function copyOverlayLink() {
   if (!_overlayAnalysis) return;
-  _copy(_buildShareUrl(_overlayAnalysis), window.t('share-overlay-link'));
+  copyShareLink(_overlayAnalysis.id);
 }
 
 export function copyOverlayText() {
@@ -354,19 +381,6 @@ export async function deleteReceivedShare(shareId, btn) {
 
 // ── Geração de conteúdo ──
 
-function _buildShareUrl(a) {
-  const payload = {
-    nome: a.nome,
-    tipo: a.tipo,
-    dados: _shareDados(a),
-    label_x: a.label_x,
-    label_y: a.label_y,
-    created_at: a.created_at,
-  };
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-  return `${location.origin}${location.pathname}#share=${encoded}`;
-}
-
 function _buildTextSummary(a) {
   const d = a.dados || {};
   const tipoLabel = _tipoLabel(a);
@@ -471,7 +485,7 @@ function _openShareOverlay(a) {
     <div class="share-text-block">${esc(text)}</div>
 
     <div class="modal-actions">
-      <button class="btn-primary" style="flex:1;min-width:140px" onclick="copyOverlayLink()">🔗 ${window.t('share-btn-link').replace('🔗 ','')}</button>
+      <button class="btn-primary" style="flex:1;min-width:140px" onclick="copyOverlayLink()">🔗 ${L('Criar link', 'Create link')}</button>
       <button class="btn-ghost" style="flex:1;min-width:140px" onclick="copyOverlayText()">${window.t('share-overlay-text-btn')}</button>
       <button class="btn-ghost" onclick="closeShareOverlay()">${window.t('share-close')}</button>
     </div>
@@ -525,6 +539,7 @@ export async function checkPendingSharedAnalysis() {
 }
 
 async function _doLoadAnalysis(a) {
+  forgetOpen(a.tipo); // não é da conta: salvar cria uma nova
   if (a.tipo === 'simples')         await loadSimpleAnalysis(a);
   else if (a.tipo === 'multipla')   await loadMultipleAnalysis(a);
   else if (a.tipo === 'logistica')  await loadLogisticAnalysis(a);

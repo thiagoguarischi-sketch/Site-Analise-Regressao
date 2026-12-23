@@ -14,7 +14,7 @@ import { loadHistory, updateProfileStats } from './tables.js';
 import { loadShareList, checkSharedLink, checkPendingSharedAnalysis } from './share.js';
 import { loadFriendsPanel } from './friends.js';
 import { initRows } from './forms.js';
-import { startPhone } from './celular.js';
+import { checkPublicLink, startPhone } from './celular.js';
 
 let currentUser = null;
 
@@ -465,7 +465,7 @@ export async function changePw() {
 
 export async function tryRestoreSession() {
   spawnParticles();
-  checkSharedLink();
+  checkSharedLink(); checkPublicLink();
   const user = await getCurrentUser();
   const link = window.__authLink || {};
   if (link.error) {

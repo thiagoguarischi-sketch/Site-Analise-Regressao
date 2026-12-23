@@ -1,3 +1,4 @@
+const { randomBytes } = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 const { supabase: admin } = require('../middleware/auth');
 
@@ -10,7 +11,7 @@ function _client(accessToken) {
 }
 
 // Lista do histórico: só os números que os cartões mostram. As linhas de dados vêm ao abrir (getAnalysis).
-const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos', 'projeto', 'cols', 'fonte'];
+const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos', 'projeto', 'cols', 'fonte', 'linkPublico'];
 const NESTED = { ridge: 'r2', test: 'auc', train: 'auc' };
 const LIST_COLS = 'id, nome, tipo, label_x, label_y, created_at';
 const LIGHT_COLS = [LIST_COLS, ...LIGHT.map(k => `v_${k}:dados->${k}`), ...Object.entries(NESTED).map(([a, b]) => `v_${a}:dados->${a}->${b}`)].join(', ');
@@ -87,6 +88,45 @@ async function updateAnalysis(userId, id, { nome, projeto }) {
   if (error) throw error;
   return data.length > 0;
 }
+// Troca os dados de uma análise já salva. O projeto e o link público continuam os mesmos.
+async function replaceAnalysis(userId, id, { nome, tipo, label_x, label_y, dados }) {
+  const { data: old, error } = await admin.from('analises').select('tipo, dados').eq('id', id).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!old || old.tipo !== tipo) return false;
+  const keep = {}; for (const k of ['projeto', 'linkPublico']) if (old.dados?.[k]) keep[k] = old.dados[k];
+  const { data, error: err } = await admin.from('analises').update({ nome, label_x, label_y, dados: { ...dados, ...keep }, created_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId).select('id');
+  if (err) throw err;
+  return data.length > 0;
+}
+
+// Link público: um código sorteado, guardado na própria análise. Apagar o código cancela o link.
+const SHAREABLE = ['simples', 'multipla', 'logistica', 'polinomial', 'serie', 'quantilica', 'regularizada', 'risco_credito', 'construtor'];
+async function setLink(userId, id, on) {
+  const { data: a, error } = await admin.from('analises').select('tipo, dados').eq('id', id).eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  if (!a || (on && !SHAREABLE.includes(a.tipo))) return null;
+  if (on && a.dados?.linkPublico) return a.dados.linkPublico;
+  const { linkPublico: _, ...dados } = a.dados || {}, token = on ? randomBytes(18).toString('base64url') : '';
+  const { error: err } = await admin.from('analises').update({ dados: on ? { ...dados, linkPublico: token } : dados }).eq('id', id).eq('user_id', userId);
+  if (err) throw err;
+  return token;
+}
+const isToken = t => typeof t === 'string' && /^[A-Za-z0-9_-]{24}$/.test(t);
+async function byLink(token, cols = `${LIST_COLS}, dados`) {
+  if (!isToken(token)) return null;
+  const { data, error } = await admin.from('analises').select(cols).eq('dados->>linkPublico', token).limit(1);
+  if (error) throw error;
+  return data[0] || null;
+}
+// O que sai para quem tem o link: sem dono, projeto, origem dos dados, linhas de clientes nem texto do parecer
+async function getPublic(token) {
+  const a = await byLink(token);
+  if (!a || !SHAREABLE.includes(a.tipo)) return null;
+  const { projeto, linkPublico, fonte, columns, report, ...dados } = a.dados || {};
+  return { nome: a.nome, tipo: a.tipo, label_x: a.label_x, label_y: a.label_y, created_at: a.created_at, dados };
+}
+const linkExists = async token => !!await byLink(token, 'id');
+
 const withProject = (dados, projeto) => { const { projeto: _, ...rest } = dados || {}; return projeto ? { ...rest, projeto } : rest; };
 
 // Troca o nome do projeto em tudo que está nele; sem nome novo, só desfaz o grupo
@@ -122,4 +162,4 @@ async function deleteAnalysis(userId, analysisId, accessToken) {
   if (error) throw error;
 }
 
-module.exports = { listAnalyses, getAnalysis, getAnalyses, countAnalyses, saveAnalysis, updateAnalysis, renameProject, deleteAnalysis };
+module.exports = { listAnalyses, getAnalysis, getAnalyses, countAnalyses, saveAnalysis, updateAnalysis, replaceAnalysis, setLink, getPublic, linkExists, renameProject, deleteAnalysis };

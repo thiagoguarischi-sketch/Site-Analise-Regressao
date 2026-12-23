@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const rateLimit = require('../middleware/limite');
+const { linkExists } = require('../services/analysesService');
 
 const { compute, computeMultiple, DataError, SE_TYPES } = require('../compute/linear');
 const { computeLogistic } = require('../compute/logistic');
@@ -77,6 +78,9 @@ const tipoOf = req => (req.body && req.body.tipo) || '';
 
 function authOrDemo(req, res, next) {
   if (req.headers.authorization) return requireAuth(req, res, next);
+  // Quem abre um link público refaz só a conta daquela análise, com a cota do próprio link
+  const link = req.headers['x-slope-link'];
+  if (link) { linkExists(link).then(ok => { if (ok) req.userId = `link:${link}`; else req.demo = true; next(); }).catch(() => { req.demo = true; next(); }); return; }
   req.demo = true; next();
 }
 const needLogin = (res, reason, error, status = 403) => res.status(status).json({ error, code: 'login', reason });

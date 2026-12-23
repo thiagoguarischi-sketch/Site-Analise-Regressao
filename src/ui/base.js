@@ -1,5 +1,6 @@
 // Uma base para todos os modelos: a mesma do Construtor (slopeEco.S). Cada regressão ganha uma barra para escolher as
 // colunas e preencher a tabela. Também cuida do colar do Excel direto nas tabelas.
+import { forgetOpen } from './salvar.js';
 import { S, setTable, readTable, undoData, seriesName } from './econometria.js';
 import { TABLES, fillRows } from './rascunho.js';
 import { refreshBase } from './reusar.js';
@@ -182,6 +183,7 @@ export function put(panel, names, yName, rows, note = '', vs = false, src = null
   fillRows(id, add, count, pad(text, text[0].length));
   notes[panel] = { note, id, text: text.filter(r => r.some(Boolean)), src };
   clearOld(panel);
+  forgetOpen({ nova: 'simples' }[panel] || panel); // outros dados: salvar não troca a análise antiga
 }
 // Tratamento aplicado à tabela que está na tela; some se a pessoa trocou os dados depois
 export function treatmentOf(panel) {

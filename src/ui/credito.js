@@ -1,7 +1,8 @@
 // Aba Risco de Crédito: probabilidade de inadimplência (PD), validação, scorecard, perda esperada, perda inesperada e carteira nova.
 // O cálculo roda no servidor (/api/credito/pd). Salvamento via BFF (tipo 'risco_credito').
 
-import { saveAnalysisRequest } from '../services/analysisService.js';
+import { saveAnalysisRequest, setOver } from '../services/analysisService.js';
+import { forgetOpen, saveMode } from './salvar.js';
 import { API_BASE } from '../config/constants.js';
 import { enHtml } from '../core/en.js';
 import { askLogin, db } from '../services/supabaseService.js';
@@ -520,6 +521,7 @@ async function runAI() {
 const summaryOf = (r) => { const { rows, y, pd, isTest, columns, scorecard, loss, capital, stress, report, ...rest } = r; return rest; }; // só agregados
 async function save(e, btn = $('[data-act="save"]')) {
   if (await askLogin(() => save(null, btn))) return;
+  if (!await saveMode('risco_credito')) return;
   const r = S.res; S.name = $('#cr-name').value.trim() || 'Modelo de PD'; btn.disabled = true;
   try {
     const dados = { ...summaryOf(r), k: r.fit.df };
@@ -536,7 +538,7 @@ async function save(e, btn = $('[data-act="save"]')) {
     await saveAnalysisRequest({ nome: S.name, tipo: 'risco_credito', label_y: r.target, dados });
     showToast(full === false ? 'Modelo salvo. Base grande demais: dados não incluídos.' : 'Modelo de PD salvo.', 'ok');
     window.loadHistory?.(); window.updateProfileStats?.();
-  } catch (e) { showToast(`Erro ao salvar: ${e.message}`, 'err'); } finally { btn.disabled = false; }
+  } catch (e) { showToast(`Erro ao salvar: ${e.message}`, 'err'); } finally { btn.disabled = false; setOver(null); }
 }
 const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const clientRows = () => {
@@ -620,7 +622,7 @@ export function loadCreditAnalysis(a) {
 function mount() {
   const h = root(); if (!h || h.dataset.ready) return; h.dataset.ready = '1';
   h.innerHTML = skeleton(); showSub('dados');
-  const load = async (fn) => { try { S.name = ''; await fn(); rep = { ...repDefaults(), author: rep.author }; showToast(`${int(S.n)} clientes carregados.`, 'ok'); } catch (e) { showToast(e.message, 'err'); } };
+  const load = async (fn) => { try { S.name = ''; await fn(); forgetOpen('risco_credito'); rep = { ...repDefaults(), author: rep.author }; showToast(`${int(S.n)} clientes carregados.`, 'ok'); } catch (e) { showToast(e.message, 'err'); } };
   h.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sub) showSub(b.dataset.sub);

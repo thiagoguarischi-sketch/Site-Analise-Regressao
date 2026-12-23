@@ -34,9 +34,9 @@ function cleanRec(m) {
 
 /* ───────── salvar ───────── */
 const autoName = (rec) => (/^(\(\d+\))?$/.test(rec.name.trim()) ? `${C.famName(rec)} · ${rec.depvar}` : rec.name.trim());
-async function send(nome, dados, label_y) {
+async function send(nome, dados, label_y, over) {
   if (new Blob([JSON.stringify(dados)]).size > MAX) throw new Error('modelo grande demais para a conta. Use menos categorias.');
-  const { id } = await saveAnalysisRequest({ nome, tipo: TIPO, label_y, dados });
+  const { id } = await saveAnalysisRequest({ nome, tipo: TIPO, label_y, dados }, undefined, over);
   list = null; refreshLists(); window.loadHistory?.(); window.updateProfileStats?.();
   return String(id || '');
 }
@@ -50,12 +50,10 @@ export const saveModel = (btn, rec, spec) => guard(btn, async () => {
   await send(nome, { v: 1, kind: 'modelo', spec, models: [{ ...rec, name: nome }] }, rec.depvar);
   C.toast('Modelo salvo na conta.');
 });
-// Atualizar = gravar o novo e só então apagar o anterior
 export const updateModel = (btn, rec, spec) => guard(btn, async () => {
   const o = opened; if (!o) return;
-  const id = await send(o.name, { v: 1, kind: 'modelo', spec, models: [{ ...rec, name: o.name }] }, rec.depvar);
-  await deleteAnalysisRequest(o.id).catch(() => { /* já apagado no histórico */ });
-  Object.assign(o, { id, spec, rec: cleanRec({ ...rec, name: o.name }), date: new Date().toISOString() });
+  await send(o.name, { v: 1, kind: 'modelo', spec, models: [{ ...rec, name: o.name }] }, rec.depvar, o.id);
+  Object.assign(o, { spec, rec: cleanRec({ ...rec, name: o.name }), date: new Date().toISOString() });
   list = null; refreshLists(); window.loadHistory?.(); checkSaved(rec, spec);
   C.toast('Modelo atualizado na conta.');
 });

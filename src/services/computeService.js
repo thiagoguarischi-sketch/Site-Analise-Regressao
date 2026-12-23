@@ -21,10 +21,13 @@ const HINT = {
  * @param {object} dados  - Input data arrays (xs, ys, Xs, Y, values, matrix, etc.)
  * @returns {Promise<object>} The result object (same shape as the former local compute functions)
  */
+let link = ''; // leitura de um link público: o servidor confere o código e refaz a conta sem pedir conta
+export const setLink = t => { link = t; };
+
 export async function analyze(tipo, params, dados) {
   let res;
   try {
-    res = await fetch(`${API_BASE}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(await authHeaders()) }, body: JSON.stringify({ tipo, params, dados }) });
+    res = await fetch(`${API_BASE}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(link ? { 'X-Slope-Link': link } : await authHeaders()) }, body: JSON.stringify({ tipo, params, dados }) });
   } catch (_) { throw new Error(L('o servidor não respondeu.', 'the server did not respond.')); }
   const json = await res.json().catch(() => ({}));
   if (res.ok) return json.result;

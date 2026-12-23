@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { listAnalyses, getAnalysis, countAnalyses, saveAnalysis, updateAnalysis, renameProject, deleteAnalysis } = require('../services/analysesService');
+const { listAnalyses, getAnalysis, countAnalyses, saveAnalysis, updateAnalysis, replaceAnalysis, setLink, getPublic, renameProject, deleteAnalysis } = require('../services/analysesService');
 
 const rateLimit = require('../middleware/limite');
 
@@ -38,8 +38,8 @@ router.get('/analysis/:id', requireAuth, async (req, res) => {
 });
 
 // POST /api/save-analysis
-router.post('/save-analysis', requireAuth, saveQ, async (req, res) => {
-  const { nome, tipo, label_x, label_y, dados } = req.body;
+async function save(req, res) {
+  const { nome, tipo, label_x, label_y, dados } = req.body || {};
 
   if (!nome || typeof nome !== 'string' || nome.trim().length < 1) {
     return res.status(400).json({ error: 'Campo "nome" obrigatório.' });
@@ -52,22 +52,25 @@ router.post('/save-analysis', requireAuth, saveQ, async (req, res) => {
   }
 
   if ('projeto' in dados && !(dados.projeto = project(dados.projeto))) delete dados.projeto;
+  delete dados.linkPublico; // o link só nasce em POST /analysis/:id/link
+  const row = { nome: nome.trim().slice(0, 120), tipo, label_x: label_x?.toString().slice(0, 60) || null, label_y: label_y?.toString().slice(0, 60) || null, dados };
 
   try {
+    if (req.params.id) { // PUT: atualiza a que já existe
+      if (!await replaceAnalysis(req.userId, req.params.id, row)) return res.status(404).json({ error: 'A análise salva não existe mais. Salve como nova.' });
+      return res.json({ id: req.params.id, message: 'Análise atualizada.' });
+    }
     if (await countAnalyses(req.userId, req.accessToken) >= MAX_SAVED) return res.status(409).json({ error: `Limite de ${MAX_SAVED} análises salvas. Exclua alguma antes.` });
-    const result = await saveAnalysis(req.userId, {
-      nome: nome.trim().slice(0, 120),
-      tipo,
-      label_x: label_x?.toString().slice(0, 60) || null,
-      label_y: label_y?.toString().slice(0, 60) || null,
-      dados,
-    }, req.accessToken);
+    const result = await saveAnalysis(req.userId, row, req.accessToken);
     res.status(201).json({ id: result.id, message: 'Análise salva.' });
   } catch (err) {
     console.error('[POST save-analysis] ERRO COMPLETO:', err);
     res.status(500).json({ error: 'Erro ao salvar.' });
   }
-});
+}
+router.post('/save-analysis', requireAuth, saveQ, save);
+// PUT /api/analysis/:id — troca os dados de uma análise salva
+router.put('/analysis/:id', requireAuth, saveQ, (req, res) => (ID.test(req.params.id) ? save(req, res) : res.status(400).json({ error: 'ID inválido.' })));
 
 // PATCH /api/analysis/:id — nome e projeto
 router.patch('/analysis/:id', requireAuth, saveQ, async (req, res) => {
@@ -93,12 +96,41 @@ router.post('/analysis/:id/duplicate', requireAuth, saveQ, async (req, res) => {
     if (!a) return res.status(404).json({ error: 'Análise não encontrada.' });
     if (await countAnalyses(req.userId, req.accessToken) >= MAX_SAVED) return res.status(409).json({ error: `Limite de ${MAX_SAVED} análises salvas. Exclua alguma antes.` });
     const tail = req.body?.sufixo === 'copy' ? ' (copy)' : ' (cópia)';
+    if (a.dados) delete a.dados.linkPublico; // a cópia não herda o link
     const { id } = await saveAnalysis(req.userId, { ...a, nome: a.nome.slice(0, 120 - tail.length) + tail }, req.accessToken);
     res.status(201).json({ id });
   } catch (err) {
     console.error('[POST duplicate]', err);
     res.status(500).json({ error: 'Erro ao duplicar.' });
   }
+});
+
+// POST e DELETE /api/analysis/:id/link — cria (ou devolve) e cancela o link público
+router.post('/analysis/:id/link', requireAuth, saveQ, async (req, res) => {
+  if (!ID.test(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
+  try {
+    const token = await setLink(req.userId, req.params.id, true);
+    if (!token) return res.status(404).json({ error: 'Esta análise não pode ser enviada por link.' });
+    res.json({ token });
+  } catch (err) { console.error('[POST link]', err); res.status(500).json({ error: 'Erro ao criar o link.' }); }
+});
+router.delete('/analysis/:id/link', requireAuth, saveQ, async (req, res) => {
+  if (!ID.test(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
+  try {
+    if (await setLink(req.userId, req.params.id, false) === null) return res.status(404).json({ error: 'Análise não encontrada.' });
+    res.json({ message: 'Link cancelado.' });
+  } catch (err) { console.error('[DELETE link]', err); res.status(500).json({ error: 'Erro ao cancelar o link.' }); }
+});
+
+// GET /api/public/:token — leitura sem conta, só com o código do link
+const publicQ = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, message: { error: 'Muitas aberturas em pouco tempo. Aguarde alguns minutos.' } });
+router.get('/public/:token', publicQ, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const a = await getPublic(req.params.token);
+    if (!a) return res.status(404).json({ error: 'Este link não existe ou foi cancelado.' });
+    res.json({ analysis: a });
+  } catch (err) { console.error('[GET public]', err); res.status(500).json({ error: 'Erro ao abrir o link.' }); }
 });
 
 // PATCH /api/project — { de, para }: renomeia o projeto; "para" vazio desfaz o grupo e mantém as análises

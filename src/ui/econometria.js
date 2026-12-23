@@ -512,7 +512,7 @@ function coefTableHTML(res, label = (n) => n) {
   return h + `</tbody></table></div><div class="eco-note">${dec('*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10')}</div>`;
 }
 
-const famName = (m) => m.label || (m.family === 'gmm' ? (m.system ? 'GMM em sistema' : 'GMM em diferenças') : '') || (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
+export const famName = (m) => m.label || (m.family === 'gmm' ? (m.system ? 'GMM em sistema' : 'GMM em diferenças') : '') || (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
 // Resultado dos modelos não lineares e da quantílica
 function glmHTML(res) {
   const kp = (b, v) => `<div class="eco-kpi"><b>${b}</b><span>${v}</span></div>`, num = (x) => x.toLocaleString(document.documentElement.lang || 'pt-BR'), pct = (x) => `${fmt(100 * x, 1)}%`, has = (x) => x !== null && x !== undefined;
@@ -732,7 +732,7 @@ function ivDiagHTML(res) {
   return h;
 }
 
-function modelRecord(res, name, extra = {}) {
+export function modelRecord(res, name, extra = {}) {
   return {
     id: Date.now() + Math.random(), name, formula: res.formula || '', depvar: res.depvar, n: res.n,
     coefs: res.coefs.map((c) => ({ name: c.name, coef: c.coef, se: c.se, p: c.p })),

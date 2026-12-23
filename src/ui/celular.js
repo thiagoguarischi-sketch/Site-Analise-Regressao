@@ -1,14 +1,19 @@
 // Celular: a tela inicial são as análises salvas, e cada uma abre em tela cheia para ler, não para montar.
 // Criar análise continua em "Nova". No computador nada disto aparece.
-import { chartsOf, canRecalc, coefTable, PANEL, recalc } from './recalculo.js';
+import { ask, closeSheet, folha, sheet } from './folha.js';
+import { openOf, SAVE as SAVER, saveMode } from './salvar.js';
+import { chartsOf, canRecalc, coefsOf, coefTable, effectsOf, PANEL, recalc, savedX } from './recalculo.js';
+import { famName, modelRecord } from './econometria.js';
 import { lastOf, num, plainLines } from './conclusao.js';
-import { savedBlock } from './conclusaoEco.js';
+import { ecoBlock, savedBlock } from './conclusaoEco.js';
 import { detailPairs, kindName, loadAnalysis } from './modals.js';
 import { modelReport } from './relatorioModelos.js';
 import { sectionFor } from './historico.js';
 import { emptyHTML } from './vazio.js';
 import { showToast } from './notifications.js';
-import { deleteAnalysisRequest, duplicateAnalysis, fetchAnalyses, fetchAnalysis, getProject, patchAnalysis } from '../services/analysisService.js';
+import { setLink } from '../services/computeService.js';
+import { openIncoming } from './share.js';
+import { deleteAnalysisRequest, duplicateAnalysis, fetchAnalyses, fetchAnalysis, fetchPublic, getProject, patchAnalysis } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
 import { dec, esc, L } from '../core/utils.js';
 
@@ -34,18 +39,24 @@ function result(id, first) {
 function pump() {
   while (running < 2 && queue.length) {
     const { id, ok, no } = queue.shift(); running++;
-    (async () => { const a = await fetchAnalysis(id); let x = null, err = ''; if (canRecalc(a)) try { x = await recalc(a); } catch (e) { err = e.message; } return { a, x, err }; })()
+    (async () => { const a = await fetchAnalysis(id); let x = savedX(a), err = ''; if (canRecalc(a)) try { x = await recalc(a); } catch (e) { err = e.message; } return { a, x, err }; })()
       .then(ok, no).finally(() => { running--; pump(); });
   }
 }
 const linesOf = ({ a, x }) => {
-  if (x) return plainLines(x.kind, x.res);
-  const box = document.createElement('div'); box.innerHTML = savedBlock(a);
+  if (x && !['eco', 'credito'].includes(x.kind)) return plainLines(x.kind, x.res);
+  const box = document.createElement('div'); box.innerHTML = x?.eco ? ecoBlock(x.eco, x.arg) : savedBlock(a);
   return [...box.querySelectorAll('li')].map(l => l.innerHTML);
 };
 
 /* ───────── miniatura ───────── */
-function thumb({ kind, res: r }) {
+function thumb(x) {
+  const { kind, res: r } = x;
+  if (kind === 'eco') {
+    const l = effectsOf(coefsOf(x)).slice(0, 5), e = l.map(c => (Number.isFinite(c.se) ? 1.96 * c.se : 0)); if (!l.length) return '';
+    const lo = Math.min(0, ...l.map((c, i) => c.b - e[i])), hi = Math.max(0, ...l.map((c, i) => c.b + e[i])), X = v => (10 + (v - lo) / ((hi - lo) || 1) * 300).toFixed(1), y = i => (84 * (i + 1) / (l.length + 1)).toFixed(1);
+    return `<svg class="cel-th" viewBox="0 0 320 84" aria-hidden="true"><path class="z" d="M${X(0)} 6V78"/>${l.map((c, i) => `<path${c.p < 0.05 ? '' : ' class="n"'} d="M${X(c.b - e[i])} ${y(i)}H${X(c.b + e[i])}"/><circle cx="${X(c.b)}" cy="${y(i)}" r="3.5"/>`).join('')}</svg>`;
+  }
   const W = 320, H = 84, P = 7, every = l => { const s = Math.ceil(l.length / 140); return l.filter((_, i) => i % s === 0); };
   let dots = [], line = [], next = [], flat = false;
   const by = (x, y) => x.map((v, i) => [v, y[i]]).sort((a, b) => a[0] - b[0]);
@@ -53,6 +64,7 @@ function thumb({ kind, res: r }) {
   else if (kind === 'polinomial') { dots = by(r.xs, r.ys); line = by(r.xs, r.yhat); }
   else if (kind === 'quantilica') { dots = by(r.xs, r.ys); const t = [...r.taus].sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))[0], q = r.quantileResults[t]; line = [dots[0][0], dots.at(-1)[0]].map(v => [v, q.b0 + q.b1 * v]); }
   else if (kind === 'multipla' || kind === 'regularizada') { const y = r.Y || r.ys, h = kind === 'multipla' ? r.yhat : r[r.type === 'ridge' ? 'ridge' : 'lasso'].yhat; dots = by(h, y); const lo = Math.min(...h), hi = Math.max(...h); line = [[lo, lo], [hi, hi]]; }
+  else if (kind === 'credito') { flat = true; line = ((r.test || r.train).curve || []).map(p => [p.good, p.bad]); }
   else if (kind === 'logistica') {
     const o = r.probs.map((p, i) => [p, r.Y[i]]).sort((a, b) => b[0] - a[0]), pos = r.Y.filter(v => v === 1).length, neg = r.Y.length - pos; let tp = 0, fp = 0; flat = true;
     line = [[0, 0]]; o.forEach(([p, y], i) => { if (y === 1) tp++; else fp++; if (o[i + 1]?.[0] !== p) line.push([fp / neg, tp / pos]); });
@@ -74,7 +86,8 @@ async function fillCard(c) {
     const r = await result(c.dataset.id), l = linesOf(r); if (!c.isConnected) return;
     let t = ''; try { t = r.x ? thumb(r.x) : ''; } catch (e) { console.warn('miniatura:', e); }
     const kv = l.length ? '' : detailPairs(r.a).filter(p => p[1] && p[1] !== '—').slice(0, 2).map(p => `${esc(p[0])}: <b>${esc(p[1])}</b>`).join(' · ');
-    box.innerHTML = `${t}${l[0] || kv ? `<p>${l[0] || kv}</p>` : ''}`;
+    const say = r.a.tipo === 'risco_credito' && l[1] || l[0] || kv; // no crédito, a segunda frase diz se o modelo é bom
+    box.innerHTML = `${t}${say ? `<p>${say}</p>` : ''}`;
   } catch { box.innerHTML = `<p>${L('Não foi possível carregar o resumo.', 'Could not load the summary.')}</p>`; }
   c.removeAttribute('aria-busy');
 }
@@ -110,8 +123,13 @@ async function feed() {
 }
 
 /* ───────── análise em tela cheia ───────── */
-let visor, cur = null, charts = [], pushed = false;
+let visor, cur = null, charts = [], pushed = false, quiet = ''; // quiet: abrir uma análise salva não puxa a tela cheia
+const seen = {};
+const vars = m => effectsOf(coefsOf({ kind: 'eco', models: [m] }), 5000).length;
 const KPI = {
+  eco: (r, { models: m }) => (m.length > 1 ? [[L('Modelos', 'Models'), num(m.length)], [L('Linhas', 'Rows'), num(m[0].n)], [L('Variáveis', 'Variables'), num(Math.max(...m.map(vars)))]]
+    : [[L('Linhas', 'Rows'), num(m[0].n)], Number.isFinite(m[0].r2_within) ? [L('R² nos grupos', 'R² within'), num(m[0].r2_within)] : Number.isFinite(m[0].pseudo_r2) ? ['Pseudo R²', num(m[0].pseudo_r2)] : ['R²', num(m[0].r2)], [L('Variáveis', 'Variables'), num(vars(m[0]))]]),
+  credito: r => [['AUC', num((r.test || r.train).auc)], [L('Clientes', 'Customers'), num(r.n)], [L('Calote', 'Defaults'), Number.isFinite(r.rate) ? `${num(100 * r.rate)}%` : '—']],
   nova: r => [['R²', num(r.r2)], [L('Efeito de X', 'Effect of X'), num(r.b1)], [L('Linhas', 'Rows'), num(r.n)]],
   multipla: r => [[L('R² ajustado', 'Adjusted R²'), num(r.r2adj)], [L('Erro típico', 'Typical error'), num(r.se)], [L('Linhas', 'Rows'), num(r.n)]],
   logistica: r => [['AUC', num(r.auc)], [L('R² McFadden', 'McFadden R²'), num(r.mcFaddenR2)], [L('Linhas', 'Rows'), num(r.n ?? r.Y.length)]],
@@ -127,8 +145,8 @@ const KPI = {
 };
 const act = (k, i, t) => `<button type="button" data-v="${k}"><span aria-hidden="true">${i}</span>${t}</button>`;
 function drop() { charts.forEach(c => c.destroy()); charts = []; }
-function hide() { if (!visor?.classList.contains('open')) return; visor.classList.remove('open'); document.documentElement.classList.remove('cel-lock'); drop(); visor.innerHTML = ''; const b = document.querySelector(`.cel-card[data-id="${CSS.escape(cur?.id || '')}"]`); cur = null; b?.focus({ preventScroll: true }); }
-function shut() { hide(); if (pushed) { pushed = false; history.back(); } }
+function hide() { if (!visor?.classList.contains('open')) return; if (cur?.shared) leaveLink(); visor.classList.remove('open'); document.documentElement.classList.remove('cel-lock'); drop(); visor.innerHTML = ''; const b = document.querySelector(`.cel-card[data-id="${CSS.escape(cur?.id || '')}"]`); cur = null; b?.focus({ preventScroll: true }); }
+function shut() { const link = !!cur?.shared; hide(); if (pushed) { pushed = false; if (!link) history.back(); } }
 function build() {
   if (!visor) {
     visor = document.createElement('div'); visor.id = 'visor'; visor.setAttribute('role', 'dialog'); visor.setAttribute('aria-modal', 'true'); document.body.appendChild(visor);
@@ -150,8 +168,8 @@ export async function openVisor(id) {
 const TIPO = Object.fromEntries(Object.entries(PANEL).map(([t, p]) => [p, t]));
 const RUN = { nova: 'runRegression', multipla: 'runMultiple', logistica: 'runLogistic', polinomial: 'runPolynomial', serie: 'runSerie', quantilica: 'runQuantile', regularizada: 'runRegularized' };
 const PRE = { nova: '', multipla: 'm-', logistica: 'lg-', polinomial: 'po-', serie: 'st-', quantilica: 'qr-', regularizada: 'rr-' };
-const SAVE = { nova: 'saveAnalysis', multipla: 'mSaveAnalysis', logistica: 'lgSaveAnalysis', polinomial: 'poSaveAnalysis', serie: 'stSaveAnalysis', quantilica: 'qrSaveAnalysis', regularizada: 'rrSaveAnalysis' };
-const nameIn = p => $(`${PRE[p]}analysis-name`);
+const ECO = { reg: 'construtor', credito: 'risco_credito' };
+const nameIn = p => $(p === 'construtor' ? 'eco-modelname' : p === 'risco_credito' ? 'cr-name' : `${PRE[p]}analysis-name`);
 function fresh(panel) { // o resultado da aba no formato de uma análise salva
   const r = lastOf[panel], lx = r.labelX ?? r.lx, ly = r.labelY ?? r.ly;
   return { nome: nameIn(panel).value.trim() || L('Análise', 'Analysis'), tipo: TIPO[panel], label_x: lx, label_y: ly, created_at: new Date().toISOString(),
@@ -160,31 +178,65 @@ function fresh(panel) { // o resultado da aba no formato de uma análise salva
 }
 export function openFresh(panel) {
   if (!lastOf[panel]) return;
-  hush(); build(); cur = { id: null, fresh: panel, a: fresh(panel), x: { kind: panel, res: lastOf[panel] } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
+  build(); cur = { id: null, fresh: panel, a: fresh(panel), x: { kind: panel, res: lastOf[panel] } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
+}
+// Modelo do Construtor ou de crédito: os dados ficam na aba; a leitura usa o resultado
+function openEco(kind, arg) {
+  const tipo = ECO[kind], now = new Date().toISOString(); let a, x;
+  if (kind === 'reg') { const m = modelRecord(arg, ''); x = { kind: 'eco', models: [m] }; a = { nome: `${famName(m)} · ${m.depvar}`, tipo, label_y: m.depvar, created_at: now, dados: { v: 1, kind: 'modelo', models: [m] } }; }
+  else { x = { kind: 'credito', res: arg.r }; a = { nome: nameIn(tipo)?.value.trim() || 'Modelo de PD', tipo, label_y: arg.r.target, created_at: now, dados: arg.r }; }
+  build(); cur = { id: null, fresh: tipo, a, x: { ...x, eco: kind, arg } }; drawVisor(); visor.querySelector('[data-v=back]').focus();
+}
+async function save(panel, a) {
+  const p = getProject(), hint = p ? L(`Entra no projeto ${p}.`, `Goes into project ${p}.`) : '';
+  const name = go => ask(L('Nome da análise', 'Analysis name'), a.nome, 120, async v => { if (!v) throw new Error(L('Escreva um nome.', 'Enter a name.')); nameIn(panel).value = v; await go(); }, [], hint);
+  if (panel === 'construtor') {
+    const up = document.querySelector('#eco-regout [data-act=acc-update]'), add = () => name(() => document.querySelector('#eco-regout [data-act=acc-save]').click());
+    return up ? sheet(L('Salvar análise', 'Save analysis'), [['🔄', L('Atualizar o modelo salvo', 'Update the saved model'), () => up.click()], ['➕', L('Salvar como nova', 'Save as new'), add]]) : add();
+  }
+  if (panel === 'risco_credito') { const go = () => document.querySelector('#credito-root [data-act=save]').click(); return openOf(panel) ? go() : name(go); }
+  const fn = window[SAVER[TIPO[panel]]], m = await saveMode(TIPO[panel]);
+  if (m === 'over') await fn('over'); else if (m) name(() => fn('new'));
 }
 // Salvou (por aqui ou pela aba): a tela vira a da análise salva, sem recalcular
 function onSaved({ detail: d }) {
   if (!mq.matches || !d.id) return;
-  const p = PANEL[d.tipo], x = p && lastOf[p] && { kind: p, res: lastOf[p] }, a = { ...d, created_at: new Date().toISOString() };
+  const p = PANEL[d.tipo] || d.tipo, x = cur?.fresh === p ? cur.x : PANEL[d.tipo] && lastOf[p] && { kind: p, res: lastOf[p] }, a = { ...d, created_at: new Date().toISOString() };
+  got.delete(d.id);
   if (x) got.set(d.id, Promise.resolve({ a, x, err: '' }));
   if (cur?.fresh && cur.fresh === p) { cur = { id: d.id, a, x, err: '' }; drawVisor(); }
   if (document.querySelector(`#panel-${FEED}.active`)) feed(); // nas outras abas, a lista se refaz ao entrar
 }
-const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${!a ? '' : cur.fresh ? `${kindName(a)} · <em>${L('não salva', 'not saved')}</em>` : `${kindName(a)} · ${when(a.created_at)}`}</small></div>${cur.fresh ? '' : `<button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button>`}</div>`;
+/* ───────── link público: a análise abre para quem não tem conta ───────── */
+const NUMS = ['n', 'k', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'degree', 'lambda', 'futureN'], TITLE = document.title;
+export async function checkPublicLink() {
+  const m = /^#ver=([\w-]{24})$/.exec(location.hash); if (!m) return;
+  const me = { id: null, shared: m[1] }; document.documentElement.classList.add('vendo');
+  build(); cur = me; setLink(m[1]);
+  visor.innerHTML = `${top(null)}<div class="vz-body"><div class="card"><i class="cel-wait"></i></div></div>`;
+  try {
+    const a = await fetchPublic(m[1]); if (cur !== me) return;
+    a.dados = a.dados && typeof a.dados === 'object' ? a.dados : {}; for (const k of NUMS) if (a.dados[k] != null && typeof a.dados[k] !== 'number') delete a.dados[k]; // veio de outra pessoa: só número onde se espera número
+    let x = null, err = ''; try { x = savedX(a); if (canRecalc(a)) x = await recalc(a); } catch (e) { err = e.message; }
+    if (cur !== me) return; cur = { ...me, a, x, err }; drawVisor(); document.title = `${a.nome} · Slope`;
+  } catch (e) { if (cur?.shared !== m[1]) return; const why = cur === me ? e.message : L('Não foi possível mostrar esta análise.', 'This analysis could not be shown.'); cur = me; visor.innerHTML = `${top(null)}<div class="vz-body"></div>`; visor.querySelector('.vz-body').innerHTML = `<div class="card"><div class="vazio"><div class="vazio-i" aria-hidden="true">🔗</div><b>${esc(why)}</b><p>${L('Peça um link novo a quem enviou.', 'Ask the sender for a new link.')}</p></div></div>`; }
+}
+function leaveLink() { setLink(''); document.documentElement.classList.remove('vendo'); document.title = TITLE; if (/^#ver=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
+const top = a => `<div class="vz-top"><button type="button" data-v="back" aria-label="${L('Voltar', 'Back')}">←</button><div><b class="history-title">${esc(a?.nome || '')}</b><small>${!a ? '' : cur.fresh ? `${kindName(a)} · <em>${L('não salva', 'not saved')}</em>` : `${kindName(a)} · ${when(a.created_at)}`}</small></div>${cur.fresh || cur.shared ? '' : `<button type="button" data-v="more" aria-label="${L('Mais opções', 'More options')}">⋯</button>`}</div>`;
 function drawVisor() {
   const { a, x, err } = cur, l = linesOf(cur), kv = detailPairs(a), y = visor.querySelector('.vz-body')?.scrollTop || 0; drop();
   visor.setAttribute('aria-label', a.nome);
-  let k = []; try { k = x ? KPI[x.kind](x.res) : kv.filter(p => /^[<−-]?\d/.test(p[1]) && p[1].length < 13).slice(0, 3); } catch (e) { console.warn('números:', e); }
+  let k = []; try { k = x ? KPI[x.kind](x.res, x) : kv.filter(p => /^[<−-]?\d/.test(p[1]) && p[1].length < 13).slice(0, 3); } catch (e) { console.warn('números:', e); }
   const li = p => p.map(t => `<li>${t}</li>`).join(''), few = x && l.length > 3 ? l.slice(0, 2) : l; // com gráfico, a conclusão começa curta para ele aparecer logo
-  const ch = x ? chartsOf(x) : [], open = ['relatorio', 'construtor', 'risco_credito'].includes(a.tipo), pred = x && x.kind !== 'serie';
+  const ch = x ? chartsOf(x) : [], open = ['relatorio', 'construtor', 'risco_credito'].includes(a.tipo), pred = x && !['serie', 'eco', 'credito'].includes(x.kind);
   visor.innerHTML = `${top(a)}<div class="vz-body">
     ${err ? `<div class="alert alert-warn">${esc(err)}</div>` : ''}
     ${l.length ? `<div class="card plain-card"><div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${li(few)}</ul>${few.length < l.length ? `<details class="vz-rest"><summary>${L(`Mais ${l.length - few.length} pontos e cuidados`, `${l.length - few.length} more points and caveats`)}</summary><ul class="plain-list">${li(l.slice(few.length))}</ul></details>` : ''}</div>` : ''}
     ${ch.length ? `<div class="card vz-charts"><div class="vz-car" tabindex="0" aria-label="${L('Gráficos', 'Charts')}">${ch.map((c, i) => `<section><div class="diag-title">${esc(c.t)}</div><div class="vz-cv"><canvas id="vz-c${i}"></canvas></div>${c.cap ? `<p>${esc(c.cap)}</p>` : ''}</section>`).join('')}</div>${ch.length > 1 ? `<div class="vz-dots"><button type="button" data-v="prev" aria-label="${L('Gráfico anterior', 'Previous chart')}">‹</button><span role="status"></span><button type="button" data-v="next" aria-label="${L('Próximo gráfico', 'Next chart')}">›</button></div>` : ''}</div>` : ''}
     ${k.length ? `<div class="vz-kpi">${k.map(([t, v]) => `<div class="metric"><div class="metric-val">${esc(v)}</div><div class="metric-lab">${esc(t)}</div></div>`).join('')}</div>` : ''}
-    ${open && a.tipo !== 'relatorio' ? `<p class="vz-note">${L('Toque em "Abrir" para ver a análise completa.', 'Tap "Open" to see the full analysis.')}</p>` : ''}
+    ${open && a.tipo !== 'relatorio' && !cur.fresh && !cur.shared ? `<p class="vz-note">${L('Toque em "Abrir" para ver a análise completa.', 'Tap "Open" to see the full analysis.')}</p>` : ''}
     <details class="card vz-all"${x || l.length ? '' : ' open'}><summary>${L('Todos os números', 'All the numbers')}</summary>${x ? coefTable(x).replace('<table>', '<div class="tbl-wrap"><table class="data-table">').replace('</table>', '</table></div>') : ''}${kv.filter(p => !(x && /^β/.test(p[0]))).map(p => `<div class="modal-row"><span class="modal-row-key">${esc(p[0])}</span><span class="modal-row-val">${esc(p[1])}</span></div>`).join('')}</details></div>
-    <div class="vz-bar">${cur.fresh ? act('save', '💾', L('Salvar', 'Save')) : ['relatorio', 'construtor'].includes(a.tipo) ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : cur.fresh ? L('Dados', 'Edit data') : L('Editar', 'Edit'))}</div>`;
+    <div class="vz-bar">${cur.fresh ? act('save', '💾', L('Salvar', 'Save')) : a.tipo === 'relatorio' || cur.shared ? '' : act('send', '🔗', L('Enviar', 'Send'))}${a.tipo === 'relatorio' ? '' : act('report', '📑', L('Relatório', 'Report'))}${pred && !cur.shared ? act('pred', '🔮', L('Prever', 'Predict')) : ''}${cur.shared ? (a.tipo === 'construtor' ? '' : act('load', '📂', L('Abrir no Slope', 'Open in Slope'))) : cur.fresh ? act('edit', '✏️', L('Dados', 'Edit data')) : act('edit', open ? '📂' : '✏️', open ? L('Abrir', 'Open') : L('Editar', 'Edit'))}</div>`;
   ch.forEach((c, i) => { try { charts.push(c.go(`vz-c${i}`)); } catch (e) { console.warn('gráfico:', c.t, e); $(`vz-c${i}`)?.closest('section').remove(); } });
   const car = visor.querySelector('.vz-car'); if (car) dots(car);
   visor.querySelector('.vz-body').scrollTop = y;
@@ -198,16 +250,17 @@ async function onVisor(e) {
   if (k === 'prev' || k === 'next') { const c = visor.querySelector('.vz-car'); c.scrollTo({ left: (at(c) + (k === 'next' ? 1 : -1)) * c.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (!a?.dados) return; // ainda carregando
   if (panel) {
-    const p = getProject();
-    if (k === 'save') ask(L('Nome da análise', 'Analysis name'), a.nome, 120, async v => { if (!v) throw new Error(L('Escreva um nome.', 'Enter a name.')); nameIn(panel).value = v; await window[SAVE[panel]](); }, [], p ? L(`Entra no projeto ${p}.`, `Goes into project ${p}.`) : '');
+    if (k === 'save') { b.disabled = true; try { await save(panel, a); } finally { b.disabled = false; } }
+    else if (k === 'report' && panel === 'construtor') { shut(); window.slopeEco.showSub('rel'); scrollTo(0, 0); }
+    else if (k === 'report' && panel === 'risco_credito') { shut(); document.querySelector('#cr-sub [data-sub=rep]').click(); scrollTo(0, 0); }
     else if (k === 'report') modelReport(panel);
-    else { shut(); if (k === 'pred') toPred(panel); else { const f = $(`panel-${panel}`); if (f.classList.contains('folded')) f.querySelector('.res-bar [data-fold]').click(); scrollTo(0, 0); } }
+    else { shut(); if (k === 'pred') toPred(panel); else if (!(panel in PRE)) scrollTo(0, 0); else { const f = $(`panel-${panel}`); if (f.classList.contains('folded')) f.querySelector('.res-bar [data-fold]').click(); scrollTo(0, 0); } }
     return;
   }
+  if (k === 'load') { shut(); openIncoming(a); return; }
   if (k === 'send') return sheet(L('Enviar análise', 'Send analysis'), [
-    ['👥', L('Para um amigo do Slope', 'To a Slope friend'), () => window.openShareWithFriendModal(id)],
-    ['📋', L('Copiar resumo em texto', 'Copy text summary'), () => window.copyShareText(id)],
-    ['🔗', L('Copiar link', 'Copy link'), () => window.copyShareLink(id)]]);
+    ['🔗', a.dados.linkPublico ? L('Link ativo: copiar ou cancelar', 'Active link: copy or cancel') : L('Criar um link para ver a análise', 'Create a link to view the analysis'), () => window.copyShareLink(id)],
+    ...(a.tipo === 'construtor' ? [] : [['👥', L('Para um amigo do Slope', 'To a Slope friend'), () => window.openShareWithFriendModal(id)], ['📋', L('Copiar resumo em texto', 'Copy text summary'), () => window.copyShareText(id)]])]);
   if (k === 'more') return sheet(a.nome, [
     ['✏️', L('Renomear', 'Rename'), () => ask(L('Nome da análise', 'Analysis name'), a.nome, 120, async v => { if (!v) throw new Error(L('Escreva um nome.', 'Enter a name.')); await patchAnalysis(id, { nome: v }); change(id, i => { i.nome = v; }); showToast(L('Nome alterado.', 'Renamed.'), 'ok'); })],
     ['📁', projOf(a) ? L('Mudar de projeto', 'Change project') : L('Pôr em um projeto', 'Add to a project'), () => ask(L('Projeto (vazio tira)', 'Project (empty removes)'), projOf(a), 60, async v => { await patchAnalysis(id, { projeto: v }); change(id, i => { i.dados = { ...i.dados, projeto: v }; }); showToast(v ? L(`Está no projeto ${v}.`, `Now in project ${v}.`) : L('Fora de projetos.', 'Not in any project.'), 'ok'); }, [...new Set((list || []).map(projOf))].filter(Boolean))],
@@ -216,35 +269,11 @@ async function onVisor(e) {
   b.disabled = true;
   try {
     if (k === 'report') modelReport({ name: a.nome, one: true, secs: [await sectionFor(a, x)], id: [] });
-    else { shut(); await loadAnalysis(a); scrollTo(0, 0); if (k === 'pred') toPred(x.kind); }
+    else { shut(); if (a.tipo === 'risco_credito') quiet = 'credito'; await loadAnalysis(a); scrollTo(0, 0); if (k === 'pred') toPred(x.kind); }
   } catch (err) { console.error('visor:', err); showToast(window.t('toast-load-analysis-err'), 'err'); } finally { b.disabled = false; }
 }
 const toPred = kind => setTimeout(() => { const c = $({ nova: 'pred-x', multipla: 'm-px-0', logistica: 'lg-px-0', polinomial: 'po-pred-x', quantilica: 'qr-pred-x', regularizada: 'rr-px-0' }[kind])?.closest('.card'); if (c) scrollTo({ top: scrollY + c.getBoundingClientRect().top - 64 }); }, 500);
 function change(id, f) { const i = list?.find(z => z.id === id); if (i) f(i); if (cur?.id === id && cur.a !== i) f(cur.a); got.get(id)?.then(r => f(r.a), () => {}); if (cur?.id === id) drawVisor(); if (list) drawFeed(); window.loadHistory(); }
-
-/* ───────── folha de opções ───────── */
-let sh;
-const hush = () => $('toast').classList.remove('show'); // o aviso não pode cobrir os botões
-function folha(html, name) {
-  hush();
-  if (!sh) {
-    sh = document.createElement('div'); sh.id = 'cel-sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); document.body.appendChild(sh);
-    sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-x]')) closeSheet(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-  }
-  sh.setAttribute('aria-label', name); sh.innerHTML = `<div class="cs-box"><div class="cs-t history-title">${esc(name)}</div>${html}<button type="button" class="btn-ghost" data-x>${L('Fechar', 'Close')}</button></div>`; sh.classList.add('open');
-}
-function closeSheet() { sh?.classList.remove('open'); }
-const guard = async f => { try { await f(); } catch (e) { showToast(e.message || String(e), 'err'); } };
-function sheet(name, items) {
-  folha(items.map(([i, t, , bad, n], j) => `<button type="button" class="cs-i${bad ? ' bad' : ''}" data-j="${j}"><span aria-hidden="true">${i}</span>${esc(t)}${n ? `<em>${esc(n)}</em>` : ''}</button>`).join(''), name);
-  sh.querySelectorAll('[data-j]').forEach(b => b.addEventListener('click', () => { closeSheet(); guard(items[b.dataset.j][2]); })); sh.querySelector('button').focus();
-}
-function ask(label, value, max, go, options = [], hint = '') {
-  folha(`<form><input type="text" class="cel-find" maxlength="${max}" value="${esc(value)}" aria-label="${esc(label)}" list="cs-dl"><datalist id="cs-dl">${options.map(o => `<option value="${esc(o)}">`).join('')}</datalist>${hint ? `<p class="hist-count">${esc(hint)}</p>` : ''}<button type="submit" class="btn-primary">${L('Salvar', 'Save')}</button></form>`, label);
-  const f = sh.querySelector('form'), i = f.querySelector('input'); i.focus(); i.select();
-  f.addEventListener('submit', e => { e.preventDefault(); const b = f.querySelector('[type=submit]'); b.disabled = true; guard(async () => { await go(i.value.trim()); closeSheet(); }).finally(() => { b.disabled = false; }); });
-}
 
 /* ───────── barra de baixo ───────── */
 const go = (p, b) => window.switchTab(p, $(b));
@@ -255,9 +284,19 @@ function mark(p) {
   document.querySelectorAll('.cel-nav').forEach(b => b.classList.remove('active'));
   const id = p === FEED ? 'cel-feed' : WORK.includes(p) ? 'cel-new' : p === 'yahoo' ? '' : 'cel-more'; if (id) $(id).classList.add('active');
 }
+/* ───────── instalar na tela inicial ───────── */
+let offer = null;
+window.addEventListener('beforeinstallprompt', e => { if (!mq.matches) return; e.preventDefault(); offer = e; });
+window.addEventListener('appinstalled', () => { offer = null; showToast(L('Slope instalado.', 'Slope installed.'), 'ok'); });
+const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent), alone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const canInstall = () => !alone() && (!!offer || iOS);
+async function install() {
+  if (offer) { const p = offer; offer = null; await p.prompt(); return; }
+  folha(`<ol class="plain-list cs-steps"><li>${L('Abra esta página no Safari.', 'Open this page in Safari.')}</li><li>${L('Toque no botão Compartilhar.', 'Tap the Share button.')}</li><li>${L('Escolha "Adicionar à Tela de Início".', 'Choose "Add to Home Screen".')}</li></ol>`, L('Instalar o aplicativo', 'Install the app'));
+}
 function more() {
   const f = $('friends-badge'), n = f?.style.display === 'none' ? '' : f?.textContent;
-  sheet(L('Mais', 'More'), [['📚', L('Histórico: comparar e projetos', 'History: compare and projects'), () => go('historico', 'btn-historico')], ['📂', L('Meus dados', 'My data'), () => go('importar', 'btn-dados')],
+  sheet(L('Mais', 'More'), [...(canInstall() ? [['📲', L('Instalar o aplicativo', 'Install the app'), install]] : []), ['📚', L('Histórico: comparar e projetos', 'History: compare and projects'), () => go('historico', 'btn-historico')], ['📂', L('Meus dados', 'My data'), () => go('importar', 'btn-dados')],
     ['🔗', L('Compartilhar', 'Share'), () => go('compartilhar', 'btn-compartilhar')], ['👥', L('Amigos', 'Friends'), () => go('amigos', 'btn-amigos'), false, n], ['👤', L('Meu perfil', 'My profile'), () => window.goProfile()], ['ℹ️', L('Sobre o Slope', 'About Slope'), () => window.openAbout()]]);
 }
 
@@ -270,14 +309,13 @@ export function startPhone(draft) {
 
 const STYLE = `.cel-nav,#cel-start,.cel-only{display:none!important}.vz-top em{font-style:normal;color:var(--acc2)}
 .cel-h{font-size:22px;margin:0 0 14px;color:var(--txt)}.cel-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 14px;padding:0 14px}.cel-chips::-webkit-scrollbar{display:none}.cel-chips .base-chip{flex:none;padding:8px 14px;font-size:13px}
-.cel-find{width:100%;background:var(--bg3);border:1px solid var(--brd2);border-radius:10px;color:var(--txt);padding:11px 13px;font:15px inherit;font-family:inherit;margin-bottom:12px}
 .cel-card{display:block;width:100%;text-align:left;background:var(--bg2);border:1px solid var(--brd);border-radius:var(--r-card);box-shadow:var(--shadow-card);padding:15px 16px;margin-bottom:12px;color:var(--txt);font-family:inherit;cursor:pointer}
 .cel-card:active{border-color:var(--x)}.cel-card>.history-title{display:block;margin:0;overflow-wrap:anywhere}.cel-card small{display:block;font-size:12px;color:var(--txt2);margin-top:3px}.cel-card .cel-p{font-size:inherit;font-weight:inherit;color:inherit;display:inline;margin:0}
 .cel-card p{margin:10px 0 0;font-size:13.5px;line-height:1.5;color:var(--txt2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.cel-card p b{color:var(--txt)}
-.cel-th{display:block;width:100%;height:auto;margin-top:12px;background:var(--bg3);border-radius:8px}.cel-th circle{fill:var(--x);opacity:.75}.cel-th path{fill:none;stroke:var(--y);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.cel-th path.s{stroke:var(--x)}.cel-th path.f{stroke:var(--y);stroke-dasharray:5 4}
+.cel-th{display:block;width:100%;height:auto;margin-top:12px;background:var(--bg3);border-radius:8px}.cel-th circle{fill:var(--x);opacity:.75}.cel-th path{fill:none;stroke:var(--y);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.cel-th path.s{stroke:var(--x)}.cel-th path.z{stroke:var(--txt3);stroke-width:1;stroke-dasharray:3 3}.cel-th path.n{stroke:var(--txt3)}.cel-th path.f{stroke:var(--y);stroke-dasharray:5 4}
 .cel-wait{display:block;height:84px;margin-top:12px;border-radius:8px;background:var(--bg3);animation:cel-p 1.3s ease-in-out infinite alternate}@keyframes cel-p{to{opacity:.45}}
 .cel-more{width:100%;padding:12px}.cel-go{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:rgba(124,131,253,.12);border:1px solid var(--x);border-radius:var(--r-card);padding:12px 16px;margin-bottom:14px;color:var(--txt);font-family:inherit;font-size:14px;cursor:pointer}.cel-go span{font-size:12px;color:var(--txt2)}
-html.cel-lock,html.cel-lock body{overflow:hidden}
+html.cel-lock,html.cel-lock body{overflow:hidden}html.vendo #auth-overlay{display:none!important}.eco-plain .cel-only{margin-top:12px}.cs-steps{padding:0 0 8px 22px!important}
 #visor{position:fixed;inset:0;z-index:700;background:var(--bg);display:none;flex-direction:column}#visor.open{display:flex}
 .vz-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid var(--brd);background:var(--bg2)}.vz-top>div{flex:1;min-width:0}.vz-top b{display:block;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vz-top small{font-size:12px;color:var(--txt2)}
 .vz-top button{width:44px;height:44px;flex:none;border:0;border-radius:10px;background:none;color:var(--txt);font-size:22px;cursor:pointer}
@@ -287,10 +325,8 @@ html.cel-lock,html.cel-lock body{overflow:hidden}
 .vz-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}.vz-kpi .metric{padding:12px 8px}.vz-kpi .metric-lab{text-transform:none;letter-spacing:0;font-size:12px}.vz-kpi .metric-val{font-size:18px;overflow-wrap:anywhere}.vz-note{font-size:13px;color:var(--txt2);margin:0 0 12px}
 .vz-all summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--txt);min-height:28px}.vz-all .tbl-wrap{margin:10px 0}.vz-all .modal-row-val{overflow-wrap:anywhere;text-align:right}
 .vz-bar{display:flex;border-top:1px solid var(--brd);background:var(--bg2);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}.vz-bar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:var(--txt);font:12px inherit;font-family:inherit;padding:7px 2px;border-radius:10px;cursor:pointer}.vz-bar button:active{background:var(--bg3)}.vz-bar span{font-size:18px;line-height:1}
-#cel-sheet{position:fixed;inset:0;z-index:910;background:rgba(0,0,0,.6);display:none;align-items:flex-end}#cel-sheet.open{display:flex}.cs-box{width:100%;max-height:85dvh;overflow:auto;background:var(--bg2);border:1px solid var(--brd2);border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
-.cs-t{margin:0 4px 8px!important;overflow-wrap:anywhere}.cs-i{display:flex;align-items:center;gap:14px;min-height:48px;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--txt);font:15px inherit;font-family:inherit;text-align:left;cursor:pointer}.cs-i:active{background:var(--bg3)}.cs-i.bad{color:var(--acc)}.cs-i em{margin-left:auto;font-style:normal;font-size:12px;background:var(--x);color:#fff;border-radius:10px;padding:2px 8px}
-.cs-box .btn-ghost,.cs-box .btn-primary{width:100%;padding:12px;margin-top:6px}
-@media(max-width:640px){#panel-analises{padding:0 14px}#cel-start{display:block!important;padding:0 14px}.res-nav .cel-only{display:inline-block!important;background:rgba(124,131,253,.18);border-color:var(--x)}#sidebar>:not(.cel-nav):not(#btn-yahoo){display:none}.cel-nav{display:flex!important}#cel-feed{order:1}#cel-new{order:2}#btn-yahoo{order:3}#cel-more{order:4}#toast{z-index:1000}#sidebar .sb-lab{font-size:11px}#toast{z-index:1000}}
+@media(min-width:641px){.vz-body>*{max-width:900px;margin-left:auto;margin-right:auto}.vz-body{padding:20px}.vz-top,.vz-bar{padding-left:max(10px,calc((100% - 900px)/2));padding-right:max(10px,calc((100% - 900px)/2))}.vz-cv{height:380px}}
+@media(max-width:640px){#panel-analises{padding:0 14px}#cel-start{display:block!important;padding:0 14px}.eco-plain .cel-only{display:inline-block!important}.res-nav .cel-only{display:inline-block!important;background:rgba(124,131,253,.18);border-color:var(--x)}#sidebar>:not(.cel-nav):not(#btn-yahoo){display:none}.cel-nav{display:flex!important}#cel-feed{order:1}#cel-new{order:2}#btn-yahoo{order:3}#cel-more{order:4}#toast{z-index:1000}#sidebar .sb-lab{font-size:11px}#toast{z-index:1000}}
 @media(max-width:640px) and (hover:none){#sidebar .sidebar-btn:not(.active):hover{background:none}}`;
 
 export function initCelular() {
@@ -314,7 +350,14 @@ export function initCelular() {
   document.addEventListener('slope:tab', e => mark(e.detail)); // vale também para quem abre a aba por dentro
   const view = window.viewAnalysis; window.viewAnalysis = id => (mq.matches ? openVisor(id) : view(id));
   // Gerar análise no celular leva direto à tela de leitura. Desfazer refaz a conta, mas fica onde a pessoa está
-  let stay = false;
+  let stay = false; const edit = window.editAnalysis;
+  window.editAnalysis = id => { if (document.querySelector(`#hitem-${CSS.escape(id)} .history-badge-credito`)) quiet = 'credito'; return edit(id); };
+  document.addEventListener('slope:eco', ({ detail: { kind, res, tap } }) => {
+    if (!mq.matches) return;
+    const now = res.r || res, skip = !tap && (quiet === kind || seen[kind] === now); quiet = ''; seen[kind] = now;
+    if (!skip) setTimeout(() => openEco(kind, res));
+  });
+  window.addEventListener('hashchange', checkPublicLink);
   document.addEventListener('click', e => { if (e.target.closest('.toast-act')) { stay = true; setTimeout(() => { stay = false; }, 500); } }, true);
   for (const [panel, fn] of Object.entries(RUN)) {
     const run = window[fn];
@@ -322,6 +365,7 @@ export function initCelular() {
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-full]')) openFresh(document.querySelector('.panel.active').id.slice(6)); });
   document.addEventListener('slope:saved', onSaved);
+  document.addEventListener('slope:link', ({ detail: { id, token } }) => { const set = i => { if (i?.dados) i.dados = { ...i.dados, linkPublico: token || undefined }; }; set(list?.find(z => z.id === id)); got.get(id)?.then(r => set(r.a), () => {}); if (cur?.id === id) set(cur.a); });
   addEventListener('popstate', () => { pushed = false; closeSheet(); hide(); });
   mq.addEventListener('change', () => { const a = document.querySelector('.panel.active')?.id.slice(6); if (mq.matches) mark(a); else { if (visor?.classList.contains('open')) shut(); closeSheet(); if (a === FEED) window.switchTab('guia', $('btn-guia')); } });
   window.addEventListener('slope:lang', () => { labels(); if (document.querySelector(`#panel-${FEED}.active`)) { if (list) drawFeed(); else feed(); } if (cur?.a?.dados) drawVisor(); });

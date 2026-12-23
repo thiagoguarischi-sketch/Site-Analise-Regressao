@@ -4,7 +4,8 @@
 import { b, CAUSE, evidence, join, num, part100, pct, small } from './conclusao.js';
 import { L } from '../core/utils.js';
 
-const kept = new WeakMap();
+const kept = new WeakMap(), FULL = ['reg', 'credito'];
+document.addEventListener('click', e => { const c = e.target.closest('[data-eco]')?.closest('.eco-plain'), k = c && kept.get(c.parentElement); if (k) document.dispatchEvent(new CustomEvent('slope:eco', { detail: { kind: k.kind, res: k.res, tap: true } })); });
 export const block = lines => (lines.length ? `<h4>${L('Em poucas palavras', 'In a few words')}</h4><ul>${lines.map(t => `<li>${t}</li>`).join('')}</ul>` : '');
 const lines = (kind, res) => { try { return RULES[kind](res).filter(Boolean); } catch (e) { console.warn('conclusão:', e); return []; } };
 export function note(el, kind, res) {
@@ -13,11 +14,12 @@ export function note(el, kind, res) {
   card.className = `${el.closest('.card') ? 'plain-in' : 'card'} plain-card eco-plain`; card.dataset.tela = ''; // data-tela: o relatório monta o texto dele à parte
   el.prepend(card); kept.set(el, { kind, res, card });
   fill(kept.get(el));
+  if (FULL.includes(kind)) document.dispatchEvent(new CustomEvent('slope:eco', { detail: { kind, res } })); // no celular abre em tela cheia
 }
 function fill({ kind, res, card }) {
   const l = lines(kind, res);
   card.hidden = !l.length;
-  card.innerHTML = `<div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${l.map(t => `<li>${t}</li>`).join('')}</ul>`;
+  card.innerHTML = `<div class="card-title">💬 ${L('Em poucas palavras', 'In a few words')}</div><ul class="plain-list">${l.map(t => `<li>${t}</li>`).join('')}</ul>${FULL.includes(kind) ? `<button type="button" class="btn-ghost cel-only" data-eco>${L('📊 Ver em tela cheia', '📊 View full screen')}</button>` : ''}`;
 }
 window.addEventListener('slope:lang', () => document.querySelectorAll('.eco-plain').forEach(c => { const k = kept.get(c.parentElement); if (k?.card === c) fill(k); }));
 export function plainBlock(el) {

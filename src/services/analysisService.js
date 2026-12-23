@@ -1,6 +1,7 @@
 // Camada HTTP-fina para o BFF — listar, salvar e excluir análises.
 
 import { apiRequest } from './supabaseService.js';
+import { API_BASE } from '../config/constants.js';
 import { fSF } from '../core/statistics.js';
 import { L } from '../core/utils.js';
 
@@ -8,12 +9,16 @@ import { L } from '../core/utils.js';
 let onSave = null;
 export const setOnSave = fn => { onSave = fn; };
 
-export async function saveAnalysisRequest(payload, project) {
+let over = null; // salvar.js: a próxima gravação atualiza esta análise em vez de criar outra
+export const setOver = id => { over = id; };
+
+export async function saveAnalysisRequest(payload, project, id = over) {
+  over = null;
   payload = { ...payload, dados: { ...payload.dados, ...onSave?.(payload) } };
-  const p = project || getProject();
+  const p = id ? '' : project || getProject(); // ao atualizar, o servidor mantém o projeto
   if (p) payload = { ...payload, dados: { ...payload.dados, projeto: p } };
-  const r = await apiRequest('/save-analysis', 'POST', payload);
-  document.dispatchEvent(new CustomEvent('slope:saved', { detail: { ...payload, id: r?.id } }));
+  const r = id ? await apiRequest(`/analysis/${id}`, 'PUT', payload) : await apiRequest('/save-analysis', 'POST', payload);
+  document.dispatchEvent(new CustomEvent('slope:saved', { detail: { ...payload, id: r?.id, over: !!id } }));
   return r;
 }
 
@@ -24,6 +29,15 @@ export function setProject(name) { try { if (name) localStorage.setItem(KEY, nam
 
 export const patchAnalysis = (id, patch) => apiRequest(`/analysis/${id}`, 'PATCH', patch);
 export const duplicateAnalysis = id => apiRequest(`/analysis/${id}/duplicate`, 'POST', { sufixo: L('copia', 'copy') });
+// Link público: quem tem o código lê a análise, sem conta; cancelar apaga o código
+export const createLink = async id => (await apiRequest(`/analysis/${id}/link`, 'POST')).token;
+export const cancelLink = id => apiRequest(`/analysis/${id}/link`, 'DELETE');
+export async function fetchPublic(token) {
+  const r = await fetch(`${API_BASE}/public/${encodeURIComponent(token)}`), j = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Error(L('Este link não existe ou foi cancelado.', 'This link does not exist or was canceled.'));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return fixPF(j.analysis);
+}
 export const renameProject = (de, para) => apiRequest('/project', 'PATCH', { de, para });
 
 // Análises salvas até a versão 9 guardaram o p-valor do teste F invertido (1 − p).
@@ -46,7 +60,9 @@ export async function fetchAnalyses() {
 }
 
 export async function deleteAnalysisRequest(id) {
-  return apiRequest(`/analysis/${id}`, 'DELETE');
+  const r = await apiRequest(`/analysis/${id}`, 'DELETE');
+  document.dispatchEvent(new CustomEvent('slope:deleted', { detail: id }));
+  return r;
 }
 
 export async function deleteAccountRequest() {

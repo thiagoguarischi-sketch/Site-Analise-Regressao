@@ -1,5 +1,6 @@
 // Modal de visualização e edição de uma análise persistida.
 
+import { keepOpen } from './salvar.js';
 import { historyEmpty } from './vazio.js';
 import { openBase, forget } from './historico.js';
 import { fetchAnalysis, deleteAnalysisRequest, setProject } from '../services/analysisService.js';
@@ -218,6 +219,7 @@ export async function editAnalysis(id) {
 }
 // Abre a análise na aba dela e refaz a conta
 export async function loadAnalysis(a) {
+    keepOpen(a); // salvar de novo pode atualizar esta
     if (a.dados?.projeto) setProject(a.dados.projeto); // continuar um trabalho do projeto mantém o que for salvo nele
 
     if (a.tipo === 'simples')         await loadSimpleAnalysis(a);
