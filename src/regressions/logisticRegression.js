@@ -310,6 +310,8 @@ export function runLogisticPrediction() {
   const z = res.beta[0] + xVals.reduce((s, v, j) => s + res.beta[j + 1] * v, 0);
   const prob = sigmoid(z);
   const pred = prob >= threshold ? 1 : 0;
+  // Margem de erro da probabilidade: intervalo na escala do logito, trazido de volta para 0 a 1
+  const row = [1, ...xVals], seZ = res.V && Math.sqrt(Math.max(0, row.reduce((s, a, i) => s + a * row.reduce((t, b, j) => t + res.V[i][j] * b, 0), 0)));
   const box = document.getElementById('lg-pred-result');
   box.style.display = 'block';
   box.innerHTML = `
@@ -321,7 +323,7 @@ export function runLogisticPrediction() {
         ${esc(res.labelY)} = ${pred} (${pred === 1 ? window.t('lbl-class-1') : window.t('lbl-class-0')})
       </div>
       <div class="pred-interval">
-        P(Y=1) = <b>${(prob * 100).toFixed(2)}%</b> &nbsp;|&nbsp; ${L('Limiar', 'Threshold')}: ${threshold}<br>
+        P(Y=1) = <b>${(prob * 100).toFixed(2)}%</b>${Number.isFinite(seZ) ? ` &nbsp;|&nbsp; ${L('IC', 'CI')} 95%: [${(sigmoid(z - 1.959964 * seZ) * 100).toFixed(1)}%, ${(sigmoid(z + 1.959964 * seZ) * 100).toFixed(1)}%]` : ''} &nbsp;|&nbsp; ${L('Limiar', 'Threshold')}: ${threshold}<br>
         Logit (z) = ${z.toFixed(4)}
       </div>
     </div>`;

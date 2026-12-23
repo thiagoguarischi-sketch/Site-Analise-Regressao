@@ -16,6 +16,8 @@ import { modelReport } from './ui/relatorioModelos.js';
 import { cmpExportCSV } from './ui/comparar.js';
 import { initFluxo, startExample } from './ui/fluxo.js';
 import { initMeusDados, openMeusDados } from './ui/meusDados.js';
+import { initPrevisao } from './ui/previsao.js';
+import './charts/lente.js';
 import { initGlossario } from './ui/glossario.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
@@ -255,5 +257,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initFluxo();
   initMeusDados();
   initGlossario();
+  initPrevisao();
   tryRestoreSession();
 });

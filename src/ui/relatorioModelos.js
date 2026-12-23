@@ -65,9 +65,17 @@ function body(el) {
 }
 const isDiag = t => /diagn|res[ií]du|resid|influ|outlier|multicolin|multicollin/i.test(t);
 
+const who = () => [...(form.autor.trim() ? [[L('Autor', 'Author'), form.autor.trim()]] : []), ...(form.orgao.trim() ? [[L('Instituição', 'Institution'), form.orgao.trim()]] : []), [L('Data', 'Date'), new Date().toLocaleDateString(document.documentElement.lang, { day: '2-digit', month: 'long', year: 'numeric' })]];
+function composeProject(p) {
+  return { titulo: $('mr-title').value.trim() || p.name, secs: [{ title: L('Identificação', 'Identification'), kv: [[L('Projeto', 'Project'), p.name], ...who(), ...p.id] }, ...p.secs,
+    ...(form.obs.trim() ? [{ title: L('Observações', 'Remarks'), text: form.obs.trim() }] : []),
+    { title: L('Método e limites', 'Method and limits'), list: [L('Resultados como foram salvos na conta. Abra cada análise para ver gráficos e diagnósticos.', 'Results as saved to the account. Open each analysis to see charts and diagnostics.'), L('Associação entre variáveis não prova relação de causa.', 'Association between variables does not prove causation.')] }] };
+}
+
 function compose(kind) {
+  if (kind.secs) return composeProject(kind);
   const [boxes, , name] = MODELS[kind], cards = boxes.flatMap(id => ($(id) && seen($(id)) ? [...$(id).querySelectorAll('.card')].filter(seen) : [])), secs = [];
-  const id = [[L('Modelo', 'Model'), name()], ...(form.autor.trim() ? [[L('Autor', 'Author'), form.autor.trim()]] : []), ...(form.orgao.trim() ? [[L('Instituição', 'Institution'), form.orgao.trim()]] : []), [L('Data', 'Date'), new Date().toLocaleDateString(document.documentElement.lang, { day: '2-digit', month: 'long', year: 'numeric' })]];
+  const id = [[L('Modelo', 'Model'), name()], ...who()];
   const care = kind === 'comparar' ? compareNote() : treatmentOf(kind);
   if (care) id.push([L('Tratamento dos dados', 'Data treatment'), care]);
   secs.push({ title: L('Identificação', 'Identification'), kv: id });
@@ -111,11 +119,11 @@ export function modelReport(kind) {
   const o = $('mr-overlay');
   o.setAttribute('aria-label', L('Relatório', 'Report'));
   o.innerHTML = `<div class="mr-box"><div class="mr-side"><h2>📑 ${L('Relatório', 'Report')}</h2>
-    <label class="t">${L('Título', 'Title')}<input type="text" id="mr-title" maxlength="120" value="${esc($(MODELS[kind][1])?.value || '')}"></label>
+    <label class="t">${L('Título', 'Title')}<input type="text" id="mr-title" maxlength="120" value="${esc(kind.name || $(MODELS[kind][1])?.value || '')}"></label>
     <label class="t">${L('Autor', 'Author')}<input type="text" data-mr="autor" maxlength="120" value="${esc(form.autor)}"></label>
     <label class="t">${L('Instituição', 'Institution')}<input type="text" data-mr="orgao" maxlength="120" value="${esc(form.orgao)}"></label>
     <label class="t">${L('Observações', 'Remarks')}<textarea data-mr="obs" maxlength="5000">${esc(form.obs)}</textarea></label>
-    <label class="mr-ck"><input type="checkbox" data-mr="diag"${form.diag ? ' checked' : ''}>${L('Incluir diagnósticos', 'Include diagnostics')}</label>
+    ${kind.secs ? '' : `<label class="mr-ck"><input type="checkbox" data-mr="diag"${form.diag ? ' checked' : ''}>${L('Incluir diagnósticos', 'Include diagnostics')}</label>`}
     <div class="mr-btns"><button class="btn-primary" data-do="pdf">${L('Salvar em PDF', 'Save as PDF')}</button><button class="btn-ghost" data-do="docx">Word (.docx)</button><button class="btn-ghost" data-do="html">HTML</button><button class="btn-ghost" data-do="close">${L('Fechar', 'Close')}</button></div>
     </div><iframe id="mr-frame" title="${L('Prévia', 'Preview')}"></iframe></div>`;
   if (!compose(kind)) { showToast(L('Gere a análise antes.', 'Run the analysis first.'), 'err'); return; }

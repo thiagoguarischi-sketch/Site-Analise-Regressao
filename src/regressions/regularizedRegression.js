@@ -261,7 +261,7 @@ function rrRenderResults(res) {
   const lineXs = [xMin, xMax];
 
   const datasets = [
-    { type: 'scatter', label: 'Dados', data: xs.map((x, i) => ({ x, y: ys[i] })), backgroundColor: 'rgba(0,212,160,.6)', pointRadius: 5, order: 10 },
+    { type: 'scatter', label: L('Dados', 'Observations'), data: xs.map((x, i) => ({ x, y: ys[i] })), backgroundColor: 'rgba(0,212,160,.6)', pointRadius: 5, order: 10 },
   ];
 
   datasets.push({ type: 'line', label: 'OLS (baseline)', data: lineXs.map(x => ({ x, y: ols.b0 + ols.b1 * x })), borderColor: 'rgba(200,200,200,.7)', borderWidth: 1.5, borderDash: [4, 3], pointRadius: 0, fill: false });
@@ -316,6 +316,21 @@ function rrRenderResults(res) {
   const sweep = res.sweep || [];
   if (rrChartLambda) rrChartLambda.destroy();
   rrChartLambda = createLambdaSweep('rr-chart-lambda', sweep, ols.b1, sweepType);
+}
+
+// Ridge e Lasso não têm margem de erro própria: mostra o erro típico medido em linhas fora do ajuste
+export function rrRunPrediction() {
+  const res = rrLastResult;
+  if (!res) { showToast(window.t('toast-run-first'), 'err'); return; }
+  const names = res.names || [res.lx], x = names.map((_, i) => parseFloat(document.getElementById(`rr-px-${i}`).value));
+  if (x.some(isNaN)) { showToast(window.t('toast-fill-vals'), 'err'); return; }
+  const at = m => m.b0 + (m.betas || [m.b1]).reduce((s, b, i) => s + b * x[i], 0);
+  const ks = ['ols', ...(res.type === 'both' ? ['ridge', 'lasso'] : [res.type])].filter(k => res[k]), box = document.getElementById('rr-pred-result');
+  box.style.display = 'block';
+  box.innerHTML = `<div class="pred-result">
+    <div style="font-size:13px;color:var(--txt2);margin-bottom:8px">${window.t('lbl-forecast-for')}: ${names.map((n, i) => `${esc(n)}=${x[i]}`).join(', ')}</div>
+    ${ks.map(k => `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--brd);font-size:13px"><span style="font-weight:600">${{ ols: 'OLS', ridge: 'Ridge', lasso: 'Lasso' }[k]}</span><span>${esc(res.ly)} ≈ <b>${fmt(at(res[k]))}</b>${res.cv?.[k] != null ? ` · ${L('erro típico', 'typical error')} ± ${fmt(res.cv[k])}` : ''}</span></div>`).join('')}
+  </div>`;
 }
 
 export async function rrSaveAnalysis() {

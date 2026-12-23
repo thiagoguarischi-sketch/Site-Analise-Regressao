@@ -1,6 +1,7 @@
 // Relatório com prévia + registro de execuções. Tudo local (localStorage + download); nada é enviado a terceiros.
 // O texto segue a aba de origem: geral no Construtor, parecer no Antitruste.
 
+import { saveAnalysisRequest } from '../services/analysisService.js';
 import { buildDocx, buildLatex, toBlocks } from './parecer.js';
 import { CAUSAL_SOURCES } from './causal.js';
 import { POST_SOURCES } from './leitura.js';
@@ -299,7 +300,7 @@ export function mountRelatorio(root, ctx) {
       let dados = pack((h) => h), small = false;
       if (new Blob([JSON.stringify(dados)]).size > 900000) { small = true; dados = pack((h) => h.replace(/<img[^>]*>/g, '')); }
       if (new Blob([JSON.stringify(dados)]).size > 900000) throw new Error('relatório grande demais. Desmarque algum resultado.');
-      const { id } = await apiRequest('/save-analysis', 'POST', { nome: f.titulo.trim() || MODES[m].title, tipo: 'relatorio', dados });
+      const { id } = await saveAnalysisRequest({ nome: f.titulo.trim() || MODES[m].title, tipo: 'relatorio', dados });
       if (savedId) await apiRequest(`/analysis/${encodeURIComponent(savedId)}`, 'DELETE').catch(() => { /* já apagado no histórico */ });
       f.savedId = String(id || ''); keepDraft(); draw();
       ctx.toast(small ? 'Relatório salvo sem os gráficos, por causa do tamanho.' : 'Relatório salvo.');

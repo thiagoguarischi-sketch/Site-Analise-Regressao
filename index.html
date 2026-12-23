@@ -1950,6 +1950,32 @@
   .vazio b { font-size:15px; color:var(--txt); }
   .vazio p { max-width:440px; margin:6px auto 0; font-size:13px; line-height:1.6; color:var(--txt2); }
   .vazio .base-row { justify-content:center; margin-top:16px; }
+  .hist-tools { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; align-items:flex-end; }
+  .hist-tools > label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--txt2); flex:1 1 150px; min-width:0; }
+  .hist-tools > label:first-child { flex:2 1 220px; }
+  .hist-tools select, .hist-tools input, .hist-edit select, .hist-edit input { width:100%; min-height:38px; background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font:13px 'Inter',sans-serif; }
+  .hist-proj { background:var(--bg3); border:1px solid var(--brd2); border-radius:10px; padding:14px 16px; margin-bottom:14px; font-size:13px; color:var(--txt2); line-height:1.6; }
+  .hist-proj b { color:var(--txt); }
+  .hist-count { font-size:12px; color:var(--txt3); margin:0 0 10px; }
+  .hist-edit { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--brd); align-items:center; }
+  .hist-edit input, .hist-edit select { flex:1 1 200px; width:auto; }
+  .hist-tag { display:inline-block; font-size:11px; color:var(--x); border:1px solid var(--brd2); border-radius:20px; padding:2px 9px; margin-left:6px; }
+  .pred-note { font-size:13px; line-height:1.55; color:var(--txt2); margin-top:10px; }
+  .pred-out { color:var(--acc2); }
+  .pred-hint { font-size:11px; color:var(--txt3); margin-top:4px; }
+  .lens-bar { display:flex; justify-content:flex-end; gap:6px; position:relative; z-index:2; }
+  .diag-title + .lens-bar { margin-top:-34px; margin-bottom:4px; }
+  .lens-bar button, .lens-top button { min-width:30px; height:30px; border-radius:8px; border:1px solid var(--brd2); background:var(--bg3); color:var(--txt2); font-size:14px; cursor:pointer; padding:0 8px; font-family:inherit; }
+  .lens-bar button:hover, .lens-top button:hover { color:var(--txt); border-color:var(--x); }
+  #lens { position:fixed; inset:0; z-index:930; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; padding:14px; }
+  #lens.open { display:flex; }
+  .lens-box { width:min(1200px,100%); height:min(820px,92dvh); background:var(--bg2); border:1px solid var(--brd2); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .lens-top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .lens-top b { flex:1 1 180px; font-size:15px; color:var(--txt); }
+  .lens-top button { height:38px; min-width:38px; }
+  .lens-area { flex:1; min-height:0; position:relative; }
+  .lens-area canvas { touch-action:none; cursor:grab; }
+  .lens-tip { font-size:12px; color:var(--txt3); }
   .plain-card { border-left:3px solid var(--y); }
   .plain-list { margin:0; padding-left:18px; display:grid; gap:7px; font-size:14px; line-height:1.55; color:var(--txt); }
   /* Celular: a barra lateral vira barra inferior e as tabelas cabem na tela */
@@ -3899,6 +3925,14 @@
           <div class="tbl-wrap" id="rr-coef-tbl"></div>
         </div>
 
+        <!-- Previsão -->
+        <div class="card">
+          <div class="card-title" data-i18n="card-prev">🔭 Previsão</div>
+          <div id="rr-pred-inputs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:12px"></div>
+          <button class="btn-primary" onclick="rrRunPrediction()" data-i18n="btn-prever">Prever</button>
+          <div id="rr-pred-result" style="display:none"></div>
+        </div>
+
         <!-- Comparação λ -->
         <div class="card">
           <div class="card-title" data-i18n="reg-lambda">🔬 Efeito do λ nos Coeficientes</div>
@@ -3961,6 +3995,7 @@
           <span data-i18n="hist-title">📚 Histórico de Análises</span>
           <span id="storage-status" style="margin-left:auto;font-size:12px;color:var(--txt3)"></span>
         </div>
+        <div id="history-bar"></div>
         <div id="history-list">
           <p style="color:var(--txt3);font-size:14px" data-i18n="hist-empty">Nenhuma análise salva ainda. Execute e salve uma análise!</p>
         </div>
@@ -8152,7 +8187,7 @@ window.openCurso = openCurso;
       'corr-moderate':      'moderate',
       'corr-weak':          'weak',
       'corr-and':           'and',
-      'corr-prefix':        'There is a',
+      'corr-prefix':        'The correlation is',
       'corr-explains':      'The model explains',
       'corr-variance':      'of the variance of',
       'corr-equation-lbl':  'Equation:',
@@ -8447,6 +8482,7 @@ window.openCurso = openCurso;
     window.baseRerender?.();
     window.fluxoRerender?.();
     window.termsRerender?.();
+    window.lensRerender?.();
     ['historico', 'compartilhar', 'amigos'].forEach(p => { if (document.getElementById(`panel-${p}`).classList.contains('active')) window.switchTab(p, document.getElementById(`btn-${p}`)); });
     if (document.getElementById('panel-importar').classList.contains('active')) window.switchTab('importar', document.getElementById('btn-dados'));
     window.compareRerender?.();

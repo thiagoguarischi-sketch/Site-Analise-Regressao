@@ -1,6 +1,7 @@
 // Gráficos especializados: ROC, calibração, probabilidades preditas, deviance, polinômio,
 // efeitos parciais (regressão múltipla), bandas quantílicas e sweep λ (Ridge/Lasso).
 
+import { L } from '../core/utils.js';
 import { C, axis, legendStyle } from './baseChart.js';
 import { sum } from '../core/utils.js';
 import { QR_COLORS } from '../config/constants.js';
@@ -99,7 +100,7 @@ export function createCalibration(canvasId, probs, Y) {
 export function createPolynomialCurve(canvasId, xs, ys, lineXs, lineYs, degree, lx, ly) {
   return new Chart(document.getElementById(canvasId), {
     data: { datasets: [
-      { type: 'scatter', label: 'Dados', data: xs.map((x, i) => ({ x, y: ys[i] })),
+      { type: 'scatter', label: L('Dados', 'Observations'), data: xs.map((x, i) => ({ x, y: ys[i] })),
         backgroundColor: C.scatter, pointRadius: 5 },
       { type: 'line', label: `Polinômio Grau ${degree}`,
         data: lineXs.map((x, i) => ({ x, y: lineYs[i] })),
@@ -163,7 +164,7 @@ export function createQuantileBand(canvasId, xs, ys, taus, quantileResults, lx, 
     });
   }
   datasets.push({
-    type: 'scatter', label: 'Dados',
+    type: 'scatter', label: L('Dados', 'Observations'),
     data: xs.map((x, i) => ({ x, y: ys[i] })),
     backgroundColor: 'rgba(200,200,255,0.55)', pointRadius: 4, order: 10,
   });

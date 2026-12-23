@@ -78,7 +78,7 @@ export async function loadShareList() {
   container.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('share-loading')}</p>`;
 
   try {
-    _analyses = (await fetchAnalyses()).filter(a => !['relatorio', 'construtor'].includes(a.tipo)); // relatório e tabela se enviam como arquivo
+    _analyses = (await fetchAnalyses()).filter(a => !['relatorio', 'construtor', 'base'].includes(a.tipo)); // relatório e tabela se enviam como arquivo
     if (!_analyses.length) {
       container.innerHTML = emptyHTML('📤', window.t('share-empty-title'), window.t('share-empty-desc'), ['start', 'sample']);
     } else {

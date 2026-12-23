@@ -1,7 +1,8 @@
 // Modal de visualização e edição de uma análise persistida.
 
 import { historyEmpty } from './vazio.js';
-import { fetchAnalysis, deleteAnalysisRequest } from '../services/analysisService.js';
+import { openBase, forget } from './historico.js';
+import { fetchAnalysis, deleteAnalysisRequest, setProject } from '../services/analysisService.js';
 import { en } from '../core/en.js';
 import { showToast } from './notifications.js';
 import { arimaName, esc, L, fmt, fmtP, safeId } from '../core/utils.js';
@@ -30,10 +31,12 @@ const EN = {
 };
 const trRows = html => (L(0, 1) ? html.replace(/(modal-row-key">)([^<]+)/g, (m, a, k) => a + (EN[k] ?? k)) : html);
 
-export async function viewAnalysis(id) {
-  try {
-    const a = await fetchAnalysis(id);
-
+// Principais números de uma análise salva: [rótulo, valor]
+export function detailPairs(a) {
+  const box = document.createElement('div'); box.innerHTML = detailRows(a);
+  return [...box.querySelectorAll('.modal-row')].map(r => [r.children[0].textContent.trim(), r.children[1].textContent.trim()]);
+}
+function detailRows(a) {
     const d = a.dados || {};
     // Defesa em profundidade: campos numéricos exibidos crus são coagidos —
     // um valor não numérico (dados adulterados) é escapado e não injeta HTML.
@@ -43,8 +46,6 @@ export async function viewAnalysis(id) {
     const isSimples = a.tipo === 'simples';
     const isLogistica = a.tipo === 'logistica';
     const isPolinomial = a.tipo === 'polinomial';
-    const dataFormatada = new Date(a.created_at).toLocaleString(L('pt-BR', 'en-US'));
-
     let rows = '';
     if (isSimples) {
       rows = `
@@ -62,6 +63,8 @@ export async function viewAnalysis(id) {
       `;
     } else if (a.tipo === 'risco_credito' || a.tipo === 'relatorio' || a.tipo === 'construtor') {
       rows = (a.tipo === 'relatorio' ? reportSummary(d) : a.tipo === 'construtor' ? savedSummary(d).map(r => r.map(x => en(x))) : creditSummary(d)).map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
+    } else if (a.tipo === 'base') {
+      rows = [[L('Linhas', 'Rows'), d.n ?? '—'], [L('Colunas', 'Columns'), (d.cols || []).join(', ')], [L('Origem', 'Source'), d.file || '—']].map(([k, v]) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`).join('');
     } else if (a.tipo === 'quantilica') {
       const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
       rows = [
@@ -152,7 +155,12 @@ export async function viewAnalysis(id) {
       `;
     }
 
-    const tipoLabel = a.tipo === 'construtor' ? `${L('Construtor', 'Builder')} · ${esc(en(savedKind(d)[0]))}` : a.tipo === 'relatorio' ? L('Relatório', 'Report') : a.tipo === 'risco_credito' ? 'Risco de Crédito (PD)'
+    return trRows(rows);
+}
+
+export function kindName(a) {
+    const d = a.dados || {}, isSimples = a.tipo === 'simples', isLogistica = a.tipo === 'logistica', isPolinomial = a.tipo === 'polinomial';
+    return a.tipo === 'base' ? L('Base de dados', 'Dataset') : a.tipo === 'construtor' ? `${L('Construtor', 'Builder')} · ${esc(en(savedKind(d)[0]))}` : a.tipo === 'relatorio' ? L('Relatório', 'Report') : a.tipo === 'risco_credito' ? 'Risco de Crédito (PD)'
                     : isSimples ? L('Regressão Linear', 'Linear Regression')
                     : isLogistica ? L('Regressão Logística', 'Logistic Regression')
                     : isPolinomial ? `${L('Reg. Polinomial Grau', 'Polynomial Reg. Degree')} ${d.degree ?? '?'}`
@@ -164,6 +172,12 @@ export async function viewAnalysis(id) {
                     : a.tipo === 'quantilica' ? L('Regressão Quantílica', 'Quantile Regression')
                     : a.tipo === 'regularizada' ? L('Regressão Regularizada', 'Regularized Regression')
                     : L('Regressão Múltipla', 'Multiple Regression');
+}
+
+export async function viewAnalysis(id) {
+  try {
+    const a = await fetchAnalysis(id), rows = detailRows(a), tipoLabel = kindName(a);
+    const dataFormatada = new Date(a.created_at).toLocaleString(L('pt-BR', 'en-US'));
 
     document.getElementById('modal-content').innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
@@ -175,10 +189,10 @@ export async function viewAnalysis(id) {
       </div>
       <div class="modal-section">
         <div class="modal-section-title">${L('Resultados', 'Results')}</div>
-        ${trRows(rows)}
+        ${rows}
       </div>
       <div class="modal-actions">
-        <button class="btn-primary" style="font-size:13px" onclick="editAnalysis('${safeId(a.id)}');closeModal()">✏️ ${a.tipo === 'relatorio' || a.tipo === 'construtor' ? L('Abrir', 'Open') : L('Editar dados', 'Edit data')}</button>
+        <button class="btn-primary" style="font-size:13px" onclick="editAnalysis('${safeId(a.id)}');closeModal()">✏️ ${['relatorio', 'construtor', 'base'].includes(a.tipo) ? L('Abrir', 'Open') : L('Editar dados', 'Edit data')}</button>
         <button class="btn-ghost" style="font-size:13px;border-color:rgba(255,107,107,.3);color:var(--acc)" onclick="deleteAnalysis('${safeId(a.id)}');closeModal()">🗑 ${L('Excluir', 'Delete')}</button>
         <button class="btn-ghost" style="font-size:13px" onclick="closeModal()">${L('Fechar', 'Close')}</button>
       </div>
@@ -197,6 +211,7 @@ export function closeModal(e) {
 export async function editAnalysis(id) {
   try {
     const a = await fetchAnalysis(id);
+    if (a.dados?.projeto) setProject(a.dados.projeto); // continuar um trabalho do projeto mantém o que for salvo nele
 
     if (a.tipo === 'simples')         await loadSimpleAnalysis(a);
     else if (a.tipo === 'multipla')   await loadMultipleAnalysis(a);
@@ -206,6 +221,7 @@ export async function editAnalysis(id) {
     else if (a.tipo === 'quantilica') await loadQuantileAnalysis(a);
     else if (a.tipo === 'regularizada') await loadRegularizedAnalysis(a);
     else if (a.tipo === 'risco_credito') loadCreditAnalysis(a);
+    else if (a.tipo === 'base') openBase(a);
     else if (a.tipo === 'relatorio') loadReport(a);
     else if (a.tipo === 'construtor') { window.segGo('econometria'); await openSaved(a); }
   } catch (err) {
@@ -224,6 +240,7 @@ export async function deleteAnalysis(id, refreshHistoryFn, updateProfileStatsFn)
     if (el) el.remove();
 
     const list = document.getElementById('history-list');
+    forget(id);
     if (list && list.children.length === 0) {
       list.innerHTML = historyEmpty(true);
     }

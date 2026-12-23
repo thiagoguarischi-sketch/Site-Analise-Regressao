@@ -1,4 +1,5 @@
 const { createClient } = require('@supabase/supabase-js');
+const { supabase: admin } = require('../middleware/auth');
 
 function _client(accessToken) {
   return createClient(
@@ -9,7 +10,7 @@ function _client(accessToken) {
 }
 
 // Lista do histórico: só os números que os cartões mostram. As linhas de dados vêm ao abrir (getAnalysis).
-const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos'];
+const LIGHT = ['r2', 'r2adj', 'mcFaddenR2', 'auc', 'Fstat', 'pF', 'n', 'k', 'degree', 'lambda', 'modelo', 'aic', 'cv', 'p', 'd', 'q', 'P', 'D', 'Q', 's', 'drift', 'log', 'labelX', 'labelY', 'mode', 'kind', 'models', 'pinballLosses', 'quantisSalvos', 'projeto', 'cols'];
 const NESTED = { ridge: 'r2', test: 'auc', train: 'auc' };
 const LIST_COLS = 'id, nome, tipo, label_x, label_y, created_at';
 const LIGHT_COLS = [LIST_COLS, ...LIGHT.map(k => `v_${k}:dados->${k}`), ...Object.entries(NESTED).map(([a, b]) => `v_${a}:dados->${a}->${b}`)].join(', ');
@@ -71,6 +72,31 @@ async function saveAnalysis(userId, payload, accessToken) {
   return data;
 }
 
+// Nome e projeto. As regras do banco não dão ao usuário permissão de alterar: a mudança sai pela chave do servidor,
+// sempre presa ao dono (userId vem do token já conferido).
+async function updateAnalysis(userId, id, { nome, projeto }) {
+  const set = {};
+  if (nome !== undefined) set.nome = nome;
+  if (projeto !== undefined) {
+    const { data, error } = await admin.from('analises').select('dados').eq('id', id).eq('user_id', userId).maybeSingle();
+    if (error) throw error;
+    if (!data) return false;
+    set.dados = withProject(data.dados, projeto);
+  }
+  const { data, error } = await admin.from('analises').update(set).eq('id', id).eq('user_id', userId).select('id');
+  if (error) throw error;
+  return data.length > 0;
+}
+const withProject = (dados, projeto) => { const { projeto: _, ...rest } = dados || {}; return projeto ? { ...rest, projeto } : rest; };
+
+// Troca o nome do projeto em tudo que está nele; sem nome novo, só desfaz o grupo
+async function renameProject(userId, from, to) {
+  const { data, error } = await admin.from('analises').select('id').eq('user_id', userId).eq('dados->>projeto', from);
+  if (error) throw error;
+  for (const { id } of data) await updateAnalysis(userId, id, { projeto: to });
+  return data.length;
+}
+
 async function deleteAnalysis(userId, analysisId, accessToken) {
   const sb = _client(accessToken);
 
@@ -96,4 +122,4 @@ async function deleteAnalysis(userId, analysisId, accessToken) {
   if (error) throw error;
 }
 
-module.exports = { listAnalyses, getAnalysis, getAnalyses, countAnalyses, saveAnalysis, deleteAnalysis };
+module.exports = { listAnalyses, getAnalysis, getAnalyses, countAnalyses, saveAnalysis, updateAnalysis, renameProject, deleteAnalysis };

@@ -9,7 +9,7 @@ export function createResidualsVsFitted(canvasId, fitted, resid, color = C.scatt
     type: 'scatter',
     data: { datasets: [{
       data: fitted.map((yh, i) => ({ x: yh, y: resid[i] })),
-      backgroundColor: color, pointRadius: 4,
+      backgroundColor: color, pointRadius: 4, rows: true,
     }]},
     options: {
       responsive: true, maintainAspectRatio: false,

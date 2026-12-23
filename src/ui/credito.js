@@ -1,9 +1,10 @@
 // Aba Risco de Crédito: probabilidade de inadimplência (PD), validação, scorecard, perda esperada, perda inesperada e carteira nova.
 // O cálculo roda no servidor (/api/credito/pd). Salvamento via BFF (tipo 'risco_credito').
 
+import { saveAnalysisRequest } from '../services/analysisService.js';
 import { API_BASE } from '../config/constants.js';
 import { enHtml } from '../core/en.js';
-import { askLogin, db, apiRequest } from '../services/supabaseService.js';
+import { askLogin, db } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
 import { showToast } from './notifications.js';
 import { esc } from '../core/utils.js';
@@ -530,7 +531,7 @@ async function save(e, btn = $('[data-act="save"]')) {
       const columns = S.cols.filter((c) => c.name === r.target || c.name === r.dateCol || r.vars.includes(c.name) || (S.el && lossColumns(elCfg).includes(c.name)));
       if (new Blob([JSON.stringify({ ...dados, columns })]).size < SAVE_LIMIT) dados.columns = columns; else full = false;
     } else full = null;
-    await apiRequest('/save-analysis', 'POST', { nome: S.name, tipo: 'risco_credito', label_y: r.target, dados });
+    await saveAnalysisRequest({ nome: S.name, tipo: 'risco_credito', label_y: r.target, dados });
     showToast(full === false ? 'Modelo salvo. Base grande demais: dados não incluídos.' : 'Modelo de PD salvo.', 'ok');
     window.loadHistory?.(); window.updateProfileStats?.();
   } catch (e) { showToast(`Erro ao salvar: ${e.message}`, 'err'); } finally { btn.disabled = false; }

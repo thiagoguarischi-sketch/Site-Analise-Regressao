@@ -1,8 +1,8 @@
 // Modelos do Construtor na conta: salvar, listar, reabrir e excluir, sempre pelo servidor (BFF).
 // Vão a especificação (fórmula, amostra, variáveis criadas) e os resultados agregados. As linhas da base nunca são enviadas.
 
-import { apiRequest, askLogin } from '../services/supabaseService.js';
-import { deleteAnalysisRequest, fetchAnalyses, fetchAnalysis } from '../services/analysisService.js';
+import { askLogin } from '../services/supabaseService.js';
+import { saveAnalysisRequest, deleteAnalysisRequest, fetchAnalyses, fetchAnalysis } from '../services/analysisService.js';
 import { exportSpec, applySpec, missingCols } from './construtor.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -35,7 +35,7 @@ function cleanRec(m) {
 const autoName = (rec) => (/^(\(\d+\))?$/.test(rec.name.trim()) ? `${C.famName(rec)} · ${rec.depvar}` : rec.name.trim());
 async function send(nome, dados, label_y) {
   if (new Blob([JSON.stringify(dados)]).size > MAX) throw new Error('modelo grande demais para a conta. Use menos categorias.');
-  const { id } = await apiRequest('/save-analysis', 'POST', { nome, tipo: TIPO, label_y, dados });
+  const { id } = await saveAnalysisRequest({ nome, tipo: TIPO, label_y, dados });
   list = null; refreshLists(); window.loadHistory?.(); window.updateProfileStats?.();
   return String(id || '');
 }

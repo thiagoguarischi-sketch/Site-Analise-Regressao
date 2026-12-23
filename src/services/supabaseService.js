@@ -108,7 +108,7 @@ export function hasLocalWork() {
   try { return !['', '[]', '{}'].includes(localStorage.getItem(LOCAL_WORK[0]) || '') || !!localStorage.getItem(LOCAL_WORK[1]); } catch (_) { return false; }
 }
 export function clearLocalWork() {
-  try { LOCAL_WORK.forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1'].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
+  try { [...LOCAL_WORK, 'slope-projeto'].forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1'].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
 }
 export async function clearSession()              { await cloudDel(SESSION_KEY, false); }
 export async function getUserAnalyses(uid)        { return (await cloudGet(STORAGE_KEY(uid), false)) || []; }

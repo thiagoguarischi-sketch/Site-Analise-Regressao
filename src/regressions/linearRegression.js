@@ -84,6 +84,7 @@ export async function runRegression() {
 function renderPadrao(res) {
   plainCard('nova', res, 'view-padrao');
   document.getElementById('view-padrao').style.display = 'block';
+  document.getElementById('chart-padrao').closest('.card').after(document.getElementById('pred-x').closest('.card')); // a previsão aparece nos dois modos
   document.getElementById('view-avancado').style.display = 'none';
 
   document.getElementById('metrics-padrao').innerHTML = `
@@ -130,6 +131,7 @@ function renderAvancado(res) {
   plainCard('nova', res, 'view-avancado');
   document.getElementById('view-padrao').style.display = 'none';
   document.getElementById('view-avancado').style.display = 'block';
+  document.getElementById('anova-tbl').closest('.card').after(document.getElementById('pred-x').closest('.card')); // a previsão aparece nos dois modos
 
   const _rmseA = rmse(res.resid);
   const _maeA  = mae(res.resid);
@@ -167,7 +169,7 @@ function renderAvancado(res) {
       { type: 'line', label: 'IC 95%', data: icUp, borderColor: 'rgba(0,212,160,.3)', borderWidth: 1, borderDash: [3, 3], pointRadius: 0, fill: false },
       { type: 'line', label: 'IC 95% (inf)', data: icLo, borderColor: 'rgba(0,212,160,.3)', borderWidth: 1, borderDash: [3, 3], pointRadius: 0, fill: '-1', backgroundColor: 'rgba(0,212,160,.06)' },
       { type: 'line', label: 'Regressão', data: lineXs.map(x => ({ x, y: res.b0 + res.b1 * x })), borderColor: '#00D4A0', borderWidth: 2, pointRadius: 0, fill: false },
-      { type: 'scatter', label: 'Dados', data: res.xs.map((x, i) => ({ x, y: res.ys[i] })), backgroundColor: 'rgba(123,111,255,.7)', pointRadius: 5 },
+      { type: 'scatter', label: L('Dados', 'Observations'), data: res.xs.map((x, i) => ({ x, y: res.ys[i] })), backgroundColor: 'rgba(123,111,255,.7)', pointRadius: 5 },
     ]},
     options: {
       responsive: true, maintainAspectRatio: false,

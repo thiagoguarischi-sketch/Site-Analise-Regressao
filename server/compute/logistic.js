@@ -149,11 +149,14 @@ function computeLogistic(Xs, Y) {
   const pChi = chi2Pvalue(chiStat, k);
 
   const cov = collinear ? null : fitRes.cov;
-  let seBeta = new Array(p).fill(NaN);
+  let seBeta = new Array(p).fill(NaN), V = null;
   if (cov) {
     const a = [1, ...means.map((m, j) => -m / stds[j])]; // intercepto na escala original
     let v0 = 0;
     for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) v0 += a[i] * cov[i][j] * a[j];
+    // Covariância na escala original, para a margem de erro da previsão: V = A·cov·Aᵀ
+    const A = a.map((_, i) => a.map((__, j) => (i === 0 ? a[j] : i === j ? 1 / stds[j - 1] : 0)));
+    V = A.map(r => A.map(q => r.reduce((s, x, i) => s + (x ? x * q.reduce((t, y, j) => t + cov[i][j] * y, 0) : 0), 0)));
     seBeta = betaOrig.map((_, j) => Math.sqrt(Math.max(0, j === 0 ? v0 : cov[j][j] / stds[j - 1] ** 2)));
   }
   const zStat = betaOrig.map((b, j) => b / seBeta[j]);
@@ -172,7 +175,7 @@ function computeLogistic(Xs, Y) {
   const bic = Math.log(n) * p + 2 * llFull;
 
   return {
-    n, k, beta: betaOrig, seBeta, zStat, pZ, ciLo, ciHi,
+    n, k, beta: betaOrig, V, seBeta, zStat, pZ, ciLo, ciHi,
     or, orLo, orHi, probs, predY, devResid,
     llFull, llNull, deviance, nullDeviance,
     mcFaddenR2, chiStat, pChi, aic, bic,

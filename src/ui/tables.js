@@ -4,6 +4,7 @@ import { fetchAnalyses } from '../services/analysisService.js';
 import { isAuthenticated } from '../services/supabaseService.js';
 import { en } from '../core/en.js';
 import { savedKind } from './conta.js';
+import { mountHistory } from './historico.js';
 import { historyEmpty } from './vazio.js';
 import { arimaName, esc, L, fmt, fmtDate, safeId } from '../core/utils.js';
 
@@ -14,7 +15,7 @@ export async function loadHistory() {
   const logged = await isAuthenticated();
   document.getElementById('cloud-banner').style.display = logged ? 'flex' : 'none';
   if (!logged) {
-    historyContainer.innerHTML = historyEmpty(false);
+    historyContainer.innerHTML = historyEmpty(false); mountHistory(null);
     return;
   }
   historyContainer.innerHTML = `<p style="color:var(--txt3);font-size:13px">${window.t('hist-loading')}</p>`;
@@ -26,7 +27,7 @@ export async function loadHistory() {
     if (badge) { badge.textContent = analyses.length; badge.style.display = analyses.length ? 'inline' : 'none'; }
 
     if (!analyses || analyses.length === 0) {
-      historyContainer.innerHTML = historyEmpty(true);
+      historyContainer.innerHTML = historyEmpty(true); mountHistory([]);
       return;
     }
 
@@ -51,6 +52,7 @@ export async function loadHistory() {
       const isRegularizada = a.tipo === 'regularizada';
       const isCredito = a.tipo === 'risco_credito';
       const isReport = a.tipo === 'relatorio';
+      const isBase = a.tipo === 'base';
       const isBuilt = a.tipo === 'construtor', built = isBuilt ? savedKind(a.dados) : [];
 
       const serieModelo = isSerie ? (a.dados?.modelo ?? 'classic') : null;
@@ -79,7 +81,7 @@ export async function loadHistory() {
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
-      const badgeClass = isReport || isBuilt ? 'history-badge-serie' : isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
+      const badgeClass = isReport || isBuilt || isBase ? 'history-badge-serie' : isCredito ? 'history-badge-credito' : isSimples ? 'history-badge-simples'
                        : isLogistica ? 'history-badge-logistica'
                        : isPolinomial ? 'history-badge-polinomial'
                        : isSerie ? 'history-badge-serie'
@@ -87,7 +89,7 @@ export async function loadHistory() {
                        : isRegularizada ? 'history-badge-regularizada'
                        : 'history-badge-multipla';
 
-      const tipoLabel = isBuilt ? L('Construtor', 'Builder') : isReport ? L('Relatório', 'Report') : isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
+      const tipoLabel = isBase ? L('Base de dados', 'Dataset') : isBuilt ? L('Construtor', 'Builder') : isReport ? L('Relatório', 'Report') : isCredito ? 'Risco de Crédito (PD)' : isSimples ? window.t('hist-tipo-simples')
                       : isLogistica ? window.t('hist-tipo-logistica')
                       : isPolinomial ? `${window.t('hist-tipo-polinomial')} ${a.dados?.degree ?? '?'}`
                       : isSerie
@@ -108,16 +110,18 @@ export async function loadHistory() {
       card.innerHTML = `
         <span class="history-badge ${badgeClass}">${tipoLabel}</span>
         <div class="history-title">${esc(a.nome)}</div>
-        <div class="history-desc">${isBuilt ? `${esc(en(built[0]))} &nbsp;•&nbsp; Y: ${esc(built[1])}${built[2] === '–' ? '' : ` &nbsp;•&nbsp; n = ${esc(built[2])}`}` : isReport ? `${Array.isArray(_dd.items) ? _dd.items.length : 0} ${L('resultado(s)', 'result(s)')}` : `${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}`}</div>
+        <div class="history-desc">${isBase ? `${esc(a.dados?.n ?? '—')} ${L('linhas', 'rows')} &nbsp;•&nbsp; ${esc((a.dados?.cols || []).slice(0, 8).join(', '))}` : isBuilt ? `${esc(en(built[0]))} &nbsp;•&nbsp; Y: ${esc(built[1])}${built[2] === '–' ? '' : ` &nbsp;•&nbsp; n = ${esc(built[2])}`}` : isReport ? `${Array.isArray(_dd.items) ? _dd.items.length : 0} ${L('resultado(s)', 'result(s)')}` : `${r2Label} = <b style="color:var(--y)">${r2Val}</b> &nbsp;•&nbsp; n = ${a.dados?.n ?? '—'}`}</div>
         <div class="history-date">${window.t('hist-saved-on')} ${dataFormatada}</div>
         <div class="history-actions">
           <button class="btn-primary" style="font-size:12px;padding:6px 14px" onclick="viewAnalysis('${safeId(a.id)}')">🔍 ${window.t('hist-btn-view')}</button>
-          <button class="btn-ghost" style="font-size:12px;padding:6px 14px" onclick="editAnalysis('${safeId(a.id)}')">✏️ ${window.t('hist-btn-edit')}</button>
+          <button class="btn-ghost" style="font-size:12px;padding:6px 14px" onclick="editAnalysis('${safeId(a.id)}')">✏️ ${isBase || isReport || isBuilt ? L('Abrir', 'Open') : window.t('hist-btn-edit')}</button>
+          <button class="btn-ghost" style="font-size:12px;padding:6px 14px" data-h="more" aria-expanded="false">⋯ ${L('Mais', 'More')}</button>
           <button class="btn-ghost" style="font-size:12px;padding:6px 14px;border-color:rgba(255,107,107,.3);color:var(--acc)" onclick="deleteAnalysis('${safeId(a.id)}')">🗑 ${window.t('hist-btn-delete')}</button>
         </div>
       `;
       historyContainer.appendChild(card);
     });
+    mountHistory(analyses);
   } catch (err) {
     console.error('Erro ao carregar histórico:', err);
     historyContainer.innerHTML = `<p style="color:var(--acc);font-size:13px">${window.t('hist-error')}</p>`;

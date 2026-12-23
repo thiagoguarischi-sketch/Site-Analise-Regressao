@@ -1,5 +1,6 @@
 // Dispersões básicas e dispersão+linha de regressão (linear simples e múltipla obs vs ajuste).
 
+import { L } from '../core/utils.js';
 import { C, axis, legendStyle } from './baseChart.js';
 
 export function createScatterWithLine(canvasId, xs, ys, lineX, lineY, labelX, labelY) {
@@ -7,9 +8,9 @@ export function createScatterWithLine(canvasId, xs, ys, lineX, lineY, labelX, la
     data: {
       datasets: [
         {
-          type: 'scatter', label: 'Dados',
+          type: 'scatter', label: L('Dados', 'Observations'),
           data: xs.map((x, i) => ({ x, y: ys[i] })),
-          backgroundColor: C.scatter, pointRadius: 5,
+          backgroundColor: C.scatter, pointRadius: 5, rows: true,
         },
         {
           type: 'line', label: 'Regressão',
@@ -22,7 +23,6 @@ export function createScatterWithLine(canvasId, xs, ys, lineX, lineY, labelX, la
       responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: legendStyle(11),
-        tooltip: { callbacks: { label: p => `(${p.parsed.x.toFixed(2)}, ${p.parsed.y.toFixed(2)})` } },
       },
       scales: {
         x: axis(labelX, C.x),
@@ -39,9 +39,9 @@ export function createObsVsFitChart(canvasId, observed, fitted, labelY) {
     data: {
       datasets: [
         {
-          type: 'scatter', label: 'Dados',
+          type: 'scatter', label: L('Dados', 'Observations'),
           data: observed.map((y, i) => ({ x: fitted[i], y })),
-          backgroundColor: C.scatter, pointRadius: 4,
+          backgroundColor: C.scatter, pointRadius: 4, rows: true,
         },
         {
           type: 'line', label: 'Linha ideal',

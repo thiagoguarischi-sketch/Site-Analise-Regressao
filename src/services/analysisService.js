@@ -2,10 +2,21 @@
 
 import { apiRequest } from './supabaseService.js';
 import { fSF } from '../core/statistics.js';
+import { L } from '../core/utils.js';
 
-export async function saveAnalysisRequest(payload) {
-  return apiRequest('/save-analysis', 'POST', payload);
+export async function saveAnalysisRequest(payload, project) {
+  const p = project || getProject();
+  return apiRequest('/save-analysis', 'POST', p ? { ...payload, dados: { ...payload.dados, projeto: p } } : payload);
 }
+
+// Projeto atual: o que for salvo entra nele. Só a escolha fica no navegador; o projeto em si está na conta.
+const KEY = 'slope-projeto';
+export function getProject() { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }
+export function setProject(name) { try { if (name) localStorage.setItem(KEY, name); else localStorage.removeItem(KEY); } catch { /* sem armazenamento: vale só o que está na conta */ } }
+
+export const patchAnalysis = (id, patch) => apiRequest(`/analysis/${id}`, 'PATCH', patch);
+export const duplicateAnalysis = id => apiRequest(`/analysis/${id}/duplicate`, 'POST', { sufixo: L('copia', 'copy') });
+export const renameProject = (de, para) => apiRequest('/project', 'PATCH', { de, para });
 
 // Análises salvas até a versão 9 guardaram o p-valor do teste F invertido (1 − p).
 // O valor correto é refeito a partir de F e dos graus de liberdade.
