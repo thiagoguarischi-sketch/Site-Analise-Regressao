@@ -1,5 +1,5 @@
 // Ridge e Lasso com vários X: cartões, tabela de coeficientes, observado × previsto, caminho dos coeficientes e exportação.
-import { fmt, L, esc } from '../core/utils.js';
+import { fmt, L, esc, dec } from '../core/utils.js';
 import { C, axis, legendStyle } from '../charts/baseChart.js';
 import { S, cell, zebra, buildWS, mergeRange, buildRawSheet, buildKPISheet, downloadCSV } from '../services/exportService.js';
 
@@ -25,7 +25,7 @@ export function renderMulti(r, tip) {
   main?.destroy();
   main = new Chart($('rr-chart-main'), {
     data: { datasets: [
-      ...main2.map(k => ({ type: 'scatter', label: `${NAME[k]} (λ=${r.lambda})`, data: ys.map((y, i) => ({ x: r[k].yhat[i], y })), backgroundColor: COLOR[k], pointRadius: 4, pointStyle: k === 'lasso' ? 'triangle' : 'circle' })),
+      ...main2.map(k => ({ type: 'scatter', label: `${NAME[k]} (λ=${dec(r.lambda)})`, data: ys.map((y, i) => ({ x: r[k].yhat[i], y })), backgroundColor: COLOR[k], pointRadius: 4, pointStyle: k === 'lasso' ? 'triangle' : 'circle' })),
       { type: 'line', label: L('Previsão perfeita', 'Perfect prediction'), data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: C.diag, borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0 },
     ] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: legendStyle(11) }, scales: { x: { type: 'linear', ...axis(L('Previsto', 'Predicted')) }, y: { type: 'linear', ...axis(r.ly, C.y) } } },
@@ -40,7 +40,7 @@ export function renderMulti(r, tip) {
     <div style="font-size:12px;color:var(--txt2);margin-top:8px;padding:0 4px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">${tip}</div>`;
 
   const kind = r.type === 'ridge' ? 'ridge' : 'lasso', sw = kind === 'ridge' ? r.sweepRidge : r.sweepLasso, vals = sw.flatMap(s => s.std), lim = [Math.min(...vals, 0), Math.max(...vals, 0)];
-  $('rr-lambda-hint').innerHTML = `<b>${NAME[kind]}, λ = ${r.lambda}</b>: ${window.t('rr-penalty-hint')}`;
+  $('rr-lambda-hint').innerHTML = `<b>${NAME[kind]}, λ = ${dec(r.lambda)}</b>: ${window.t('rr-penalty-hint')}`;
   path?.destroy();
   path = new Chart($('rr-chart-lambda'), {
     data: { datasets: [

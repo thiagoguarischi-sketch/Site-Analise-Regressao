@@ -1,6 +1,7 @@
 // Gráficos da aba Séries Temporais — clássico, ARIMA e GARCH.
 
 import { C, axis, smallTicks, legendStyle, gridColor } from './baseChart.js';
+import { dec } from '../core/utils.js';
 
 // ─── DECOMPOSIÇÃO CLÁSSICA ────────────────────────────────────────────────────
 
@@ -304,11 +305,11 @@ export function createGARCHMainChart(canvasId, res, allLabels) {
     data: {
       datasets: [
         // IC histórico superior (fill to lower = next dataset)
-        { type: 'line', label: 'μ ± 1.96σ_t Sup', data: upperBand,
+        { type: 'line', label: dec('μ ± 1.96σ_t Sup'), data: upperBand,
           borderColor: 'rgba(255,179,71,.2)', borderWidth: 1, pointRadius: 0,
           fill: false },
         // IC histórico inferior
-        { type: 'line', label: 'μ ± 1.96σ_t Inf', data: lowerBand,
+        { type: 'line', label: dec('μ ± 1.96σ_t Inf'), data: lowerBand,
           borderColor: 'rgba(255,179,71,.2)', borderWidth: 1, pointRadius: 0,
           fill: '-1', backgroundColor: 'rgba(255,179,71,.10)' },
         // IC previsão superior (fill to lower)

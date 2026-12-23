@@ -9,7 +9,7 @@ import { bcbGetLoadedSeries } from './bcbFinance.js';
 import { parseCSVText } from '../core/validation.js';
 import { isDateCol } from './datas.js';
 import { inspect } from '../core/limpeza.js';
-import { esc, fmt, L } from '../core/utils.js';
+import { esc, fmt, L, dec } from '../core/utils.js';
 
 const root = () => document.getElementById('md-root');
 const $ = s => root().querySelector(s);
@@ -82,7 +82,7 @@ function hints(s) {
   else {
     if (date) h.push(['serie', L('Há uma data por linha. Dá para projetar os próximos períodos.', 'There is one date per row. You can forecast the next periods.')]);
     if (others > 2) h.push(['comparar', L('Há mais de um X possível. Veja qual modelo prevê melhor.', 'There is more than one possible X. See which model predicts best.')]);
-    if (s.r !== null) h.push(Math.abs(s.r) >= 0.5 ? ['nova', L(`X e Y andam juntos (r = ${s.r.toFixed(2)}).`, `X and Y move together (r = ${s.r.toFixed(2)}).`)] : ['polinomial', L(`Relação em linha reta fraca (r = ${s.r.toFixed(2)}). Veja se há curva.`, `Weak straight-line relationship (r = ${s.r.toFixed(2)}). Check for a curve.`)]);
+    if (s.r !== null) h.push(Math.abs(s.r) >= 0.5 ? ['nova', L(`X e Y andam juntos (r = ${dec(s.r.toFixed(2))}).`, `X and Y move together (r = ${dec(s.r.toFixed(2))}).`)] : ['polinomial', L(`Relação em linha reta fraca (r = ${dec(s.r.toFixed(2))}). Veja se há curva.`, `Weak straight-line relationship (r = ${dec(s.r.toFixed(2))}). Check for a curve.`)]);
     if (s.out > 0.05 * s.n) h.push(['quantilica', L(`${s.out} valores extremos em Y. A quantílica sofre menos com eles.`, `${s.out} extreme values in Y. Quantile regression is less affected.`)]);
   }
   return h.slice(0, 3);

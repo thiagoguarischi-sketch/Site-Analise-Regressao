@@ -6,7 +6,7 @@ import { chartImage } from './relatorio.js';
 import { createObsVsFitChart, createScatterWithLine } from '../charts/scatterPlot.js';
 import { createPolynomialCurve, createQuantileBand, createROC } from '../charts/dashboardCharts.js';
 import { createARIMAMainChart, createGARCHMainChart, createTimeSeriesMain, createVARMainChart } from '../charts/forecastChart.js';
-import { arimaName, esc, fmt, fmtP, L } from '../core/utils.js';
+import { arimaName, dec, esc, fmt, fmtP, L } from '../core/utils.js';
 
 export const PANEL = { simples: 'nova', multipla: 'multipla', logistica: 'logistica', polinomial: 'polinomial', serie: 'serie', quantilica: 'quantilica', regularizada: 'regularizada' };
 export const canRecalc = a => a.tipo in PANEL;
@@ -46,12 +46,12 @@ export function coefsOf({ kind, res: r }) {
   if (kind === 'multipla') return r.beta.map((b, i) => ({ name: i ? r.varNames[i - 1] : ONE(), b, se: r.se_beta?.[i], p: r.p_beta?.[i] }));
   if (kind === 'logistica') return r.beta.map((b, i) => ({ name: i ? r.varNames[i - 1] : ONE(), b, se: r.seBeta?.[i], p: r.pZ?.[i] }));
   if (kind === 'polinomial') return r.beta.map((b, i) => ({ name: i ? `${r.labelX}${i > 1 ? '^' + i : ''}` : ONE(), b, se: r.se_beta?.[i], p: r.p_beta?.[i] }));
-  if (kind === 'quantilica') return r.taus.map(t => ({ name: `${r.lx} (τ = ${t})`, b: r.quantileResults[t].b1 }));
+  if (kind === 'quantilica') return r.taus.map(t => ({ name: `${r.lx} (τ = ${dec(t)})`, b: r.quantileResults[t].b1 }));
   if (kind === 'regularizada') return (r.type === 'both' ? ['ridge', 'lasso'] : [r.type]).flatMap(k => { const m = r[k], t = k === 'ridge' ? 'Ridge' : 'Lasso', tag = r.type === 'both' ? ` (${t})` : ''; return [{ name: ONE() + tag, b: m.b0 }, ...(r.names || [r.lx]).map((n, i) => ({ name: n + tag, b: m.betas ? m.betas[i] : m.b1 }))]; });
   return [];
 }
 export const modelOf = ({ kind, res: r }) => ({ nova: () => L('Linear', 'Linear'), multipla: () => L('Múltipla', 'Multiple'), logistica: () => L('Logística', 'Logistic'), polinomial: () => L(`Polinomial, grau ${r.degree}`, `Polynomial, degree ${r.degree}`), quantilica: () => L('Quantílica', 'Quantile'),
-  regularizada: () => `${{ ridge: 'Ridge', lasso: 'Lasso', both: 'Ridge + Lasso' }[r.type]} (λ = ${r.lambda})`, serie: () => ({ var: () => `VAR(${r.p})`, garch: () => 'GARCH(1,1)', arima: () => arimaName(r), classic: () => L('Decomposição clássica', 'Classical decomposition') })[r.model]() })[kind]();
+  regularizada: () => `${{ ridge: 'Ridge', lasso: 'Lasso', both: 'Ridge + Lasso' }[r.type]} (λ = ${dec(r.lambda)})`, serie: () => ({ var: () => `VAR(${r.p})`, garch: () => 'GARCH(1,1)', arima: () => arimaName(r), classic: () => L('Decomposição clássica', 'Classical decomposition') })[r.model]() })[kind]();
 
 /* ───────── gráfico principal como imagem ───────── */
 function draw(id, { kind, res: r }) {

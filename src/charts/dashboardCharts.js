@@ -1,7 +1,7 @@
 // Gráficos especializados: ROC, calibração, probabilidades preditas, deviance, polinômio,
 // efeitos parciais (regressão múltipla), bandas quantílicas e sweep λ (Ridge/Lasso).
 
-import { L } from '../core/utils.js';
+import { L, dec } from '../core/utils.js';
 import { C, axis, legendStyle } from './baseChart.js';
 import { sum } from '../core/utils.js';
 import { QR_COLORS } from '../config/constants.js';
@@ -20,7 +20,7 @@ export function createROC(canvasId, Y, probs, auc) {
 
   return new Chart(document.getElementById(canvasId), {
     data: { datasets: [
-      { type: 'line', data: rocPts, borderColor: C.x, borderWidth: 2, pointRadius: 0, fill: false, label: `AUC=${auc.toFixed(3)}` },
+      { type: 'line', data: rocPts, borderColor: C.x, borderWidth: 2, pointRadius: 0, fill: false, label: `AUC=${dec(auc.toFixed(3))}` },
       { type: 'line', data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], borderColor: C.diag, borderWidth: 1, borderDash: [4, 4], pointRadius: 0, label: 'Aleatório' },
     ]},
     options: {
@@ -215,7 +215,7 @@ export function createLambdaSweep(canvasId, sweep, olsB1, sweepType) {
       responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: legendStyle(11),
-        tooltip: { callbacks: { title: items => `λ = 10^${items[0].parsed.x.toFixed(2)}` } },
+        tooltip: { callbacks: { title: items => `λ = 10^${dec(items[0].parsed.x.toFixed(2))}` } },
       },
       scales: { x: { type: 'linear', ...axis('log₁₀(λ)') }, y: axis('β₁') },
     },

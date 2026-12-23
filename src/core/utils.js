@@ -11,7 +11,11 @@ export function arimaName(m) {
 }
 
 // Casas fixas, salvo valores que sumiriam ("0.0000") ou ficariam ilegíveis: esses vão em notação científica
-export const fmt = (v, d = 4) => {
+// Número na tela com o separador do idioma: vírgula em português, ponto em inglês.
+// Nunca usar em CSV, scripts, campos de entrada nem em conta: ali o ponto continua.
+export const dec = v => (v == null || localStorage.getItem('slope-lang') === 'en' ? v : String(v).replace(/(\d)\.(?=\d)/g, '$1,'));
+export const fmt = (v, d = 4) => dec(fmtDot(v, d));
+export const fmtDot = (v, d = 4) => {
   if (v == null || !isFinite(v)) return '—';
   const a = Math.abs(v);
   return a > 0 && a < 10 ** (1 - d) ? v.toExponential(3) : a >= 1e9 ? v.toExponential(4) : v.toFixed(d);
@@ -19,7 +23,7 @@ export const fmt = (v, d = 4) => {
 // Formatador de uma coluna: todas as linhas com as mesmas casas, conforme o maior valor
 export const colFmt = (values, d = 3) => {
   const m = values.reduce((t, v) => Math.max(t, Math.abs(v) || 0), 0), dig = m > 0 && m < 1 ? d + Math.ceil(-Math.log10(m)) : d;
-  return v => (v == null || !isFinite(v) ? '—' : dig > 9 || m >= 1e9 ? v.toExponential(3) : v.toFixed(dig));
+  return v => (v == null || !isFinite(v) ? '—' : dec(dig > 9 || m >= 1e9 ? v.toExponential(3) : v.toFixed(dig)));
 };
 // Termo de equação com sinal: " + 2.0000" ou " − 2.0000"
 export const term = v => (v < 0 ? ` − ${fmt(-v)}` : ` + ${fmt(v)}`);
@@ -37,7 +41,7 @@ export function timeOrdered(names, cols) {
 export const dwBox = (dw, ordered) => {
   const ok = dw > 1.5 && dw < 2.5;
   return `<div class="alert ${ordered ? (ok ? 'alert-ok' : 'alert-warn') : ''}"${ordered ? '' : ' style="background:var(--bg3);border:1px solid var(--brd);color:var(--txt2)"'}>
-        <b>Durbin-Watson:</b> DW=${dw.toFixed(4)}<br>
+        <b>Durbin-Watson:</b> DW=${dec(dw.toFixed(4))}<br>
         ${ordered ? window.t(ok ? 'diag-dw-ok' : 'diag-dw-fail') : L('Só vale com linhas em ordem de tempo. Nesse caso, valor longe de 2 indica autocorrelação.', 'Only valid when rows are in time order. In that case, a value far from 2 indicates autocorrelation.')}
       </div>`;
 };
@@ -53,7 +57,8 @@ export function reveal(id) {
   });
 }
 export const hideEl = id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; };
-export const fmtP = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
+export const fmtPDot = v => (v == null || !isFinite(v)) ? '—' : v < 0.0001 ? '<0.0001' : v.toFixed(4);
+export const fmtP = v => dec(fmtPDot(v));
 
 // Escapa para uso seguro em HTML — inclui aspas, cobrindo também
 // contextos de atributo (ex.: title="..."). NÃO é suficiente para

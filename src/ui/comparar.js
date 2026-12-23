@@ -2,7 +2,7 @@
 import { analyze } from '../services/computeService.js';
 import { downloadCSV } from '../services/exportService.js';
 import { C, axis } from '../charts/baseChart.js';
-import { esc, fmt, L, reveal } from '../core/utils.js';
+import { esc, fmt, L, reveal, dec } from '../core/utils.js';
 import { plainCard } from './conclusao.js';
 import { showToast } from './notifications.js';
 import { put } from './base.js';
@@ -14,7 +14,7 @@ export const compareNote = () => last?.note || '';
 export function modelName(m, names) {
   const x = names[m.x];
   return { mean: L('Só a média', 'Mean only'), linear: `${L('Linear', 'Linear')}: ${x}`, poly: `${L('Polinomial grau', 'Polynomial degree')} ${m.degree}: ${x}`, median: `${L('Mediana', 'Median')}: ${x}`, multiple: L('Múltipla', 'Multiple'),
-    ridge: `Ridge (λ = ${m.lambda})`, lasso: `Lasso (λ = ${m.lambda})` }[m.id];
+    ridge: `Ridge (λ = ${dec(m.lambda)})`, lasso: `Lasso (λ = ${dec(m.lambda)})` }[m.id];
 }
 
 export async function runCompare({ Xs, Y, names, yName, note }) {
@@ -29,7 +29,7 @@ function render() {
   plainCard('comparar', last, 'cmp-results');
   $('cmp-tbl').innerHTML = `<table class="data-table"><thead><tr>${[L('Modelo', 'Model'), L('Erro típico', 'Typical error'), 'MAE', L('Ganho', 'Gain'), L('Coeficientes', 'Coefficients'), L('R² ajustado', 'Adjusted R²'), 'AIC', 'BIC', ''].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
     ${ok.map((m, i) => `<tr><td><b>${esc(modelName(m, names))}</b>${m.pick ? `<span class="cmp-tag pick">${L('Indicado', 'Suggested')}</span>` : ''}${m.best ? `<span class="cmp-tag">${L('Menor erro', 'Lowest error')}</span>` : m.tie && !m.pick ? `<span class="cmp-tag">${L('Empate', 'Tie')}</span>` : ''}</td>
-      <td>${v(m.rmse)}</td><td>${v(m.mae)}</td><td>${m.id === 'mean' ? '—' : (m.gain * 100).toFixed(1) + '%'}</td><td>${m.p}</td><td>${m.id === 'mean' ? '—' : v(m.r2adj)}</td><td>${v(m.aic, 1)}</td><td>${v(m.bic, 1)}</td>
+      <td>${v(m.rmse)}</td><td>${v(m.mae)}</td><td>${m.id === 'mean' ? '—' : dec((m.gain * 100).toFixed(1)) + '%'}</td><td>${m.p}</td><td>${m.id === 'mean' ? '—' : v(m.r2adj)}</td><td>${v(m.aic, 1)}</td><td>${v(m.bic, 1)}</td>
       <td>${m.id === 'mean' ? '' : `<button class="btn-ghost" style="font-size:12px;padding:5px 10px" data-i="${i}">${L('Abrir', 'Open')}</button>`}</td></tr>`).join('')}</tbody></table>
     ${off.length ? `<p class="cmp-note">${L('Sem solução nestes dados', 'No solution with this data')}: ${off.map(m => esc(modelName({ ...m, lambda: '—' }, names))).join(', ')}.</p>` : ''}`;
   $('cmp-tbl').onclick = e => { const b = e.target.closest('[data-i]'); if (b) open(ok[b.dataset.i]); };

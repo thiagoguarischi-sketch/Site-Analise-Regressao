@@ -2,7 +2,7 @@
 
 import { renderBase } from '../ui/base.js';
 import { plainCard } from '../ui/conclusao.js';
-import { arimaName, esc, L, reveal } from '../core/utils.js';
+import { arimaName, esc, L, reveal, dec } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -519,12 +519,12 @@ const btModelName = (res, bt) => (bt.model === 'arima' ? arimaName(bt.orders) : 
 
 function btVerdict(bt) {
   const t = window.t, pct = bt.ratio == null ? null : Math.abs(1 - bt.ratio) * 100;
-  const compare = pct == null ? '' : ` ${t('bt-ratio')} ${pct.toFixed(0)}% ${bt.ratio <= 1 ? t('bt-lower') : t('bt-higher')} "${t('bt-' + bt.best)}".`;
+  const compare = pct == null ? '' : ` ${t('bt-ratio')} ${dec(pct.toFixed(0))}% ${bt.ratio <= 1 ? t('bt-lower') : t('bt-higher')} "${t('bt-' + bt.best)}".`;
   return { title: t('bt-' + bt.verdict), compare };
 }
 
 function btRender(res) {
-  const bt = res.backtest, t = window.t, f = v => (v == null ? '—' : Math.abs(v) >= 1000 ? v.toFixed(1) : v.toFixed(3)), v = btVerdict(bt);
+  const bt = res.backtest, t = window.t, f = v => (v == null ? '—' : Math.abs(v) >= 1000 ? dec(v.toFixed(1)) : dec(v.toFixed(3))), v = btVerdict(bt);
   document.getElementById('st-bt-out').style.display = 'block';
   document.getElementById('st-bt-h').value = bt.h; document.getElementById('st-bt-k').value = bt.origins;
   const cls = { better: 'alert-ok', tie: 'alert-warn', worse: 'alert-err' }[bt.verdict];
@@ -536,7 +536,7 @@ function btRender(res) {
   const names = { pred: btModelName(res, bt), naive: t('bt-naive'), snaive: t('bt-snaive'), drift: t('bt-drift') };
   const min = Math.min(...Object.values(bt.metrics).map(m => m.rmse));
   document.getElementById('st-bt-metrics').innerHTML = `<table class="data-table"><thead><tr><th>${t('bt-method')}</th><th>RMSE</th><th>MAE</th><th>MAPE</th><th>MASE</th></tr></thead><tbody>
-    ${Object.entries(bt.metrics).map(([k, m]) => `<tr${m.rmse === min ? ' style="font-weight:700"' : ''}><td>${esc(names[k])}${m.rmse === min ? ' ✓' : ''}</td><td>${f(m.rmse)}</td><td>${f(m.mae)}</td><td>${m.mape == null ? '—' : m.mape.toFixed(1) + '%'}</td><td>${f(m.mase)}</td></tr>`).join('')}</tbody></table>
+    ${Object.entries(bt.metrics).map(([k, m]) => `<tr${m.rmse === min ? ' style="font-weight:700"' : ''}><td>${esc(names[k])}${m.rmse === min ? ' ✓' : ''}</td><td>${f(m.rmse)}</td><td>${f(m.mae)}</td><td>${m.mape == null ? '—' : dec(m.mape.toFixed(1)) + '%'}</td><td>${f(m.mase)}</td></tr>`).join('')}</tbody></table>
     <p style="font-size:11px;color:var(--txt3);margin-top:6px">${t(bt.s > 1 ? 'bt-mase' : 'bt-mase1')}</p>`;
   document.getElementById('st-bt-points').innerHTML = `<table class="data-table"><thead><tr><th>${t('bt-test')}</th><th>${t('ts-period-lbl')}</th><th>${t('bt-actual')}</th><th>${t('bt-pred')}</th><th>${t('bt-err')}</th><th>IC 95%</th></tr></thead><tbody>
     ${bt.points.map(p => `<tr><td>${p.origin + 1}</td><td>${esc(res.labels[p.t] ?? p.t + 1)}</td><td>${f(p.actual)}</td><td>${f(p.pred)}</td><td>${f(p.actual - p.pred)}</td><td${p.lo != null && (p.actual < p.lo || p.actual > p.hi) ? ' style="color:var(--acc)"' : ''}>${p.lo == null ? '—' : `[${f(p.lo)}, ${f(p.hi)}]`}</td></tr>`).join('')}</tbody></table>`;
@@ -551,13 +551,13 @@ function stRenderResults(res) {
 
   document.getElementById('st-main-chart-title').textContent = window.t('ts-main');
   document.getElementById('st-metrics').innerHTML = `
-    <div class="metric"><div class="metric-val metric-y">${ym.toFixed(2)}</div><div class="metric-lab">${window.t('ts-mean-lbl')}</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--x)">${stdev.toFixed(2)}</div><div class="metric-lab">${window.t('ts-stddev-lbl')}</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--y)">${cv.toFixed(1)}%</div><div class="metric-lab">CV (%)</div></div>
-    <div class="metric"><div class="metric-val" style="color:${b1 >= 0 ? 'var(--y)' : 'var(--acc)'}">${b1 >= 0 ? '↑' : '↓'} ${Math.abs(b1).toFixed(3)}</div><div class="metric-lab">${window.t('ts-trend-period')}</div></div>
-    <div class="metric"><div class="metric-val" style="color:${avgGrowth >= 0 ? 'var(--y)' : 'var(--acc)'}">${avgGrowth >= 0 ? '+' : ''}${avgGrowth.toFixed(1)}%</div><div class="metric-lab">${window.t('ts-avg-growth')}</div></div>
-    <div class="metric"><div class="metric-val metric-y">${maxVal.toFixed(2)}</div><div class="metric-lab">${window.t('ts-best-lbl')} ${esc(labels[maxIdx] || String(maxIdx + 1))}</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--acc)">${minVal.toFixed(2)}</div><div class="metric-lab">${window.t('ts-worst-lbl')} ${esc(labels[minIdx] || String(minIdx + 1))}</div></div>
+    <div class="metric"><div class="metric-val metric-y">${dec(ym.toFixed(2))}</div><div class="metric-lab">${window.t('ts-mean-lbl')}</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--x)">${dec(stdev.toFixed(2))}</div><div class="metric-lab">${window.t('ts-stddev-lbl')}</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--y)">${dec(cv.toFixed(1))}%</div><div class="metric-lab">CV (%)</div></div>
+    <div class="metric"><div class="metric-val" style="color:${b1 >= 0 ? 'var(--y)' : 'var(--acc)'}">${b1 >= 0 ? '↑' : '↓'} ${dec(Math.abs(b1).toFixed(3))}</div><div class="metric-lab">${window.t('ts-trend-period')}</div></div>
+    <div class="metric"><div class="metric-val" style="color:${avgGrowth >= 0 ? 'var(--y)' : 'var(--acc)'}">${avgGrowth >= 0 ? '+' : ''}${dec(avgGrowth.toFixed(1))}%</div><div class="metric-lab">${window.t('ts-avg-growth')}</div></div>
+    <div class="metric"><div class="metric-val metric-y">${dec(maxVal.toFixed(2))}</div><div class="metric-lab">${window.t('ts-best-lbl')} ${esc(labels[maxIdx] || String(maxIdx + 1))}</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--acc)">${dec(minVal.toFixed(2))}</div><div class="metric-lab">${window.t('ts-worst-lbl')} ${esc(labels[minIdx] || String(minIdx + 1))}</div></div>
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${n}</div><div class="metric-lab">n</div></div>
   `;
 
@@ -577,9 +577,9 @@ function stRenderResults(res) {
 
   const projRows = projValues.map((v, i) => `<tr>
     <td>${projLabels[i]}</td>
-    <td style="color:var(--y);font-weight:600">${v.toFixed(4)}</td>
-    <td style="color:var(--txt3)">${projTrend[i].toFixed(4)}</td>
-    <td style="color:${v >= ym ? 'var(--y)' : 'var(--acc)'}">${v >= ym ? '↑' : '↓'} ${ym === 0 ? '—' : ((v - ym) / Math.abs(ym) * 100).toFixed(1) + '%'}</td>
+    <td style="color:var(--y);font-weight:600">${dec(v.toFixed(4))}</td>
+    <td style="color:var(--txt3)">${dec(projTrend[i].toFixed(4))}</td>
+    <td style="color:${v >= ym ? 'var(--y)' : 'var(--acc)'}">${v >= ym ? '↑' : '↓'} ${ym === 0 ? '—' : dec(((v - ym) / Math.abs(ym) * 100).toFixed(1)) + '%'}</td>
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
@@ -593,10 +593,10 @@ function stRenderResults(res) {
 function arimaAutoHTML(auto) {
   if (!auto) return '';
   const t = window.t;
-  const rows = auto.table.map(m => `<tr${m.chosen ? ' style="font-weight:700"' : ''}><td>${esc(localStorage.getItem('slope-lang') === 'en' ? m.name.replace('tendência', 'trend') : m.name)}</td><td>${m.aicc == null ? '—' : m.aicc.toFixed(2)}</td>
+  const rows = auto.table.map(m => `<tr${m.chosen ? ' style="font-weight:700"' : ''}><td>${esc(localStorage.getItem('slope-lang') === 'en' ? m.name.replace('tendência', 'trend') : m.name)}</td><td>${m.aicc == null ? '—' : dec(m.aicc.toFixed(2))}</td>
     <td>${m.chosen ? `✓ ${t('arima-auto-chosen')}` : ''}${m.unstable ? ` ${t('arima-auto-unstable')}` : ''}</td></tr>`).join('');
   return `<div style="grid-column:1/-1;text-align:left">
-    <div style="font-size:12px;color:var(--txt2);margin:4px 0 6px"><b>${t('arima-auto-title')}:</b> ${auto.tried} ${t('arima-auto-by')}${auto.strength != null ? `; ${t('arima-auto-strength')} ${auto.strength.toFixed(2)}` : ''}</div>
+    <div style="font-size:12px;color:var(--txt2);margin:4px 0 6px"><b>${t('arima-auto-title')}:</b> ${auto.tried} ${t('arima-auto-by')}${auto.strength != null ? `; ${t('arima-auto-strength')} ${dec(auto.strength.toFixed(2))}` : ''}</div>
     ${auto.notes.map(n => `<div class="alert alert-err">${esc(n)}</div>`).join('')}
     <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>${t('ts-model-lbl')}</th><th>AICc</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   </div>`;
@@ -613,22 +613,22 @@ function arimaRenderResults(res) {
 
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
-  const phiStr = phi.map((v, i) => `φ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
-  const thetaStr = theta.map((v, i) => `θ${i + 1}=${v.toFixed(3)}`).join(', ') || '—';
-  const seasStr = [...(res.Phi || []).map((v, i) => `Φ${i + 1}=${v.toFixed(3)}`), ...(res.Theta || []).map((v, i) => `Θ${i + 1}=${v.toFixed(3)}`)].join(', ');
+  const phiStr = phi.map((v, i) => `φ${i + 1}=${dec(v.toFixed(3))}`).join(', ') || '—';
+  const thetaStr = theta.map((v, i) => `θ${i + 1}=${dec(v.toFixed(3))}`).join(', ') || '—';
+  const seasStr = [...(res.Phi || []).map((v, i) => `Φ${i + 1}=${dec(v.toFixed(3))}`), ...(res.Theta || []).map((v, i) => `Θ${i + 1}=${dec(v.toFixed(3))}`)].join(', ');
   const autocorr = ljungBoxP != null && ljungBoxP < 0.05;
-  const qTest = ljungBoxP == null ? '—' : `${autocorr ? window.t('ts-autocorr') : window.t('ts-resid-ok')} (p = ${ljungBoxP < 0.0001 ? '<0.0001' : ljungBoxP.toFixed(4)})`;
+  const qTest = ljungBoxP == null ? '—' : `${autocorr ? window.t('ts-autocorr') : window.t('ts-resid-ok')} (p = ${ljungBoxP < 0.0001 ? dec('<0.0001') : dec(ljungBoxP.toFixed(4))})`;
 
   document.getElementById('st-metrics').innerHTML = `
     <div class="metric" style="grid-column:1/-1"><div class="metric-val" style="color:var(--y);font-size:18px">${esc(arimaName(res))}</div><div class="metric-lab">${window.t('ts-model-lbl')}</div></div>
-    ${badge(sigma.toFixed(4), window.t('ts-se-lbl'))}
-    ${badge(aic.toFixed(2), 'AIC')}
-    ${res.aicc != null ? badge(res.aicc.toFixed(2), 'AICc') : ''}
-    ${badge(bic.toFixed(2), 'BIC')}
-    ${badge(cv.toFixed(1) + '%', L('CV (série)', 'CV (series)'), cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
-    ${badge(ljungBoxQ.toFixed(2), `Q(${lbLags}) Ljung-Box`, autocorr ? 'var(--acc)' : 'var(--y)')}
+    ${badge(dec(sigma.toFixed(4)), window.t('ts-se-lbl'))}
+    ${badge(dec(aic.toFixed(2)), 'AIC')}
+    ${res.aicc != null ? badge(dec(res.aicc.toFixed(2)), 'AICc') : ''}
+    ${badge(dec(bic.toFixed(2)), 'BIC')}
+    ${badge(dec(cv.toFixed(1)) + '%', L('CV (série)', 'CV (series)'), cv >= 30 ? 'var(--acc)' : cv >= 15 ? 'var(--y)' : 'var(--y)')}
+    ${badge(dec(ljungBoxQ.toFixed(2)), `Q(${lbLags}) Ljung-Box`, autocorr ? 'var(--acc)' : 'var(--y)')}
     <div class="metric" style="grid-column:1/-1">
-      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${seasStr ? ` &nbsp;|&nbsp; ${esc(seasStr)}` : ''}${mu != null ? ` &nbsp;|&nbsp; ${res.drift ? `${window.t('lbl-arima-trend')}=${(mu / (res.D ? res.s : 1)).toFixed(4)}` : `μ=${mu.toFixed(3)}`}` : ''} &nbsp;|&nbsp; ${qTest}</span>
+      <span style="font-size:11px;color:var(--txt3)">AR: ${esc(phiStr)} &nbsp;|&nbsp; MA: ${esc(thetaStr)}${seasStr ? ` &nbsp;|&nbsp; ${esc(seasStr)}` : ''}${mu != null ? ` &nbsp;|&nbsp; ${res.drift ? `${window.t('lbl-arima-trend')}=${dec((mu / (res.D ? res.s : 1)).toFixed(4))}` : `μ=${dec(mu.toFixed(3))}`}` : ''} &nbsp;|&nbsp; ${qTest}</span>
     </div>
     ${res.edge >= 0.99 ? `<div class="alert alert-err" style="grid-column:1/-1">${window.t('arima-edge-warn')}</div>` : ''}
     ${arimaAutoHTML(res.auto)}
@@ -646,10 +646,10 @@ function arimaRenderResults(res) {
 
   const projRows = forecastY.map((v, i) => `<tr>
     <td>${projLabels[i]}</td>
-    <td style="color:var(--y);font-weight:600">${v.toFixed(4)}</td>
-    <td style="color:var(--txt3)">${ciLower[i].toFixed(4)}</td>
-    <td style="color:var(--txt3)">${ciUpper[i].toFixed(4)}</td>
-    <td style="color:var(--y)">${(ciUpper[i] - ciLower[i]).toFixed(4)}</td>
+    <td style="color:var(--y);font-weight:600">${dec(v.toFixed(4))}</td>
+    <td style="color:var(--txt3)">${dec(ciLower[i].toFixed(4))}</td>
+    <td style="color:var(--txt3)">${dec(ciUpper[i].toFixed(4))}</td>
+    <td style="color:var(--y)">${dec((ciUpper[i] - ciLower[i]).toFixed(4))}</td>
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
@@ -681,7 +681,7 @@ function garchRenderResults(res) {
   document.getElementById('st-main-chart-title').textContent =
     `📈 GARCH(1,1) — ${L('Série com Bandas de Volatilidade Condicional e Previsão', 'Series with Conditional Volatility Bands and Forecast')}`;
 
-  const fmt = (v, dp = 4) => (!Number.isFinite(v) ? '∞' : v !== 0 && Math.abs(v) < 10 ** (1 - dp) ? v.toExponential(3) : v.toFixed(dp));
+  const fmt = (v, dp = 4) => (!Number.isFinite(v) ? '∞' : v !== 0 && Math.abs(v) < 10 ** (1 - dp) ? dec(v.toExponential(3)) : dec(v.toFixed(dp)));
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
   const persColor = persistence > 0.95 ? 'var(--acc)' : persistence > 0.85 ? 'var(--y)' : 'var(--y)';
@@ -694,7 +694,7 @@ function garchRenderResults(res) {
     ${badge(fmt(persistence), L('α+β (persistência)', 'α+β (persistence)'), persColor)}
     ${badge(fmt(halfLife, 1) + ' per.', L('Meia-vida do choque', 'Shock half-life'))}
     ${badge(fmt(Math.sqrt(uncondVar)), L('σ incondicional', 'Unconditional σ'))}
-    ${badge(aic.toFixed(2), 'AIC')}
+    ${badge(dec(aic.toFixed(2)), 'AIC')}
     ${garchWarning(values)}
   `;
 
@@ -711,10 +711,10 @@ function garchRenderResults(res) {
 
   const projRows = sigmaForecast.map((s, i) => `<tr>
     <td>${projLabels[i]}</td>
-    <td style="color:var(--y);font-weight:600">${mu.toFixed(4)}</td>
-    <td style="color:var(--txt3)">${ciLower[i].toFixed(4)}</td>
-    <td style="color:var(--txt3)">${ciUpper[i].toFixed(4)}</td>
-    <td style="color:var(--y)">${s.toFixed(4)}</td>
+    <td style="color:var(--y);font-weight:600">${dec(mu.toFixed(4))}</td>
+    <td style="color:var(--txt3)">${dec(ciLower[i].toFixed(4))}</td>
+    <td style="color:var(--txt3)">${dec(ciUpper[i].toFixed(4))}</td>
+    <td style="color:var(--y)">${dec(s.toFixed(4))}</td>
   </tr>`).join('');
   document.getElementById('st-proj-tbl').innerHTML = `
     <table class="data-table">
@@ -733,7 +733,7 @@ function varRenderResults(res) {
   document.getElementById('st-main-chart-title').textContent =
     `📈 VAR(${p}) — ${L('Séries Multivariadas + Previsão', 'Multivariate Series + Forecast')}`;
 
-  const fmt = (v, dp = 4) => (Number.isFinite(v) ? v.toFixed(dp) : '—');
+  const fmt = (v, dp = 4) => (Number.isFinite(v) ? dec(v.toFixed(dp)) : '—');
   const badge = (v, lbl, col = 'var(--y)') =>
     `<div class="metric"><div class="metric-val" style="color:${col}">${v}</div><div class="metric-lab">${lbl}</div></div>`;
 
@@ -774,8 +774,8 @@ function varRenderResults(res) {
   const gRows = granger.map(g => `<tr>
     <td><b>${esc(vn[g.from])}</b></td>
     <td>${esc(vn[g.to])}</td>
-    <td style="font-family:monospace">${!Number.isFinite(g.fStat) ? '—' : g.fStat.toFixed(3)}</td>
-    <td style="font-family:monospace">${!Number.isFinite(g.pval) ? '—' : g.pval.toFixed(4)}</td>
+    <td style="font-family:monospace">${!Number.isFinite(g.fStat) ? '—' : dec(g.fStat.toFixed(3))}</td>
+    <td style="font-family:monospace">${!Number.isFinite(g.pval) ? '—' : dec(g.pval.toFixed(4))}</td>
     <td style="color:var(--y);font-weight:700">${g.sig || '—'}</td>
   </tr>`).join('');
   document.getElementById('st-var-granger-tbl').innerHTML = `
@@ -783,7 +783,7 @@ function varRenderResults(res) {
       <thead><tr><th>${L('Causa', 'Cause')} (j)</th><th>${L('Efeito', 'Effect')} (i)</th><th>F-stat</th><th>${L('p-valor', 'p-value')}*</th><th>Sig.</th></tr></thead>
       <tbody>${gRows}</tbody>
     </table>
-    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* ${L('teste F com', 'F test with')} (p, ${nObs - k * p - 1}) ${L('graus de liberdade', 'degrees of freedom')}. Sig: *** p&lt;0.01, ** p&lt;0.05, * p&lt;0.10</p>`;
+    <p style="font-size:10px;color:var(--txt3);margin-top:6px">* ${L('teste F com', 'F test with')} (p, ${nObs - k * p - 1}) ${L('graus de liberdade', 'degrees of freedom')}. ${dec('Sig: *** p&lt;0.01; ** p&lt;0.05; * p&lt;0.10')}</p>`;
 
   // Projection table
   const projHeaders = [L('Período', 'Period'), ...vn.map(n => n + L(' (prev.)', ' (fcst)'))].map(h => `<th>${esc(h)}</th>`).join('');
@@ -804,35 +804,35 @@ async function stGenerateAI(res) {
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
   let prompt, fallback;
   if (res.model === 'arima') {
-    const phiStr = res.phi.map((v, i) => `φ${i + 1}=${v.toFixed(3)}`).join(', ') || (isEn ? 'none' : 'nenhum');
-    const thetaStr = res.theta.map((v, i) => `θ${i + 1}=${v.toFixed(3)}`).join(', ') || (isEn ? 'none' : 'nenhum');
+    const phiStr = res.phi.map((v, i) => `φ${i + 1}=${dec(v.toFixed(3))}`).join(', ') || (isEn ? 'none' : 'nenhum');
+    const thetaStr = res.theta.map((v, i) => `θ${i + 1}=${dec(v.toFixed(3))}`).join(', ') || (isEn ? 'none' : 'nenhum');
     const statsArima = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: ${arimaName(res)} | n = ${res.n}\nAR params: ${esc(phiStr)}\nMA params: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (critical ~18.3 at α=5%)\nForecast next ${res.futureN} periods: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\n95% CI 1st period: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]`;
     prompt = isEn
       ? `You are a time series econometrics expert. Analyze in English (3-4 short paragraphs):\n\n${statsArima}\n\nInclude: 1) fit quality and residual diagnostics 2) interpretation of AR and MA parameters 3) forecast assessment and uncertainty 4) when to use ARIMA vs other models.`
       : `Você é especialista em econometria e séries temporais. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nModelo ajustado: ${arimaName(res)} | n = ${res.n}\nParâmetros AR: ${esc(phiStr)}\nParâmetros MA: ${esc(thetaStr)}\nσ = ${res.sigma.toFixed(4)} | AIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nLjung-Box Q(${res.lbLags}) = ${res.ljungBoxQ.toFixed(2)} (crítico ~18.3 para α=5%)\nPrevisão próx. ${res.futureN} períodos: ${res.forecastY.map(v => v.toFixed(2)).join(', ')}\nIC 95% 1° período: [${res.ciLower[0].toFixed(2)}, ${res.ciUpper[0].toFixed(2)}]\n\nInclua: 1) qualidade do ajuste e diagnóstico dos resíduos 2) interpretação dos parâmetros AR e MA 3) avaliação das previsões e incerteza 4) quando usar ARIMA vs outros modelos.`;
-    fallback = `${arimaName(res)}: σ=${res.sigma.toFixed(3)}, AIC=${res.aic.toFixed(1)}, Q(${res.lbLags})=${res.ljungBoxQ.toFixed(2)}.`;
+    fallback = `${arimaName(res)}: σ=${dec(res.sigma.toFixed(3))}, AIC=${dec(res.aic.toFixed(1))}, Q(${res.lbLags})=${dec(res.ljungBoxQ.toFixed(2))}.`;
   } else if (res.model === 'garch') {
-    const hl = Number.isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '> 100';
+    const hl = Number.isFinite(res.halfLife) ? dec(res.halfLife.toFixed(1)) : '> 100';
     const statsGarch = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nFitted model: GARCH(1,1) | n = ${res.n}\nω = ${res.omega.toFixed(6)}, α = ${res.alpha.toFixed(4)}, β = ${res.beta.toFixed(4)}\nPersistence (α+β) = ${res.persistence.toFixed(4)} | Half-life = ${hl} periods\nUnconditional σ (long-run) = ${Math.sqrt(res.uncondVar).toFixed(4)}\nAIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nForecast volatility (next 3 per.): ${res.sigmaForecast.slice(0, 3).map(v => v.toFixed(4)).join(', ')}`;
     prompt = isEn
       ? `You are a quantitative finance and volatility modeling expert. Analyze in English (3-4 short paragraphs):\n\n${statsGarch}\n\nInclude: 1) volatility clustering and what persistence implies 2) interpretation of α (shock impact) and β (variance memory) 3) outlook for future volatility 4) when to use GARCH vs ARIMA.`
       : `Você é especialista em finanças quantitativas e modelos de volatilidade. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nModelo ajustado: GARCH(1,1) | n = ${res.n}\nω = ${res.omega.toFixed(6)}, α = ${res.alpha.toFixed(4)}, β = ${res.beta.toFixed(4)}\nPersistência (α+β) = ${res.persistence.toFixed(4)} | Meia-vida = ${hl} períodos\nσ incondicional (longo prazo) = ${Math.sqrt(res.uncondVar).toFixed(4)}\nAIC = ${res.aic.toFixed(2)} | BIC = ${res.bic.toFixed(2)}\nVolatilidade prevista (próx. 3 per.): ${res.sigmaForecast.slice(0, 3).map(v => v.toFixed(4)).join(', ')}\n\nInclua: 1) clustering de volatilidade e o que a persistência implica 2) interpretação de α (impacto de choques) e β (memória da variância) 3) perspectiva de volatilidade futura 4) quando usar GARCH vs ARIMA.`;
-    fallback = `GARCH(1,1): α=${res.alpha.toFixed(3)}, β=${res.beta.toFixed(3)}, ${isEn ? 'persistence' : 'persistência'}=${res.persistence.toFixed(3)}, ${isEn ? 'half-life' : 'meia-vida'}=${hl} ${isEn ? 'periods' : 'períodos'}.`;
+    fallback = `GARCH(1,1): α=${dec(res.alpha.toFixed(3))}, β=${dec(res.beta.toFixed(3))}, ${isEn ? 'persistence' : 'persistência'}=${dec(res.persistence.toFixed(3))}, ${isEn ? 'half-life' : 'meia-vida'}=${hl} ${isEn ? 'periods' : 'períodos'}.`;
   } else if (res.model === 'var') {
     const grangerSig = res.granger.filter(g => g.sig).map(g =>
-      `${res.varNames[g.from]} → ${res.varNames[g.to]} (F=${g.fStat.toFixed(2)}, ${g.sig})`
+      `${res.varNames[g.from]} → ${res.varNames[g.to]} (F=${dec(g.fStat.toFixed(2))}, ${g.sig})`
     ).join('; ') || (isEn ? 'no significant relationship' : 'nenhuma relação significativa');
     const statsVar = `Model: VAR(${res.p}) with ${res.k} variables | T = ${res.T} | Effective obs. = ${res.nObs}\nVariables: ${res.varNames.join(', ')}\nMeans: ${res.ymArr.map((v, i) => `${res.varNames[i]}=${v.toFixed(2)}`).join(', ')}\nAIC = ${res.aic.toFixed(3)} | BIC = ${res.bic.toFixed(3)}\nSignificant Granger causality: ${esc(grangerSig)}\nForecast next ${res.futureN} periods (last): ${res.forecast[res.futureN - 1].map((v, i) => `${res.varNames[i]}=${v.toFixed(2)}`).join(', ')}`;
     prompt = isEn
       ? `You are an econometrics and VAR model expert. Analyze in English (3-4 short paragraphs):\n\n${statsVar}\n\nInclude: 1) dynamics of variable relationships and Granger causality 2) expected IRF and shock persistence 3) fit quality and VAR limitations 4) when to use VAR vs univariate models.`
       : `Você é especialista em econometria e modelos VAR. Analise em português (3-4 parágrafos curtos):\n\nModelo: VAR(${res.p}) com ${res.k} variáveis | T = ${res.T} | Obs. efetivas = ${res.nObs}\nVariáveis: ${res.varNames.join(', ')}\nMédias: ${res.ymArr.map((v, i) => `${res.varNames[i]}=${v.toFixed(2)}`).join(', ')}\nAIC = ${res.aic.toFixed(3)} | BIC = ${res.bic.toFixed(3)}\nCausalidade de Granger significativa: ${esc(grangerSig)}\nPrevisão próx. ${res.futureN} períodos (última): ${res.forecast[res.futureN - 1].map((v, i) => `${res.varNames[i]}=${v.toFixed(2)}`).join(', ')}\n\nInclua: 1) dinâmica das relações entre variáveis e Granger-causalidade 2) IRF esperado e persistência dos choques 3) qualidade do ajuste e limitações do VAR 4) quando usar VAR vs modelos univariados.`;
-    fallback = `VAR(${res.p}), ${res.k} ${isEn ? 'variables' : 'variáveis'}. AIC=${res.aic.toFixed(2)}, BIC=${res.bic.toFixed(2)}. ${isEn ? 'Causality' : 'Causalidade'}: ${esc(grangerSig)}.`;
+    fallback = `VAR(${res.p}), ${res.k} ${isEn ? 'variables' : 'variáveis'}. AIC=${dec(res.aic.toFixed(2))}, BIC=${dec(res.bic.toFixed(2))}. ${isEn ? 'Causality' : 'Causalidade'}: ${esc(grangerSig)}.`;
   } else {
     const statsClassic = `Series: ${esc(res.labelY)} | Period: ${esc(res.labelX)}\nn = ${res.n} periods\nTrend: b₀=${res.b0.toFixed(4)}, b₁=${res.b1.toFixed(4)} per period\nMean=${res.ym.toFixed(4)}, SD=${res.stdev.toFixed(4)}, CV=${res.cv.toFixed(1)}%\nAvg growth=${res.avgGrowth.toFixed(2)}% per period\nBest: ${esc(res.labels[res.maxIdx] || String(res.maxIdx + 1))} (${res.maxVal.toFixed(2)})\nWorst: ${esc(res.labels[res.minIdx] || String(res.minIdx + 1))} (${res.minVal.toFixed(2)})\nProjection next ${res.futureN} periods: ${res.projValues.map(v => v.toFixed(2)).join(', ')}`;
     prompt = isEn
       ? `You are a time series expert. Analyze in English (3-4 short paragraphs):\n\n${statsClassic}\n\nInclude: 1) trend direction and strength 2) seasonal pattern 3) future outlook 4) model limitations.`
       : `Você é especialista em séries temporais. Analise em português (3-4 parágrafos curtos):\n\nSérie: ${esc(res.labelY)} | Período: ${esc(res.labelX)}\nn = ${res.n} períodos\nTendência: b₀=${res.b0.toFixed(4)}, b₁=${res.b1.toFixed(4)} por período\nMédia=${res.ym.toFixed(4)}, DP=${res.stdev.toFixed(4)}, CV=${res.cv.toFixed(1)}%\nCrescimento médio=${res.avgGrowth.toFixed(2)}% por período\nMelhor: ${esc(res.labels[res.maxIdx] || String(res.maxIdx + 1))} (${res.maxVal.toFixed(2)})\nPior: ${esc(res.labels[res.minIdx] || String(res.minIdx + 1))} (${res.minVal.toFixed(2)})\nProjeção próximos ${res.futureN} períodos: ${res.projValues.map(v => v.toFixed(2)).join(', ')}\n\nInclua: 1) direção e força da tendência 2) padrão sazonal 3) perspectivas futuras 4) limitações do modelo.`;
-    fallback = `${isEn ? 'Trend' : 'Tendência'}: ${res.b1 >= 0 ? (isEn ? 'upward' : 'crescente') : (isEn ? 'downward' : 'decrescente')} (${res.b1.toFixed(3)}/${isEn ? 'period' : 'período'}). ${isEn ? 'Avg growth' : 'Cresc. médio'}: ${res.avgGrowth.toFixed(1)}%. ${isEn ? 'Next projection' : 'Próx. projeção'}: ${res.projValues[0]?.toFixed(2) ?? '—'}.`;
+    fallback = `${isEn ? 'Trend' : 'Tendência'}: ${res.b1 >= 0 ? (isEn ? 'upward' : 'crescente') : (isEn ? 'downward' : 'decrescente')} (${dec(res.b1.toFixed(3))}/${isEn ? 'period' : 'período'}). ${isEn ? 'Avg growth' : 'Cresc. médio'}: ${dec(res.avgGrowth.toFixed(1))}%. ${isEn ? 'Next projection' : 'Próx. projeção'}: ${dec(res.projValues[0]?.toFixed(2)) ?? '—'}.`;
   }
 
   try {
@@ -1107,28 +1107,28 @@ export function stExportExcel() {
     kpiRows.push(
       { label: '📐 Ordem', value: arimaName(res) },
       { section: '📊 PARÂMETROS' },
-      ...res.phi.map((v, i) => ({ label: `φ${i + 1}`, value: v.toFixed(4) })),
-      ...res.theta.map((v, i) => ({ label: `θ${i + 1}`, value: v.toFixed(4) })),
-      ...(res.Phi || []).map((v, i) => ({ label: `Φ${i + 1} (sazonal)`, value: v.toFixed(4) })),
-      ...(res.Theta || []).map((v, i) => ({ label: `Θ${i + 1} (sazonal)`, value: v.toFixed(4) })),
+      ...res.phi.map((v, i) => ({ label: `φ${i + 1}`, value: dec(v.toFixed(4)) })),
+      ...res.theta.map((v, i) => ({ label: `θ${i + 1}`, value: dec(v.toFixed(4)) })),
+      ...(res.Phi || []).map((v, i) => ({ label: `Φ${i + 1} (sazonal)`, value: dec(v.toFixed(4)) })),
+      ...(res.Theta || []).map((v, i) => ({ label: `Θ${i + 1} (sazonal)`, value: dec(v.toFixed(4)) })),
       { section: '📈 QUALIDADE' },
-      { label: 'σ', value: res.sigma.toFixed(4) },
-      { label: 'AIC', value: res.aic.toFixed(2) },
-      { label: 'BIC', value: res.bic.toFixed(2) },
-      { label: `Q(${res.lbLags}) Ljung-Box`, value: res.ljungBoxQ.toFixed(2), note: res.ljungBoxP == null ? '' : `${res.ljungBoxP < 0.05 ? '⚠️ Autocorrelação' : '✅ OK'} (p = ${res.ljungBoxP.toFixed(4)})`, good: res.ljungBoxP == null ? undefined : res.ljungBoxP >= 0.05 },
+      { label: 'σ', value: dec(res.sigma.toFixed(4)) },
+      { label: 'AIC', value: dec(res.aic.toFixed(2)) },
+      { label: 'BIC', value: dec(res.bic.toFixed(2)) },
+      { label: `Q(${res.lbLags}) Ljung-Box`, value: dec(res.ljungBoxQ.toFixed(2)), note: res.ljungBoxP == null ? '' : `${res.ljungBoxP < 0.05 ? '⚠️ Autocorrelação' : '✅ OK'} (p = ${dec(res.ljungBoxP.toFixed(4))})`, good: res.ljungBoxP == null ? undefined : res.ljungBoxP >= 0.05 },
     );
   } else if (res.model === 'garch') {
-    const hl = Number.isFinite(res.halfLife) ? res.halfLife.toFixed(1) : '∞';
+    const hl = Number.isFinite(res.halfLife) ? dec(res.halfLife.toFixed(1)) : '∞';
     kpiRows.push(
       { section: '📊 PARÂMETROS GARCH(1,1)' },
-      { label: 'ω (constante)', value: res.omega.toFixed(6) },
-      { label: 'α (ARCH)', value: res.alpha.toFixed(4) },
-      { label: 'β (GARCH)', value: res.beta.toFixed(4) },
+      { label: 'ω (constante)', value: dec(res.omega.toFixed(6)) },
+      { label: 'α (ARCH)', value: dec(res.alpha.toFixed(4)) },
+      { label: 'β (GARCH)', value: dec(res.beta.toFixed(4)) },
       { section: '📈 DINÂMICA' },
-      { label: 'Persistência (α+β)', value: res.persistence.toFixed(4), note: res.persistence > 0.95 ? '🔴 Alta' : res.persistence > 0.85 ? '🟡 Moderada' : '🟢 Baixa', good: res.persistence <= 0.95 },
+      { label: 'Persistência (α+β)', value: dec(res.persistence.toFixed(4)), note: res.persistence > 0.95 ? '🔴 Alta' : res.persistence > 0.85 ? '🟡 Moderada' : '🟢 Baixa', good: res.persistence <= 0.95 },
       { label: 'Meia-vida do choque', value: hl + ' períodos' },
-      { label: 'σ incondicional', value: Math.sqrt(res.uncondVar).toFixed(4) },
-      { label: 'AIC', value: res.aic.toFixed(2) },
+      { label: 'σ incondicional', value: dec(Math.sqrt(res.uncondVar).toFixed(4)) },
+      { label: 'AIC', value: dec(res.aic.toFixed(2)) },
     );
   } else if (res.model === 'var') {
     kpiRows.push(
@@ -1137,21 +1137,21 @@ export function stExportExcel() {
       { label: '🔢 Observações', value: res.T },
       { label: '🔢 Obs. efetivas', value: res.nObs },
       { section: '📊 CRITÉRIOS DE INFORMAÇÃO' },
-      { label: 'AIC', value: res.aic.toFixed(4) },
-      { label: 'BIC', value: res.bic.toFixed(4) },
+      { label: 'AIC', value: dec(res.aic.toFixed(4)) },
+      { label: 'BIC', value: dec(res.bic.toFixed(4)) },
       { section: '📈 VARIÁVEIS' },
-      ...res.varNames.map((n, j) => ({ label: `Média — ${n}`, value: res.ymArr[j].toFixed(4) })),
-      ...res.varNames.map((n, j) => ({ label: `DP — ${n}`, value: res.sdArr[j].toFixed(4) })),
+      ...res.varNames.map((n, j) => ({ label: `Média — ${n}`, value: dec(res.ymArr[j].toFixed(4)) })),
+      ...res.varNames.map((n, j) => ({ label: `DP — ${n}`, value: dec(res.sdArr[j].toFixed(4)) })),
     );
   } else {
     kpiRows.push(
       { label: '🔢 n', value: res.n }, { label: '🔮 Períodos projetados', value: res.futureN },
       { section: '📊 ESTATÍSTICAS' },
-      { label: '📈 Média', value: res.ym.toFixed(4) },
-      { label: '📉 Desvio Padrão', value: res.stdev.toFixed(4) },
-      { label: '📊 CV (%)', value: res.cv.toFixed(1) + '%', note: res.cv >= 30 ? '🔴 Alta volatilidade' : res.cv >= 15 ? '🟡 Moderada' : '🟢 Baixa', good: res.cv < 15 },
-      { label: '📈 Tendência β₁', value: res.b1.toFixed(4), note: res.b1 >= 0 ? '↑ Crescente' : '↓ Decrescente' },
-      { label: '📊 Cresc. médio (%)', value: res.avgGrowth.toFixed(2) + '%' },
+      { label: '📈 Média', value: dec(res.ym.toFixed(4)) },
+      { label: '📉 Desvio Padrão', value: dec(res.stdev.toFixed(4)) },
+      { label: '📊 CV (%)', value: dec(res.cv.toFixed(1)) + '%', note: res.cv >= 30 ? '🔴 Alta volatilidade' : res.cv >= 15 ? '🟡 Moderada' : '🟢 Baixa', good: res.cv < 15 },
+      { label: '📈 Tendência β₁', value: dec(res.b1.toFixed(4)), note: res.b1 >= 0 ? '↑ Crescente' : '↓ Decrescente' },
+      { label: '📊 Cresc. médio (%)', value: dec(res.avgGrowth.toFixed(2)) + '%' },
     );
   }
   XLSX.utils.book_append_sheet(wb, buildKPISheet(kpiRows, name), 'MODEL_KPIs');

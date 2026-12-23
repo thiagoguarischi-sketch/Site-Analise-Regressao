@@ -6,7 +6,7 @@ import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '.
 import { showToast } from './notifications.js';
 import { isAuthenticated } from '../services/supabaseService.js';
 import { emptyHTML } from './vazio.js';
-import { L, arimaName, esc, fmt, safeId, initials as _initials } from '../core/utils.js';
+import { L, arimaName, esc, fmt, safeId, initials as _initials, dec } from '../core/utils.js';
 import { loadSimpleAnalysis, loadMultipleAnalysis } from '../regressions/linearRegression.js';
 import { loadLogisticAnalysis }   from '../regressions/logisticRegression.js';
 import { loadPolynomialAnalysis } from '../regressions/polynomialRegression.js';
@@ -377,14 +377,14 @@ function _buildTextSummary(a) {
   if (a.tipo === 'simples') {
     lines.push(`${window.t('share-summary-equacao')}: Ŷ = ${fmt(d.b0)} + ${fmt(d.b1)}·${a.label_x || 'X'}`);
     lines.push(`R² = ${fmt(d.r2)}  |  R² adj = ${fmt(d.r2adj)}`);
-    lines.push(`${window.t('share-summary-pvalor')} = ${d.pF < 0.001 ? '<0.001' : fmt(d.pF)}  |  n = ${d.n}`);
+    lines.push(`${window.t('share-summary-pvalor')} = ${d.pF < 0.001 ? dec('<0.001') : fmt(d.pF)}  |  n = ${d.n}`);
   } else if (a.tipo === 'multipla') {
     lines.push(`R² = ${fmt(d.r2)}  |  R² adj = ${fmt(d.r2adj)}`);
-    lines.push(`F = ${fmt(d.Fstat)}  |  p = ${d.pF < 0.001 ? '<0.001' : fmt(d.pF)}`);
+    lines.push(`F = ${fmt(d.Fstat)}  |  p = ${d.pF < 0.001 ? dec('<0.001') : fmt(d.pF)}`);
     lines.push(`n = ${d.n}  |  k = ${d.k} ${window.t('share-summary-preditores')}`);
   } else if (a.tipo === 'logistica') {
     lines.push(`R² McFadden = ${fmt(d.mcFaddenR2)}`);
-    lines.push(`AUC-ROC = ${fmt(d.auc)}  |  ${window.t('share-summary-acuracia')} = ${d.cm?.acc != null ? (d.cm.acc * 100).toFixed(1) + '%' : '—'}`);
+    lines.push(`AUC-ROC = ${fmt(d.auc)}  |  ${window.t('share-summary-acuracia')} = ${d.cm?.acc != null ? dec((d.cm.acc * 100).toFixed(1)) + '%' : '—'}`);
     lines.push(`n = ${d.n}  |  k = ${d.k} ${window.t('share-summary-preditores')}`);
   } else if (a.tipo === 'polinomial') {
     lines.push(`${window.t('share-metric-grau')} ${d.degree}  |  R² = ${fmt(d.r2)}  |  R² adj = ${fmt(d.r2adj)}`);
@@ -393,11 +393,11 @@ function _buildTextSummary(a) {
     lines.push(`${d.modelo === 'arima' ? arimaName(d) : d.modelo === 'garch' ? 'GARCH(1,1)' : `VAR(${d.p ?? '?'})`}  |  AIC = ${fmt(d.aic)}  |  BIC = ${fmt(d.bic)}`);
     lines.push(`n = ${d.n}`);
   } else if (a.tipo === 'serie') {
-    lines.push(`${window.t('share-summary-tendencia')} = ${fmt(d.b1)}/${window.t('share-summary-periodo')}  |  CV = ${d.cv?.toFixed(1) ?? '—'}%`);
-    lines.push(`${window.t('share-summary-media')} = ${fmt(d.ym)}  |  ${window.t('share-summary-cresc')} = ${d.avgGrowth?.toFixed(2) ?? '—'}%`);
+    lines.push(`${window.t('share-summary-tendencia')} = ${fmt(d.b1)}/${window.t('share-summary-periodo')}  |  CV = ${dec(d.cv?.toFixed(1)) ?? '—'}%`);
+    lines.push(`${window.t('share-summary-media')} = ${fmt(d.ym)}  |  ${window.t('share-summary-cresc')} = ${dec(d.avgGrowth?.toFixed(2)) ?? '—'}%`);
     lines.push(`n = ${d.n}`);
   } else if (a.tipo === 'quantilica') {
-    lines.push(`${window.t('share-summary-pinball')} (τ=0.5) = ${fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5])}`);
+    lines.push(`${window.t('share-summary-pinball')} (τ=${dec('0.5')}) = ${fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5])}`);
     lines.push(`n = ${d.n}`);
   } else if (a.tipo === 'regularizada') {
     lines.push(`Ridge R² = ${fmt(d.ridge?.r2)}  |  Lasso R² = ${fmt(d.lasso?.r2)}`);
@@ -422,16 +422,16 @@ function _buildMetricCards(a) {
     items = [
       { label: 'AUC-ROC', val: fmt(d.auc) },
       { label: 'R² McF', val: fmt(d.mcFaddenR2) },
-      { label: window.t('share-metric-acuracia'), val: d.cm?.acc != null ? (d.cm.acc * 100).toFixed(1) + '%' : '—' },
+      { label: window.t('share-metric-acuracia'), val: d.cm?.acc != null ? dec((d.cm.acc * 100).toFixed(1)) + '%' : '—' },
     ];
   } else if (a.tipo === 'polinomial') {
     items = [{ label: window.t('share-metric-grau'), val: d.degree }, { label: 'R²', val: fmt(d.r2) }, { label: 'n', val: d.n }];
   } else if (_isTS(d, a)) {
     items = [{ label: 'AIC', val: fmt(d.aic) }, { label: 'BIC', val: fmt(d.bic) }, { label: 'n', val: d.n }];
   } else if (a.tipo === 'serie') {
-    items = [{ label: 'CV', val: (d.cv?.toFixed(1) ?? '—') + '%' }, { label: window.t('share-metric-tendencia'), val: fmt(d.b1) }, { label: 'n', val: d.n }];
+    items = [{ label: 'CV', val: (dec(d.cv?.toFixed(1)) ?? '—') + '%' }, { label: window.t('share-metric-tendencia'), val: fmt(d.b1) }, { label: 'n', val: d.n }];
   } else if (a.tipo === 'quantilica') {
-    items = [{ label: 'PB (τ=0.5)', val: fmt(d.pinballLosses?.['0.5']) }, { label: 'n', val: d.n }];
+    items = [{ label: `PB (τ=${dec('0.5')})`, val: fmt(d.pinballLosses?.['0.5']) }, { label: 'n', val: d.n }];
   } else if (a.tipo === 'regularizada') {
     items = [{ label: 'Ridge R²', val: fmt(d.ridge?.r2) }, { label: 'Lasso R²', val: fmt(d.lasso?.r2) }, { label: 'λ', val: fmt(d.lambda) }];
   } else {
@@ -637,8 +637,8 @@ function _keyMetric(a) {
   if (a.tipo === 'simples')      return { label: 'R²',       val: fmt(d.r2) };
   if (a.tipo === 'logistica')    return { label: 'AUC',       val: fmt(d.auc) };
   if (_isTS(d, a))               return { label: 'AIC', val: fmt(d.aic) };
-  if (a.tipo === 'serie')        return { label: 'CV',        val: (d.cv?.toFixed(1) ?? '—') + '%' };
-  if (a.tipo === 'quantilica')   return { label: 'PB(0.5)',   val: fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5]) };
+  if (a.tipo === 'serie')        return { label: 'CV',        val: (dec(d.cv?.toFixed(1)) ?? '—') + '%' };
+  if (a.tipo === 'quantilica')   return { label: dec('PB(0.5)'),   val: fmt(d.pinballLosses?.['0.5'] ?? d.pinballLosses?.[0.5]) };
   if (a.tipo === 'risco_credito') return { label: 'AUC', val: fmt((d.test || d.train)?.auc) };
   if (a.tipo === 'regularizada') return { label: 'R²(Ridge)', val: fmt(d.ridge?.r2) };
   return { label: 'R² adj', val: fmt(d.r2adj) };

@@ -19,6 +19,7 @@ import { initMeusDados, openMeusDados } from './ui/meusDados.js';
 import { initPrevisao } from './ui/previsao.js';
 import './charts/lente.js';
 import { initGlossario } from './ui/glossario.js';
+import { initDeslize } from './ui/deslize.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
 
 import { showToast } from './ui/notifications.js';
@@ -258,5 +259,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initMeusDados();
   initGlossario();
   initPrevisao();
+  initDeslize();
   tryRestoreSession();
 });

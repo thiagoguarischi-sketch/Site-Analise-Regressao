@@ -1,13 +1,14 @@
 // Testes e leitura do modelo estimado em Personalizar: hipóteses, efeitos marginais, previsão e resíduos.
 // Cálculo no servidor (/api/econometria/post), que estima o mesmo modelo de novo; aqui só a interface.
 
+import { dec } from '../core/utils.js';
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lang = () => document.documentElement.lang || 'pt-BR';
 const fin = Number.isFinite;
-const nf = (x) => (!fin(x) ? '–' : x !== 0 && (Math.abs(x) < 1e-4 || Math.abs(x) >= 1e7) ? x.toExponential(2) : x.toFixed(Math.abs(x) >= 1000 ? 1 : 4));
-const f2 = (x) => (fin(x) ? x.toFixed(2) : '–');
-const pf = (p) => (!fin(p) ? '–' : p < 0.001 ? '<0.001' : p.toFixed(3));
+const nf = (x) => (!fin(x) ? '–' : x !== 0 && (Math.abs(x) < 1e-4 || Math.abs(x) >= 1e7) ? dec(x.toExponential(2)) : dec(x.toFixed(Math.abs(x) >= 1000 ? 1 : 4)));
+const f2 = (x) => (fin(x) ? dec(x.toFixed(2)) : '–');
+const pf = (p) => (!fin(p) ? '–' : p < 0.001 ? dec('<0.001') : dec(p.toFixed(3)));
 const st = (p) => (!fin(p) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '');
 const num = (x) => x.toLocaleString(lang());
 
@@ -27,11 +28,11 @@ const depName = () => { const d = String(res?.depvar || 'y'); return /^[A-Za-z_]
 const isLogY = () => /^(log|ln)\(/.test(String(res?.depvar || ''));
 const target = () => {
   const f = res.family;
-  if (f === 'logit' || f === 'probit') return ['Probabilidade de Y = 1', 'Efeito sobre a probabilidade de Y = 1. Um valor de 0.05 são 5 pontos percentuais.'];
+  if (f === 'logit' || f === 'probit') return ['Probabilidade de Y = 1', 'Efeito sobre a probabilidade de Y = 1. Um valor de 0,05 são 5 pontos percentuais.'];
   if (f === 'poisson' || f === 'nbreg') return ['Contagem esperada', 'Efeito sobre a contagem esperada, na unidade de Y.'];
   if (f === 'tobit') return ['Y esperado', 'Efeito sobre o Y observado, já com o limite.'];
   if (f === 'qreg') return ['Quantil de Y', 'Efeito sobre o quantil escolhido de Y.'];
-  return isLogY() ? ['Y em log', 'Y está em log: um efeito de 0.05 equivale a cerca de 5%.'] : ['Y esperado', 'Efeito sobre Y, na unidade de Y.'];
+  return isLogY() ? ['Y em log', 'Y está em log: um efeito de 0,05 equivale a cerca de 5%.'] : ['Y esperado', 'Efeito sobre Y, na unidade de Y.'];
 };
 
 /* Cartão vazio, montado depois de cada estimação */

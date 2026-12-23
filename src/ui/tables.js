@@ -6,7 +6,7 @@ import { en } from '../core/en.js';
 import { savedKind } from './conta.js';
 import { mountHistory } from './historico.js';
 import { historyEmpty } from './vazio.js';
-import { arimaName, esc, L, fmt, fmtDate, safeId } from '../core/utils.js';
+import { arimaName, esc, L, fmt, fmtDate, safeId, dec } from '../core/utils.js';
 
 export async function loadHistory() {
   const historyContainer = document.getElementById('history-list');
@@ -33,7 +33,7 @@ export async function loadHistory() {
 
     historyContainer.innerHTML = '';
 
-    const num = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '—'); // valor ausente ou adulterado não pode derrubar a lista
+    const num = (v, d) => (Number.isFinite(v) ? dec(v.toFixed(d)) : '—'); // valor ausente ou adulterado não pode derrubar a lista
     analyses.forEach(a => {
       // Defesa em profundidade: coage campos numéricos exibidos crus —
       // valores não numéricos (dados adulterados) são escapados.
@@ -58,7 +58,7 @@ export async function loadHistory() {
       const serieModelo = isSerie ? (a.dados?.modelo ?? 'classic') : null;
 
       const r2Val = isCredito
-        ? (Number.isFinite((a.dados?.test || a.dados?.train)?.auc) ? (a.dados.test || a.dados.train).auc.toFixed(3) : '—')
+        ? (Number.isFinite((a.dados?.test || a.dados?.train)?.auc) ? dec((a.dados.test || a.dados.train).auc.toFixed(3)) : '—')
         : isSimples
         ? num(a.dados?.r2, 3)
         : isLogistica
@@ -77,7 +77,7 @@ export async function loadHistory() {
                     : isLogistica ? 'R²McF'
                     : isSerie
                       ? (serieModelo === 'var' || serieModelo === 'arima' || serieModelo === 'garch' ? 'AIC' : 'CV')
-                    : isQuantilica ? `PB(${a.dados?.pinballLosses?.['0.5'] != null ? '0.5' : esc(a.dados?.quantisSalvos?.[0]?.tau ?? '0.5')})`
+                    : isQuantilica ? `PB(${dec(a.dados?.pinballLosses?.['0.5'] != null ? '0.5' : esc(a.dados?.quantisSalvos?.[0]?.tau ?? '0.5'))})`
                     : isRegularizada ? 'R²(Ridge)'
                     : 'R² adj';
 
@@ -101,7 +101,7 @@ export async function loadHistory() {
                                 ? 'GARCH(1,1)'
                                 : window.t('hist-tipo-serie'))
                       : isQuantilica ? window.t('hist-tipo-quantilica')
-                      : isRegularizada ? `${window.t('hist-tipo-regularizada')} (λ=${a.dados?.lambda ?? '?'})`
+                      : isRegularizada ? `${window.t('hist-tipo-regularizada')} (λ=${dec(a.dados?.lambda) ?? '?'})`
                       : window.t('hist-tipo-multipla');
 
       const card = document.createElement('div');

@@ -27,6 +27,8 @@ function read(panel) {
 }
 const show = v => Number(v.toPrecision(6)).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 6 });
 
+const seen = x => L(`Nos dados: de ${show(x.lo)} a ${show(x.hi)}`, `In the data: ${show(x.lo)} to ${show(x.hi)}`);
+
 function prepare(panel) {
   const [, out, id] = P[panel], list = xs[panel] = read(panel);
   if (panel === 'regularizada') $('rr-pred-inputs').innerHTML = list.map((x, i) => `<div class="field-group"><label class="field-label" for="rr-px-${i}">${esc(x.name)}</label><input class="data-input" type="number" step="any" id="rr-px-${i}" style="width:100%"></div>`).join('');
@@ -36,7 +38,7 @@ function prepare(panel) {
     if (!(v >= x.lo && v <= x.hi)) e.value = x.mid; // vazio, ou valor de outra base
     let h = e.parentElement.querySelector('.pred-hint');
     if (!h) { h = document.createElement('div'); h.className = 'pred-hint'; e.after(h); }
-    h.textContent = L(`Nos dados: de ${show(x.lo)} a ${show(x.hi)}`, `In the data: ${show(x.lo)} to ${show(x.hi)}`);
+    h.textContent = seen(x);
   });
   const box = $(out); box.style.display = 'none'; box.innerHTML = ''; // a previsão anterior era de outro ajuste
 }
@@ -65,5 +67,13 @@ export function initPrevisao() {
     });
     $(`panel-${panel}`).addEventListener('change', e => { if (/pred-conf$/.test(e.target.id) && $(out).style.display !== 'none') window[fn](); });
   }
+  // Troca de idioma: refaz os avisos e a previsão que estiver na tela
+  window.addEventListener('slope:lang', () => {
+    for (const [panel, [fn, out, id]] of Object.entries(P)) {
+      if (!xs[panel]?.length) continue;
+      xs[panel].forEach((x, i) => { const h = $(id(i))?.parentElement.querySelector('.pred-hint'); if (h) h.textContent = seen(x); });
+      if ($(out).style.display !== 'none' && $(out).firstElementChild) window[fn]();
+    }
+  });
   document.addEventListener('slope:result', () => setTimeout(() => { const p = document.querySelector('.panel.active')?.id.slice(6); if (P[p]) prepare(p); }));
 }

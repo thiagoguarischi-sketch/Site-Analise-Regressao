@@ -1,6 +1,7 @@
 // Modelos do Construtor na conta: salvar, listar, reabrir e excluir, sempre pelo servidor (BFF).
 // Vão a especificação (fórmula, amostra, variáveis criadas) e os resultados agregados. As linhas da base nunca são enviadas.
 
+import { dec } from '../core/utils.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest, deleteAnalysisRequest, fetchAnalyses, fetchAnalysis } from '../services/analysisService.js';
 import { exportSpec, applySpec, missingCols } from './construtor.js';
@@ -151,6 +152,6 @@ export async function onContaClick(act, btn) {
 /* ───────── histórico geral ───────── */
 export function savedSummary(d) {
   const [t, y, n] = shortInfo(d), m = (Array.isArray(d?.models) ? d.models : []).map(cleanRec).filter(Boolean);
-  return [['Modelo', t], ['Y', y], ['n', n], ...(d?.kind === 'tabela' ? m.map((x) => [x.name, C.famName(x)]) : m[0] ? [['Fórmula', m[0].formula], ...m[0].coefs.slice(0, 30).map((c) => [c.name, c.coef === null ? '–' : c.coef.toFixed(4)])] : [])];
+  return [['Modelo', t], ['Y', y], ['n', n], ...(d?.kind === 'tabela' ? m.map((x) => [x.name, C.famName(x)]) : m[0] ? [['Fórmula', m[0].formula], ...m[0].coefs.slice(0, 30).map((c) => [c.name, c.coef === null ? '–' : dec(c.coef.toFixed(4))])] : [])];
 }
 export const savedKind = (d) => shortInfo(d);

@@ -1930,6 +1930,7 @@
   .base-wide { flex:1 1 100%; }
   .base-f select, .base-bar textarea { background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font-size:13px; font-family:inherit; width:100%; }
   .base-x { display:flex; flex-wrap:wrap; gap:6px; max-height:132px; overflow:auto; }
+  #md-root .base-x { max-height:none; }
   .base-chip { padding:6px 11px; border-radius:16px; border:1px solid var(--brd2); background:var(--bg3); color:var(--txt2); font-size:12px; font-family:inherit; cursor:pointer; }
   .base-chip.on { background:rgba(124,131,253,.18); border-color:var(--x); color:var(--txt); }
   .base-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
@@ -1979,6 +1980,16 @@
   .lens-top { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .lens-top b { flex:1 1 180px; font-size:15px; color:var(--txt); }
   .lens-top button { height:38px; min-width:38px; }
+  @media (max-width:600px) {
+    .lens-top b { flex:1 1 calc(100% - 50px); order:0; } .lens-top [data-z=x] { order:1; align-self:flex-start; }
+    .lens-top button { order:2; flex:1 1 auto; } .lens-top [data-z=x] { flex:0 0 38px; }
+  }
+  /* Mais conteúdo para o lado (celular) */
+  .desliza { font-size:11.5px; color:var(--txt2); margin:4px 0 6px; text-align:right; }
+  .sobra-dir { -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 20px),transparent); mask-image:linear-gradient(to right,#000 calc(100% - 20px),transparent); }
+  .sobra-esq { -webkit-mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent); mask-image:linear-gradient(to left,#000 calc(100% - 20px),transparent); }
+  .sobra-esq.sobra-dir { -webkit-mask-image:linear-gradient(to right,transparent,#000 20px calc(100% - 20px),transparent); mask-image:linear-gradient(to right,transparent,#000 20px calc(100% - 20px),transparent); }
+  .hist-proj details { margin-top:8px; } .hist-proj summary { cursor:pointer; padding:6px 0; }
   .lens-area { flex:1; min-height:0; position:relative; }
   .lens-area canvas { touch-action:none; cursor:grab; }
   .lens-tip { font-size:12px; color:var(--txt3); }
@@ -3149,11 +3160,11 @@
             <div>
               <label class="field-label" data-i18n="lbl-limiar">Limiar de classificação</label>
               <select class="data-input" id="lg-threshold">
-                <option value="0.3">0.30</option>
-                <option value="0.4">0.40</option>
-                <option value="0.5" selected>0.50</option>
-                <option value="0.6">0.60</option>
-                <option value="0.7">0.70</option>
+                <option value="0.3">0,30</option>
+                <option value="0.4">0,40</option>
+                <option value="0.5" selected>0,50</option>
+                <option value="0.6">0,60</option>
+                <option value="0.7">0,70</option>
               </select>
             </div>
             <button class="btn-primary" onclick="runLogisticPrediction()" data-i18n="btn-prever">Prever</button>
@@ -3606,7 +3617,7 @@
         <div class="card" id="st-arima-section" style="display:none">
           <div class="card-title" data-i18n="ts-arima-diag">🔬 Diagnósticos ARIMA — Resíduos</div>
           <div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
-            Barras <span style="color:rgba(255,107,107,.9)">vermelhas</span> ultrapassam o IC 95% (±1.96/√n) — indicam autocorrelação residual significativa.
+            Barras <span style="color:rgba(255,107,107,.9)">vermelhas</span> ultrapassam o IC 95% (±1,96/√n) — indicam autocorrelação residual significativa.
             Idealmente todas as barras devem ficar dentro das linhas pontilhadas.
           </div>
           <div class="diag-grid">
@@ -3651,7 +3662,7 @@
 
           <div class="card-title" style="margin-top:20px" data-i18n="ts-granger">📊 Causalidade de Granger</div>
           <div style="font-size:11px;color:var(--txt3);margin-bottom:8px">
-            H₀: variável-causa não Granger-causa a variável-efeito. Rejeitar H₀ (p &lt; 0.05) indica precedência temporal.
+            H₀: variável-causa não Granger-causa a variável-efeito. Rejeitar H₀ (p &lt; 0,05) indica precedência temporal.
           </div>
           <div class="tbl-wrap" id="st-var-granger-tbl"></div>
         </div>
@@ -3729,11 +3740,11 @@
         </div>
         <div class="field-label" style="margin-bottom:8px" data-i18n="lbl-quantis">Quantis ativos</div>
         <div class="quantile-chips" id="qr-chips">
-          <span class="quantile-chip active" data-q="0.1" onclick="qrToggleChip(this)">τ = 0.10</span>
-          <span class="quantile-chip active" data-q="0.25" onclick="qrToggleChip(this)">τ = 0.25</span>
-          <span class="quantile-chip active" data-q="0.5" onclick="qrToggleChip(this)">τ = 0.50 (mediana)</span>
-          <span class="quantile-chip active" data-q="0.75" onclick="qrToggleChip(this)">τ = 0.75</span>
-          <span class="quantile-chip active" data-q="0.9" onclick="qrToggleChip(this)">τ = 0.90</span>
+          <span class="quantile-chip active" data-q="0.1" onclick="qrToggleChip(this)">τ = 0,10</span>
+          <span class="quantile-chip active" data-q="0.25" onclick="qrToggleChip(this)">τ = 0,25</span>
+          <span class="quantile-chip active" data-q="0.5" onclick="qrToggleChip(this)">τ = 0,50 (mediana)</span>
+          <span class="quantile-chip active" data-q="0.75" onclick="qrToggleChip(this)">τ = 0,75</span>
+          <span class="quantile-chip active" data-q="0.9" onclick="qrToggleChip(this)">τ = 0,90</span>
         </div>
       </div>
 
@@ -4728,7 +4739,7 @@
             </div>
             <div>
               <div class="guide-section-label" data-i18n="guide-formula">Fórmula</div>
-              <div class="guide-formula" data-i18n-html="gcard-formula-logistica">P(Y=1) = 1 / (1 + e^−(β₀ + β₁X₁ + … + βₙXₙ))<br>Limiar: P ≥ 0.5 → Classe 1</div>
+              <div class="guide-formula" data-i18n-html="gcard-formula-logistica">P(Y=1) = 1 / (1 + e^−(β₀ + β₁X₁ + … + βₙXₙ))<br>Limiar: P ≥ 0,5 → Classe 1</div>
             </div>
             <div>
               <div class="guide-section-label" data-i18n="guide-when">Quando usar</div>
@@ -4871,7 +4882,7 @@
             </div>
             <div>
               <div class="guide-section-label" data-i18n="guide-formula">Fórmula</div>
-              <div class="guide-formula" data-i18n-html="gcard-formula-quantilica">L(u,τ) = u·(τ − 𝟙[u &lt; 0])<br>τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9}</div>
+              <div class="guide-formula" data-i18n-html="gcard-formula-quantilica">L(u,τ) = u·(τ − 𝟙[u &lt; 0])<br>τ ∈ {0,1; 0,25; 0,5; 0,75; 0,9}</div>
             </div>
             <div>
               <div class="guide-section-label" data-i18n="guide-when">Quando usar</div>
@@ -5379,11 +5390,11 @@
     $$('.metric-val', container).forEach(function (el) {
       const raw = el.textContent.trim();
       /* skip specials: <0.001, —, %, etc. with alpha prefix */
-      const numMatch = raw.match(/^(-?[0-9]+\.?[0-9]*)/);
+      const numMatch = raw.match(/^(-?[0-9]+[.,]?[0-9]*)(?![0-9.,e])/);
       if (!numMatch) return;
-      const target   = parseFloat(numMatch[1]);
+      const target   = parseFloat(numMatch[1].replace(',', '.'));
       const suffix   = raw.slice(numMatch[0].length);
-      const decimals = (numMatch[1].includes('.') ? (numMatch[1].split('.')[1] || '').length : 0);
+      const decimals = (numMatch[1].split(/[.,]/)[1] || '').length;
       const dur      = 650;
       const t0       = performance.now();
 
@@ -5393,7 +5404,7 @@
         /* easeOutExpo */
         const e = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
         const v = target * e;
-        el.textContent = (decimals > 0 ? v.toFixed(decimals) : Math.round(v)) + suffix;
+        el.textContent = (decimals > 0 ? v.toFixed(decimals).replace('.', numMatch[1].includes(',') ? ',' : '.') : Math.round(v)) + suffix;
         if (p < 1) requestAnimationFrame(tick);
         else el.textContent = raw;
       }
@@ -5647,10 +5658,10 @@ const CURSO_MODELS = {
         metrics:[
           { name:'R²', desc:'Proporção da variância de Y explicada pelo modelo. R²=1 é ajuste perfeito. R²=0 significa que o modelo não explica nada.', range:'0 a 1 (maior = melhor)' },
           { name:'R² Ajustado', desc:'Versão penalizada do R² que desconta variáveis desnecessárias. Use sempre em modelos com múltiplos preditores.', range:'≤ R²' },
-          { name:'p-valor', desc:'Probabilidade de observar β₁ tão extremo se o coeficiente verdadeiro fosse zero. p < 0.05 → efeito significativo.', range:'< 0.05 para significância' },
+          { name:'p-valor', desc:'Probabilidade de observar β₁ tão extremo se o coeficiente verdadeiro fosse zero. p < 0,05 → efeito significativo.', range:'< 0,05 para significância' },
           { name:'IC 95%', desc:'Intervalo de confiança de 95% para β₁. Se não incluir zero, o coeficiente é significativo.', range:'Quanto mais estreito, melhor' },
-          { name:'F-estatístico', desc:'Testa se o modelo como um todo é significativo.', range:'p(F) < 0.05 para modelo válido' },
-          { name:"Cook's Distance", desc:'Mede a influência de cada observação no ajuste. Valores > 0.5 indicam pontos muito influentes.', range:'< 0.5 é saudável' },
+          { name:'F-estatístico', desc:'Testa se o modelo como um todo é significativo.', range:'p(F) < 0,05 para modelo válido' },
+          { name:"Cook's Distance", desc:'Mede a influência de cada observação no ajuste. Valores > 0,5 indicam pontos muito influentes.', range:'< 0,5 é saudável' },
         ]},
       { id:'armadilhas', icon:'⚠️', title:'Armadilhas comuns',
         pitfalls:[
@@ -5662,7 +5673,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Prever salário com base em anos de experiência',
           tableHeaders:['Experiência (anos)','Salário (R$ mil)'],
           tableRows:[['1','38'],['2','42'],['3','46'],['5','54'],['7','62'],['10','74']],
-          resultHtml:`Modelo: <strong>Ŷ = 34 + 4 · X</strong><br>Para 8 anos → Ŷ = 34 + 4×8 = <strong>R$ 66 mil</strong><br>R² = 1.000 (dados de exemplo exatamente na reta)` }},
+          resultHtml:`Modelo: <strong>Ŷ = 34 + 4 · X</strong><br>Para 8 anos → Ŷ = 34 + 4×8 = <strong>R$ 66 mil</strong><br>R² = 1,000 (dados de exemplo exatamente na reta)` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Qual o tamanho mínimo de amostra?', a:'A regra prática é pelo menos 10–20 observações por preditor. Para regressão simples, n ≥ 30 costuma ser suficiente.' },
@@ -5711,8 +5722,8 @@ const CURSO_MODELS = {
         metrics:[
           { name:'R² Ajustado', desc:'R² penalizado pelo número de preditores. Aumenta só se o novo preditor melhora o modelo.', range:'≤ R², maior = melhor' },
           { name:'VIF', desc:'Fator de inflação da variância. Acima de 5 indica correlação preocupante; acima de 10 é severo.', range:'1 (ideal) a ∞' },
-          { name:'F-global', desc:'Testa se todos os βⱼ = 0. p(F) < 0.05 → ao menos um preditor é útil.', range:'p < 0.05 → modelo válido' },
-          { name:'t-teste por β', desc:'Testa se o efeito individual de cada preditor é significativo, condicionado aos demais.', range:'p < 0.05 para cada β' },
+          { name:'F-global', desc:'Testa se todos os βⱼ = 0. p(F) < 0,05 → ao menos um preditor é útil.', range:'p < 0,05 → modelo válido' },
+          { name:'t-teste por β', desc:'Testa se o efeito individual de cada preditor é significativo, condicionado aos demais.', range:'p < 0,05 para cada β' },
           { name:'ANOVA', desc:'Decompõe a variância total em explicada e não explicada. Valida o modelo globalmente.', range:'F significativo = modelo útil' },
         ]},
       { id:'armadilhas', icon:'⚠️', title:'Armadilhas comuns',
@@ -5725,7 +5736,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Prever preço de imóvel com área e quartos',
           tableHeaders:['Área (m²)','Quartos','Preço (R$ mil)'],
           tableRows:[['50','1','275'],['80','3','395'],['100','2','420'],['120','4','535'],['150','3','590']],
-          resultHtml:`Modelo: <strong>Ŷ = 110.0 + 2.69·Área + 24.7·Quartos</strong><br>110m² e 3 quartos → <strong>R$ 480 mil</strong><br>R² = 0.998 · VIF = 1.9` }},
+          resultHtml:`Modelo: <strong>Ŷ = 110,0 + 2,69·Área + 24,7·Quartos</strong><br>110m² e 3 quartos → <strong>R$ 480 mil</strong><br>R² = 0,998 · VIF = 1,9` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Quantas variáveis posso incluir?', a:'Regra prática: pelo menos 10–20 observações por preditor. Com n=100, use no máximo 5–10 sem regularização.' },
@@ -5744,7 +5755,7 @@ const CURSO_MODELS = {
     sections:[
       { id:'oque', icon:'🔍', title:'O que é', html:`<p>A Regressão Logística é o modelo padrão para <strong>classificação binária</strong> — quando Y assume apenas 0 (não ocorreu) ou 1 (ocorreu). Em vez de prever Y diretamente, ela modela a <strong>probabilidade P(Y=1|X)</strong> via <strong>função sigmoide</strong>, que mapeia qualquer valor real para (0, 1).</p><p>Os parâmetros são estimados por <strong>Máxima Verossimilhança (MLE)</strong> por Newton-Raphson — não existe solução analítica fechada como no OLS.</p>` },
       { id:'matematica', icon:'📐', title:'Fundamentos matemáticos',
-        formula:{ label:'Sigmoide e log-odds', eq:`P(Y=1) = σ(z) = 1 / (1 + e^−z)\nz = β₀ + β₁X₁ + … + βₙXₙ\n\nLog-odds: ln[P/(1−P)] = z = Xβ\nDecisão:  Ŷ = 1 se P ≥ 0.5, senão Ŷ = 0`, note:`Os coeficientes β têm interpretação em <code>log-odds</code>: eᵝ¹ é o odds ratio para um aumento de 1 unidade em X₁.` },
+        formula:{ label:'Sigmoide e log-odds', eq:`P(Y=1) = σ(z) = 1 / (1 + e^−z)\nz = β₀ + β₁X₁ + … + βₙXₙ\n\nLog-odds: ln[P/(1−P)] = z = Xβ\nDecisão:  Ŷ = 1 se P ≥ 0,5, senão Ŷ = 0`, note:`Os coeficientes β têm interpretação em <code>log-odds</code>: eᵝ¹ é o odds ratio para um aumento de 1 unidade em X₁.` },
         html:`<p>Função de custo: <strong>Log-Loss</strong> = −Σ[yᵢ·log(p̂ᵢ) + (1−yᵢ)·log(1−p̂ᵢ)]. O método de Newton-Raphson minimiza essa função em poucas iterações.</p>` },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
@@ -5752,7 +5763,7 @@ const CURSO_MODELS = {
           { title:'Calcular probabilidades', desc:'Para cada observação: P(Y=1) = σ(Xβ) com os β atuais.' },
           { title:'Calcular gradiente e curvatura', desc:'Gradiente ∇L = Xᵀ(p̂ − y) e curvatura H = XᵀWX, com W = p̂(1 − p̂).' },
           { title:'Atualizar β', desc:'Passo de Newton-Raphson: β ← β − H⁻¹·∇L. Repetir até convergência.' },
-          { title:'Aplicar limiar de decisão', desc:'Com os β finais, calcula P para novos dados e aplica limiar (default 0.5) para decidir classe 0 ou 1.' },
+          { title:'Aplicar limiar de decisão', desc:'Com os β finais, calcula P para novos dados e aplica limiar (default 0,5) para decidir classe 0 ou 1.' },
         ]},
       { id:'quando-usar', icon:'✅', title:'Quando usar (e quando não usar)',
         uses:[
@@ -5771,8 +5782,8 @@ const CURSO_MODELS = {
         ]},
       { id:'metricas', icon:'📊', title:'Métricas explicadas',
         metrics:[
-          { name:'AUC-ROC', desc:'Área sob a curva ROC. Mede a capacidade de distinguir as duas classes. AUC=0.5 é aleatório; AUC=1 é perfeito.', range:'0.5 (ruim) a 1.0 (perfeito)' },
-          { name:'McFadden R²', desc:'Análogo ao R² para MLE. R²M = 1 − (LL_modelo/LL_nulo). Valores 0.2–0.4 indicam bom ajuste.', range:'0 a 1 (0.2–0.4 = bom)' },
+          { name:'AUC-ROC', desc:'Área sob a curva ROC. Mede a capacidade de distinguir as duas classes. AUC=0,5 é aleatório; AUC=1 é perfeito.', range:'0,5 (ruim) a 1,0 (perfeito)' },
+          { name:'McFadden R²', desc:'Análogo ao R² para MLE. R²M = 1 − (LL_modelo/LL_nulo). Valores 0,2–0,4 indicam bom ajuste.', range:'0 a 1 (0,2–0,4 = bom)' },
           { name:'Deviance', desc:'Deviance = −2·LL. Quanto menor, melhor. Diferença de deviances segue χ² para testes de verossimilhança.', range:'Quanto menor, melhor' },
           { name:'Calibração', desc:'Verifica se as probabilidades previstas correspondem às frequências observadas.', range:'Quanto mais próximo da diagonal, melhor' },
         ]},
@@ -5786,11 +5797,11 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Prever se cliente vai comprar (Y=1) ou não (Y=0) — trecho de uma base maior, números ilustrativos',
           tableHeaders:['Tempo no site (min)','Páginas visitadas','Comprou?'],
           tableRows:[['2','3','0'],['5','7','0'],['8','10','1'],['12','15','1'],['15','20','1']],
-          resultHtml:`Modelo: <strong>P(compra) = σ(−4.2 + 0.18·Tempo + 0.22·Páginas)</strong><br>Tempo=10, Páginas=13 → <strong>P = 61.3%</strong> → Classe 1<br>AUC-ROC = 0.91` }},
+          resultHtml:`Modelo: <strong>P(compra) = σ(−4,2 + 0,18·Tempo + 0,22·Páginas)</strong><br>Tempo=10, Páginas=13 → <strong>P = 61,3%</strong> → Classe 1<br>AUC-ROC = 0,91` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
-          { q:'Como interpretar um odds ratio de 2.5?', a:'Para cada aumento de 1 unidade em X, as chances do evento ocorrer multiplicam por 2.5.' },
-          { q:'Qual o melhor limiar de decisão?', a:'Depende do problema. Se falso negativo é muito custoso, use limiar menor (ex: 0.3). Analise a curva ROC e escolha o ponto que balanceia sensibilidade e especificidade.' },
+          { q:'Como interpretar um odds ratio de 2,5?', a:'Para cada aumento de 1 unidade em X, as chances do evento ocorrer multiplicam por 2,5.' },
+          { q:'Qual o melhor limiar de decisão?', a:'Depende do problema. Se falso negativo é muito custoso, use limiar menor (ex: 0,3). Analise a curva ROC e escolha o ponto que balanceia sensibilidade e especificidade.' },
           { q:'Posso usar com mais de 2 classes?', a:'Sim, com a versão Multinomial (Softmax), que estima K−1 funções logísticas simultâneas para K classes.' },
         ]},
     ]
@@ -5845,8 +5856,8 @@ const CURSO_MODELS = {
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
         example:{ header:'Caso: Velocidade vs consumo de combustível',
           tableHeaders:['Velocidade (km/h)','Consumo (L/100km)'],
-          tableRows:[['40','7.2'],['60','5.8'],['80','5.1'],['100','5.9'],['120','7.4'],['140','9.8']],
-          resultHtml:`Grau selecionado: <strong>2 (parábola)</strong> com R² ajustado = 0.994<br>Ŷ = 13.08 − 0.197·v + 0.00124·v² → mínimo em ~79 km/h<br>Para 110 km/h → <strong>6.4 L/100km</strong>` }},
+          tableRows:[['40','7,2'],['60','5,8'],['80','5,1'],['100','5,9'],['120','7,4'],['140','9,8']],
+          resultHtml:`Grau selecionado: <strong>2 (parábola)</strong> com R² ajustado = 0,994<br>Ŷ = 13,08 − 0,197·v + 0,00124·v² → mínimo em ~79 km/h<br>Para 110 km/h → <strong>6,4 L/100km</strong>` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Por que o R² ajustado caiu ao aumentar o grau?', a:'O grau extra não melhora o ajuste o suficiente para compensar a complexidade. O grau anterior era o ótimo.' },
@@ -5904,7 +5915,7 @@ const CURSO_MODELS = {
         example:{ header:'Caso: Vendas mensais de sorvete (Jan–Jun)',
           tableHeaders:['Mês','Vendas (R$ mil)'],
           tableRows:[['Jan','120'],['Fev','115'],['Mar','130'],['Abr','145'],['Mai','160'],['Jun','175']],
-          resultHtml:`Tendência: <strong>Ŷₜ = 98.3 + 12.1·t</strong> (+R$ 12.1 mil/mês)<br>Projeção Jul (t=7), só tendência: <strong>~R$ 183 mil</strong>` }},
+          resultHtml:`Tendência: <strong>Ŷₜ = 98,3 + 12,1·t</strong> (+R$ 12,1 mil/mês)<br>Projeção Jul (t=7), só tendência: <strong>~R$ 183 mil</strong>` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Quantos dados históricos são necessários?', a:'Pelo menos 2–3 ciclos completos. Para sazonalidade anual: mínimo 24 meses, idealmente 36+.' },
@@ -5920,15 +5931,15 @@ const CURSO_MODELS = {
     sub:'Estima diferentes quantis da distribuição condicional de Y. Robusta a outliers e ideal quando a média é insuficiente para descrever o fenômeno.',
     chips:['Quantis τ','Função pinball','Robusta a outliers','VaR'],
     sections:[
-      { id:'oque', icon:'🔍', title:'O que é', html:`<p>Enquanto o OLS estima a <strong>média condicional</strong> de Y, a Regressão Quantílica estima <strong>quantis específicos</strong> — como a mediana (τ=0.5), o percentil 90 (τ=0.9) ou qualquer outro. Isso é poderoso quando a média é enganosa: em distribuições assimétricas com caudas pesadas (salários, sinistros, tempos de atendimento), mediana e percentis extremos contam histórias muito diferentes.</p>` },
+      { id:'oque', icon:'🔍', title:'O que é', html:`<p>Enquanto o OLS estima a <strong>média condicional</strong> de Y, a Regressão Quantílica estima <strong>quantis específicos</strong> — como a mediana (τ=0,5), o percentil 90 (τ=0,9) ou qualquer outro. Isso é poderoso quando a média é enganosa: em distribuições assimétricas com caudas pesadas (salários, sinistros, tempos de atendimento), mediana e percentis extremos contam histórias muito diferentes.</p>` },
       { id:'matematica', icon:'📐', title:'Fundamentos matemáticos',
-        formula:{ label:'Função de perda pinball', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nonde u = y − ŷ  e  τ ∈ (0, 1)\n\nτ = 0.5 → equivale a MAE (mediana)\nτ = 0.9 → penaliza 9× mais subestimativas\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Cada quantil τ gera um conjunto diferente de coeficientes <code>β(τ)</code>. A plataforma resolve o problema de programação linear de forma exata.` } },
+        formula:{ label:'Função de perda pinball', eq:`L(u, τ) = u·(τ − 𝟙[u < 0])\n\nonde u = y − ŷ  e  τ ∈ (0, 1)\n\nτ = 0,5 → equivale a MAE (mediana)\nτ = 0,9 → penaliza 9× mais subestimativas\n\nβ(τ) = argmin Σ L(yᵢ − Xᵢβ, τ)`, note:`Cada quantil τ gera um conjunto diferente de coeficientes <code>β(τ)</code>. A plataforma resolve o problema de programação linear de forma exata.` } },
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
-          { title:'Definir os quantis alvo', desc:'Selecionar τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9} (ou outro conjunto de interesse).' },
+          { title:'Definir os quantis alvo', desc:'Selecionar τ ∈ {0,1; 0,25; 0,5; 0,75; 0,9} (ou outro conjunto de interesse).' },
           { title:'Minimizar perda pinball para cada τ', desc:'Resolver o problema de programação linear para encontrar β(τ) que minimiza Σ L(yᵢ − Xᵢβ, τ).' },
-          { title:'Verificar cobertura empírica', desc:'A fração de pontos abaixo de Ŷ(τ) deve corresponder a τ. Ex: ~90% abaixo de Ŷ(0.9).' },
-          { title:'Interpretar spread dos quantis', desc:'A diferença entre Ŷ(0.9) e Ŷ(0.1) é o intervalo interquantílico previsto — mede a dispersão condicional.' },
+          { title:'Verificar cobertura empírica', desc:'A fração de pontos abaixo de Ŷ(τ) deve corresponder a τ. Ex: ~90% abaixo de Ŷ(0,9).' },
+          { title:'Interpretar spread dos quantis', desc:'A diferença entre Ŷ(0,9) e Ŷ(0,1) é o intervalo interquantílico previsto — mede a dispersão condicional.' },
         ]},
       { id:'quando-usar', icon:'✅', title:'Quando usar (e quando não usar)',
         uses:[
@@ -5943,28 +5954,28 @@ const CURSO_MODELS = {
         assumptions:[
           { title:'Relação linear nos quantis', desc:'O quantil τ de Y deve ser linear em X. Menos restritivo que OLS — cada quantil pode ter relação diferente.' },
           { title:'Independência das observações', desc:'As observações devem ser independentes.' },
-          { title:'Amostra suficientemente grande', desc:'Quantis extremos (τ=0.05 ou 0.95) requerem mais dados — estimam a cauda da distribuição.' },
+          { title:'Amostra suficientemente grande', desc:'Quantis extremos (τ=0,05 ou 0,95) requerem mais dados — estimam a cauda da distribuição.' },
         ]},
       { id:'metricas', icon:'📊', title:'Métricas explicadas',
         metrics:[
-          { name:'Cobertura (%)', desc:'Fração de observações abaixo da previsão do quantil τ. Para τ=0.9, cobertura ideal é 90%.', range:'Deve ser próxima de τ×100%' },
+          { name:'Cobertura (%)', desc:'Fração de observações abaixo da previsão do quantil τ. Para τ=0,9, cobertura ideal é 90%.', range:'Deve ser próxima de τ×100%' },
           { name:'Perda Pinball', desc:'Função de custo assimétrica. Quanto menor, melhor o ajuste ao quantil específico.', range:'Quanto menor, melhor' },
-          { name:'β por quantil', desc:'Cada quantil tem seus próprios coeficientes. Comparar β(0.1) com β(0.9) revela heterogeneidade do efeito.', range:'Varia por quantil' },
-          { name:'Intervalo quantílico', desc:'Diferença entre Ŷ(0.75) e Ŷ(0.25). Mede a dispersão condicional de Y.', range:'Quanto menor, mais preciso' },
+          { name:'β por quantil', desc:'Cada quantil tem seus próprios coeficientes. Comparar β(0,1) com β(0,9) revela heterogeneidade do efeito.', range:'Varia por quantil' },
+          { name:'Intervalo quantílico', desc:'Diferença entre Ŷ(0,75) e Ŷ(0,25). Mede a dispersão condicional de Y.', range:'Quanto menor, mais preciso' },
         ]},
       { id:'armadilhas', icon:'⚠️', title:'Armadilhas comuns',
         pitfalls:[
-          { title:'Cruzamento de quantis', desc:'Em algumas regiões, Ŷ(0.9) pode ficar abaixo de Ŷ(0.75) — artefato numérico (quantile crossing). Aplique pós-processamento monotônico se necessário.' },
-          { title:'Amostras pequenas nos extremos', desc:'Para τ=0.05 com n=100, você estima a cauda com ~5 observações. Resultados muito instáveis.' },
+          { title:'Cruzamento de quantis', desc:'Em algumas regiões, Ŷ(0,9) pode ficar abaixo de Ŷ(0,75) — artefato numérico (quantile crossing). Aplique pós-processamento monotônico se necessário.' },
+          { title:'Amostras pequenas nos extremos', desc:'Para τ=0,05 com n=100, você estima a cauda com ~5 observações. Resultados muito instáveis.' },
         ]},
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
         example:{ header:'Caso: Salários de TI por anos de experiência',
           tableHeaders:['Experiência','P10 (R$k)','Mediana (R$k)','P90 (R$k)'],
-          tableRows:[['1 ano','4.2','6.0','9.5'],['3 anos','5.8','8.5','14.2'],['5 anos','7.1','11.0','19.8'],['10 anos','9.0','15.5','32.0']],
-          resultHtml:`Para 7 anos: P10 → <strong>R$ 7.9k</strong> | Mediana → <strong>R$ 12.8k</strong> | P90 → <strong>R$ 25.1k</strong><br>O spread crescente mostra que a desigualdade salarial <strong>aumenta</strong> com a experiência.` }},
+          tableRows:[['1 ano','4,2','6,0','9,5'],['3 anos','5,8','8,5','14,2'],['5 anos','7,1','11,0','19,8'],['10 anos','9,0','15,5','32,0']],
+          resultHtml:`Para 7 anos: P10 → <strong>R$ 7,9k</strong> | Mediana → <strong>R$ 12,8k</strong> | P90 → <strong>R$ 25,1k</strong><br>O spread crescente mostra que a desigualdade salarial <strong>aumenta</strong> com a experiência.` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
-          { q:'Como interpretar β(0.9) vs β(0.1)?', a:'Se β(0.9) > β(0.1), o efeito de X sobre Y é maior para quem já está no topo da distribuição.' },
+          { q:'Como interpretar β(0,9) vs β(0,1)?', a:'Se β(0,9) > β(0,1), o efeito de X sobre Y é maior para quem já está no topo da distribuição.' },
           { q:'O que é VaR e como a regressão quantílica se relaciona?', a:'VaR (Value at Risk) é o quantil de perda a 5% ou 1%. A regressão quantílica permite estimar o VaR condicional a características do portfólio.' },
         ]},
     ]
@@ -5983,7 +5994,7 @@ const CURSO_MODELS = {
       { id:'como-funciona', icon:'⚙️', title:'Como funciona passo a passo',
         steps:[
           { title:'Padronizar as variáveis', desc:'Fundamental: a regularização é sensível à escala. Padronize X para média 0 e desvio 1.' },
-          { title:'Definir grade de λ', desc:'Testar λ em escala logarítmica (ex: 0.001 a 100). A plataforma faz isso automaticamente.' },
+          { title:'Definir grade de λ', desc:'Testar λ em escala logarítmica (ex: 0,001 a 100). A plataforma faz isso automaticamente.' },
           { title:'Estimar β para cada λ', desc:'Ridge: solução analítica. Lasso: coordinate descent (pois norma L1 não é diferenciável em β=0).' },
           { title:'Selecionar λ por validação cruzada', desc:'Minimizar o RMSE de cross-validation. O λ com menor RMSE-CV é escolhido.' },
           { title:'Reportar coeficientes e vars zeradas (Lasso)', desc:'Com λ ótimo, coeficientes Lasso zerados indicam variáveis que o modelo considerou irrelevantes.' },
@@ -6028,8 +6039,8 @@ const CURSO_MODELS = {
       { id:'exemplo', icon:'🧪', title:'Exemplo prático',
         example:{ header:'Caso: Prever nota com variáveis educacionais (números ilustrativos)',
           tableHeaders:['Variável','β OLS','β Ridge','β Lasso'],
-          tableRows:[['Horas estudo','4.2','3.8','3.5'],['Frequência (%)','3.1','2.9','2.6'],['Distância escola','−0.8','−0.6','0.0 ← zerado'],['Renda familiar','1.2','0.9','0.0 ← zerado']],
-          resultHtml:`Lasso selecionou apenas <strong>2 variáveis relevantes</strong> (horas + frequência)<br>RMSE CV: OLS=8.2 · Ridge=6.9 · <strong>Lasso=6.7</strong>` }},
+          tableRows:[['Horas estudo','4,2','3,8','3,5'],['Frequência (%)','3,1','2,9','2,6'],['Distância escola','−0,8','−0,6','0,0 ← zerado'],['Renda familiar','1,2','0,9','0,0 ← zerado']],
+          resultHtml:`Lasso selecionou apenas <strong>2 variáveis relevantes</strong> (horas + frequência)<br>RMSE CV: OLS=8,2 · Ridge=6,9 · <strong>Lasso=6,7</strong>` }},
       { id:'faq', icon:'❓', title:'Perguntas frequentes',
         faqs:[
           { q:'Existe uma versão que combina Ridge e Lasso?', a:'Sim — o Elastic Net: λ₁·‖β‖₁ + λ₂·‖β‖²₂. Útil quando há grupos de variáveis correlacionadas e você quer esparsidade com estabilidade de grupo.' },
@@ -7068,10 +7079,10 @@ window.openCurso = openCurso;
       /* guide card formulas */
       'gcard-formula-linear':     'Ŷ = β₀ + β₁·X + ε<br>β₁ = Σ(xᵢ−x̄)(yᵢ−ȳ) / Σ(xᵢ−x̄)²',
       'gcard-formula-multipla':   'Ŷ = β₀ + β₁X₁ + β₂X₂ + … + βₙXₙ<br>β = (XᵀX)⁻¹Xᵀy',
-      'gcard-formula-logistica':  'P(Y=1) = 1 / (1 + e^−(β₀ + β₁X₁ + … + βₙXₙ))<br>Limiar: P ≥ 0.5 → Classe 1',
+      'gcard-formula-logistica':  'P(Y=1) = 1 / (1 + e^−(β₀ + β₁X₁ + … + βₙXₙ))<br>Limiar: P ≥ 0,5 → Classe 1',
       'gcard-formula-polinomial': 'Ŷ = β₀ + β₁X + β₂X² + … + βₙXⁿ<br>Grau ótimo: max(R²_adj) sobre graus 1..6',
       'gcard-formula-serie':      'Yₜ = Tendência + Sazonalidade + Resíduo<br>Projeção: Ŷₜ₊ₖ = Trend(t+k) + Sazonal(t+k)',
-      'gcard-formula-quantilica': 'L(u,τ) = u·(τ − 𝟙[u &lt; 0])<br>τ ∈ {0.1, 0.25, 0.5, 0.75, 0.9}',
+      'gcard-formula-quantilica': 'L(u,τ) = u·(τ − 𝟙[u &lt; 0])<br>τ ∈ {0,1; 0,25; 0,5; 0,75; 0,9}',
       'gcard-formula-regularizada':'Ridge: β = (XᵀX + λI)⁻¹Xᵀy<br>Lasso: min ‖Xβ−y‖² + λ‖β‖₁',
       /* guide use items - linear */
       'gcard-use-linear-1':    'Prever o salário de um profissional com base em anos de experiência',
@@ -7390,7 +7401,7 @@ window.openCurso = openCurso;
       'tbl-quantile':       'Quantil',
       'tbl-coverage-real':  'Cobertura real',
       /* confusion matrix */
-      'cm-title':           'Matriz de Confusão (limiar 0.50)',
+      'cm-title':           'Matriz de Confusão (limiar 0,50)',
       'cm-actual':          'Real',
       'cm-pred-label':      'Pred',
       /* classification metrics */

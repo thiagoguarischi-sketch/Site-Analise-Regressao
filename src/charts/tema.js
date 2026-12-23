@@ -34,6 +34,11 @@ function apply(chart, translate) {
 
 if (window.Chart) window.Chart.register({ id: 'slope-tema', beforeInit: chart => apply(chart, true) });
 
+// Eixos e balões: vírgula em português, ponto em inglês
+const locale = () => { if (window.Chart) window.Chart.defaults.locale = localStorage.getItem('slope-lang') === 'en' ? 'en-US' : 'pt-BR'; };
+locale();
+
 export function rethemeCharts() {
+  locale();
   Object.values(window.Chart?.instances || {}).forEach(c => { apply(c, false); c.update('none'); });
 }

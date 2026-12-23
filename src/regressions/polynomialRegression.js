@@ -1,7 +1,7 @@
 // Regressão polinomial — Vandermonde + OLS, comparação de graus, diagnóstico residual.
 
 import { plainCard } from '../ui/conclusao.js';
-import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, reveal } from '../core/utils.js';
+import { fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, reveal, dec, fmtDot } from '../core/utils.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
 import { saveAnalysisRequest } from '../services/analysisService.js';
@@ -63,7 +63,7 @@ export async function poAutoSelectDegree() {
   document.querySelectorAll('#po-degree-btns .degree-btn').forEach((b, i) => {
     b.classList.toggle('active', i + 1 === bestDeg);
   });
-  document.getElementById('po-degree-hint').textContent = `${window.t('poly-best-degree')}${bestDeg} (R²adj = ${bestR2adj.toFixed(4)})`;
+  document.getElementById('po-degree-hint').textContent = `${window.t('poly-best-degree')}${bestDeg} (R²adj = ${dec(bestR2adj.toFixed(4))})`;
   showToast(`${window.t('toast-poly-best-degree')}${bestDeg}`, 'ok');
 }
 
@@ -209,11 +209,11 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
       document.querySelectorAll('#po-degree-btns .degree-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === d));
       runPolynomial();
     };
-    card.innerHTML = `<div class="dc-degree">${window.t('reg-degree-lbl')} ${d}${isBest ? ' ★' : ''}</div><div class="dc-r2">${r.r2.toFixed(3)}</div><div class="dc-r2adj">R²adj ${r.r2adj.toFixed(3)}</div>`;
+    card.innerHTML = `<div class="dc-degree">${window.t('reg-degree-lbl')} ${d}${isBest ? ' ★' : ''}</div><div class="dc-r2">${dec(r.r2.toFixed(3))}</div><div class="dc-r2adj">R²adj ${dec(r.r2adj.toFixed(3))}</div>`;
     compareEl.appendChild(card);
   }
   document.getElementById('po-best-degree-alert').innerHTML =
-    `<div class="alert alert-ok">${window.t('poly-best-lbl')}: <b>${window.t('reg-degree-lbl')} ${bestDeg}</b> (R²adj = ${bestR2adj.toFixed(4)})${bestDeg !== res.degree ? ` — ${window.t('reg-degree-lbl')} ${res.degree}` : ''}. Clique em um card para mudar.</div>`;
+    `<div class="alert alert-ok">${window.t('poly-best-lbl')}: <b>${window.t('reg-degree-lbl')} ${bestDeg}</b> (R²adj = ${dec(bestR2adj.toFixed(4))})${bestDeg !== res.degree ? ` — ${window.t('reg-degree-lbl')} ${res.degree}` : ''}. Clique em um card para mudar.</div>`;
 
   const superscript = ['', '', '²', '³', '⁴', '⁵', '⁶'];
   const eqParts = res.beta.map((b, j) => {
@@ -244,14 +244,14 @@ async function renderPolynomialResults(res, xs, ys, lx, ly) {
     <td>${fmt(b)}</td><td>${fmt(res.se_beta[j])}</td>
     <td>${fmt(res.t_beta[j])}</td>
     <td class="${pClass(res.p_beta[j])}">${fmtP(res.p_beta[j])} ${pSig(res.p_beta[j])}</td>
-    <td>[${fmt(res.ci_lo[j])}, ${fmt(res.ci_hi[j])}]</td>
+    <td>[${fmt(res.ci_lo[j])}; ${fmt(res.ci_hi[j])}]</td>
   </tr>`).join('');
   document.getElementById('po-coef-tbl').innerHTML = `
     <table class="data-table">
       <thead><tr><th>${window.t('tbl-term')}</th><th>${window.t('tbl-estimate')}</th><th>${window.t('tbl-se')}</th><th>t</th><th>${window.t('tbl-pvalue')}</th><th>${window.t('tbl-ci95')}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">* p<0.05 ** p<0.01 *** p<0.001 † p<0.1</p>`;
+    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${dec('* p<0.05 ** p<0.01 *** p<0.001 † p<0.1')}</p>`;
 
   document.getElementById('po-anova-tbl').innerHTML = `
     <table class="anova-table">
@@ -311,11 +311,11 @@ export async function poRunPrediction() {
   box.style.display = 'block';
   box.innerHTML = `
     <div class="pred-result">
-      <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">${window.t('lbl-forecast-for')} ${esc(res.labelX)} = ${xNew}</div>
+      <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">${window.t('lbl-forecast-for')} ${esc(res.labelX)} = ${dec(xNew)}</div>
       <div class="pred-val">${esc(res.labelY)} ≈ ${fmt(pred.yhat)}</div>
       <div class="pred-interval">
-        ${window.t('lbl-ip')} 95% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}, ${fmt(pred.ipHi)}]<br>
-        ${window.t('lbl-degree')} ${res.degree} | R²adj = ${res.r2adj.toFixed(4)}
+        ${window.t('lbl-ip')} 95% ${window.t('lbl-ind-interval')}: [${fmt(pred.ipLo)}; ${fmt(pred.ipHi)}]<br>
+        ${window.t('lbl-degree')} ${res.degree} | R²adj = ${dec(res.r2adj.toFixed(4))}
       </div>
     </div>`;
 }
@@ -325,8 +325,8 @@ async function poGenerateAI(res) {
   box.innerHTML = aiLoadingHTML();
   const superFull = ['β₀', 'β₁·X', 'β₂·X²', 'β₃·X³', 'β₄·X⁴', 'β₅·X⁵', 'β₆·X⁶'];
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const coefSummary = res.beta.map((b, j) => `${superFull[j] || 'β' + j} = ${fmt(b, 6)}, t=${fmt(res.t_beta[j])}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
-  const stats = `X: ${res.labelX}, Y: ${res.labelY}, degree=${res.degree}, n=${res.n}\n${coefSummary}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F(${res.df_reg},${res.df_resid})=${fmt(res.Fstat)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}`;
+  const coefSummary = res.beta.map((b, j) => `${superFull[j] || 'β' + j} = ${fmtDot(b, 6)}, t=${fmtDot(res.t_beta[j])}, p=${res.p_beta[j].toFixed(4)}`).join('\n');
+  const stats = `X: ${res.labelX}, Y: ${res.labelY}, degree=${res.degree}, n=${res.n}\n${coefSummary}\nR²=${res.r2.toFixed(4)}, R²adj=${res.r2adj.toFixed(4)}, F(${res.df_reg},${res.df_resid})=${fmtDot(res.Fstat)}, p=${res.pF.toFixed(6)}, SE=${res.se.toFixed(4)}`;
   const prompt = isEn
     ? `You are a statistics expert. Analyze this polynomial regression in English (3-4 short paragraphs):\n\n${stats}\n\nInclude: 1) curve interpretation 2) fit quality 3) significance 4) overfitting risk if degree > 3.`
     : `Você é especialista em estatística. Analise esta regressão polinomial em português (3-4 parágrafos curtos):\n\n${stats}\n\nInclua: 1) interpretação da curva 2) qualidade do ajuste 3) significância 4) risco de overfitting se grau > 3.`;
@@ -336,7 +336,7 @@ async function poGenerateAI(res) {
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
     if (poLastResult !== res) return;
-    box.innerHTML = aiFallbackHTML(`R²=${(res.r2 * 100).toFixed(1)}%, R²adj=${(res.r2adj * 100).toFixed(1)}%. F=${fmt(res.Fstat)}, p=${fmtP(res.pF)}. Grau ${res.degree}.`);
+    box.innerHTML = aiFallbackHTML(`R²=${dec((res.r2 * 100).toFixed(1))}%, R²adj=${dec((res.r2adj * 100).toFixed(1))}%. F=${fmt(res.Fstat)}, p=${fmtP(res.pF)}. Grau ${res.degree}.`);
   }
 }
 
@@ -428,13 +428,13 @@ export async function poExportExcel() {
     { label: '🏷️ Nome', value: name }, { label: '🤖 Tipo', value: tipo },
     { label: '🔢 Grau', value: res.degree, note: res.degree >= 5 ? '⚠️ Risco de overfitting' : '✅ OK' },
     { section: '📊 QUALIDADE' },
-    { label: '📈 R²', value: res.r2.toFixed(6), good: res.r2 >= 0.7 },
-    { label: '📉 R² Ajustado', value: res.r2adj.toFixed(6), note: qualLabel(res.r2adj), good: res.r2adj >= 0.7 },
-    { label: '📐 MAE', value: _mae.toFixed(6) }, { label: '📐 RMSE', value: _rmse.toFixed(6) },
-    { label: '📊 MAPE %', value: _mape != null ? _mape.toFixed(2) + '%' : 'N/A' },
+    { label: '📈 R²', value: dec(res.r2.toFixed(6)), good: res.r2 >= 0.7 },
+    { label: '📉 R² Ajustado', value: dec(res.r2adj.toFixed(6)), note: qualLabel(res.r2adj), good: res.r2adj >= 0.7 },
+    { label: '📐 MAE', value: dec(_mae.toFixed(6)) }, { label: '📐 RMSE', value: dec(_rmse.toFixed(6)) },
+    { label: '📊 MAPE %', value: _mape != null ? dec(_mape.toFixed(2)) + '%' : 'N/A' },
     { section: '⚗️ SIGNIFICÂNCIA' },
     { label: '📊 F-stat', value: fmt(res.Fstat) },
-    { label: '🎯 p-valor F', value: res.pF < 0.0001 ? '<0.0001' : res.pF.toFixed(4), good: isSignif },
+    { label: '🎯 p-valor F', value: res.pF < 0.0001 ? dec('<0.0001') : dec(res.pF.toFixed(4)), good: isSignif },
     { section: '⚠️ OVERFITTING' },
     { label: '⚠️ Risco', value: res.degree >= 5 ? '🔴 ALTO' : res.degree >= 4 ? '🟡 MODERADO' : '🟢 BAIXO', good: res.degree < 4, note: `Grau ${res.degree}` },
   ], name), 'MODEL_KPIs');
@@ -465,9 +465,9 @@ export async function poExportExcel() {
   XLSX.utils.book_append_sheet(wb, buildDashSheet(
     [
       { label: '🔢 Grau', value: res.degree, note: res.degree === bestDeg ? '🏆 Grau ótimo' : `⚠️ Ótimo seria grau ${bestDeg}` },
-      { label: '📈 R²', value: res.r2.toFixed(4), good: res.r2 >= 0.7 },
-      { label: '📉 R² Ajustado', value: res.r2adj.toFixed(4), note: qualLabel(res.r2adj), good: res.r2adj >= 0.7 },
-      { label: '📐 MAE', value: _mae.toFixed(4) }, { label: '📐 RMSE', value: _rmse.toFixed(4) },
+      { label: '📈 R²', value: dec(res.r2.toFixed(4)), good: res.r2 >= 0.7 },
+      { label: '📉 R² Ajustado', value: dec(res.r2adj.toFixed(4)), note: qualLabel(res.r2adj), good: res.r2adj >= 0.7 },
+      { label: '📐 MAE', value: dec(_mae.toFixed(4)) }, { label: '📐 RMSE', value: dec(_rmse.toFixed(4)) },
       { label: '⚠️ Overfitting', value: res.degree >= 5 ? '🔴 ALTO' : res.degree >= 4 ? '🟡 MODERADO' : '🟢 BAIXO', good: res.degree < 4 },
     ],
     name, tipo,
@@ -477,7 +477,7 @@ export async function poExportExcel() {
 
   XLSX.utils.book_append_sheet(wb, buildInsightsSheet([
     { section: '🏆 QUALIDADE' },
-    { label: 'Ajuste', value: qualLabel(res.r2adj), good: res.r2adj >= 0.7, note: `R²adj = ${(res.r2adj * 100).toFixed(1)}%` },
+    { label: 'Ajuste', value: qualLabel(res.r2adj), good: res.r2adj >= 0.7, note: `R²adj = ${dec((res.r2adj * 100).toFixed(1))}%` },
     { section: '📐 GRAU' },
     { label: 'Grau selecionado', value: res.degree },
     { label: 'Grau ótimo (R²adj)', value: bestDeg },

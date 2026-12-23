@@ -1,7 +1,7 @@
 import { showToast } from './notifications.js';
 import { API_BASE }  from '../config/constants.js';
 import { authHeaders } from '../services/supabaseService.js';
-import { esc } from '../core/utils.js';
+import { esc, dec } from '../core/utils.js';
 import { alignSeries, dayOf } from './alinhar.js';
 
 // ── Estado ────────────────────────────────────────────────────────────────────
@@ -250,8 +250,8 @@ function _renderNormal() {
           <div class="yf-card-nm">${esc(name.length > 32 ? name.slice(0,30)+'…' : name)}</div>
         </div>
         <div style="text-align:right">
-          <div class="yf-card-price">${last.toFixed(2)}${cur}</div>
-          <div style="font-size:12px;color:${chgCol};font-weight:600">${pos?'+':''}${chg.toFixed(2)}%</div>
+          <div class="yf-card-price">${dec(last.toFixed(2))}${cur}</div>
+          <div style="font-size:12px;color:${chgCol};font-weight:600">${pos?'+':''}${dec(chg.toFixed(2))}%</div>
         </div>
       </div>
       <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;margin:8px 0">
@@ -349,7 +349,7 @@ function _renderCompare() {
           callbacks: {
             title: items => (items.length ? iso(items[0].parsed.x) : ''),
             label:  ctx  => ` ${ctx.dataset.label}: ${
-              _normalized ? ctx.parsed.y.toFixed(2) + '%' : ctx.parsed.y.toFixed(2)
+              _normalized ? dec(ctx.parsed.y.toFixed(2)) + '%' : dec(ctx.parsed.y.toFixed(2))
             }`,
           },
         },

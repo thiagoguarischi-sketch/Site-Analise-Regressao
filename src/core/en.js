@@ -80,17 +80,17 @@ export function en(text) {
 const done = new WeakMap(), attrs = new WeakMap(), vals = new WeakMap();
 const ATTRS = ['title', 'placeholder', 'aria-label'];
 // Fora da tradução: textos com chave própria, código, conteúdo do curso e nomes dados pelo usuário
-const SKIP = 'script,style,textarea,code,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm,.base-bar,.plain-card';
+const SKIP = 'script,style,textarea,code,pre,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm,.base-bar,.plain-card';
 const COLUMN = 'option,th,.eco-chip,.mono,td'; // onde uma palavra solta minúscula costuma ser nome de coluna
 
 const UI = /^(sim|não|referência|estimação|teste|nenhum|nenhuma)$/;
 
 // Módulos que mostram números no formato do idioma. O que já estava na tela é convertido na troca,
 // senão "1,050" (um inteiro e cinquenta milésimos) seria lido como mil e cinquenta.
-const LOCAL = '#credito-root,#eco-anti-root,#eco-dem-root,#eco-mkt-root,#eco-geo-root,#eco-ent-root,#eco-car-root,#eco-mod-root';
+const LOCAL = '#eco-root,#credito-root,#eco-anti-root,#eco-dem-root,#eco-mkt-root,#eco-geo-root,#eco-ent-root,#eco-car-root,#eco-mod-root';
 const swap = s => s.replace(/[.,]/g, c => (c === '.' ? ',' : '.'));
 const ptToEn = s => s.replace(/(?<![\d.,/])(?:[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?|\d+,\d+)(?![\d/])/g, swap);
-const enToPt = s => s.replace(/(?<![\d.,/])(?:[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)(?![\d/])/g, swap);
+const enToPt = s => s.replace(/(?<![\d.,/])(?:[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)(?![\d/]|\.\d)/g, swap);
 let switching = false, before = new WeakSet(); // before: textos que vieram da tela em português
 
 function textNode(n) {
@@ -133,7 +133,7 @@ function restore(root) {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let n = w.currentNode; n; n = w.nextNode()) {
     if (n.nodeType === 3) { const d = done.get(n); if (d && n.nodeValue === d.out) n.nodeValue = d.src;
-      if (!before.has(n) && /\d/.test(n.nodeValue) && n.parentElement?.closest(LOCAL) && !n.parentElement.closest('script,style,textarea')) n.nodeValue = enToPt(n.nodeValue);
+      if (!before.has(n) && /\d/.test(n.nodeValue) && n.parentElement?.closest(LOCAL) && !n.parentElement.closest('#eco-val-root') && !n.parentElement.closest('script,style,textarea,code,pre')) n.nodeValue = enToPt(n.nodeValue);
       done.delete(n); continue;
     }
     const a = attrs.get(n), v = vals.get(n);

@@ -1,7 +1,7 @@
 // Regressão logística — gradient descent, deviance, AUC, ROC, calibração e exportações.
 
 import { plainCard } from '../ui/conclusao.js';
-import { mean, fmt, L, hideEl, fmtP, esc, sigStars, reveal } from '../core/utils.js';
+import { mean, fmt, L, hideEl, fmtP, esc, sigStars, reveal, dec, fmtDot, fmtPDot } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
 import { showToast } from '../ui/notifications.js';
 import { askLogin } from '../services/supabaseService.js';
@@ -200,10 +200,10 @@ function renderLogisticResults(res) {
   const { n, k, mcFaddenR2, aic, bic, auc, deviance, nullDeviance, chiStat, pChi, cm } = res;
 
   document.getElementById('lg-metrics').innerHTML = `
-    <div class="metric"><div class="metric-val metric-y">${mcFaddenR2.toFixed(4)}</div><div class="metric-lab">R² McFadden</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--x)">${auc.toFixed(4)}</div><div class="metric-lab">AUC-ROC</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--acc2)">${aic.toFixed(2)}</div><div class="metric-lab">AIC</div></div>
-    <div class="metric"><div class="metric-val" style="color:var(--acc2)">${bic.toFixed(2)}</div><div class="metric-lab">BIC</div></div>
+    <div class="metric"><div class="metric-val metric-y">${dec(mcFaddenR2.toFixed(4))}</div><div class="metric-lab">R² McFadden</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--x)">${dec(auc.toFixed(4))}</div><div class="metric-lab">AUC-ROC</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--acc2)">${dec(aic.toFixed(2))}</div><div class="metric-lab">AIC</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--acc2)">${dec(bic.toFixed(2))}</div><div class="metric-lab">BIC</div></div>
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${n}</div><div class="metric-lab">n</div></div>
     <div class="metric"><div class="metric-val" style="color:var(--txt2)">${k}</div><div class="metric-lab">${window.t('reg-predictors')}</div></div>
   `;
@@ -221,12 +221,12 @@ function renderLogisticResults(res) {
     ${res.skipped ? `<div class="alert alert-warn" style="margin-bottom:8px">${L(`${res.skipped} linha(s) ficaram de fora: Y diferente de 0 e 1.`, `${res.skipped} row(s) left out: Y is neither 0 nor 1.`)}</div>` : ''}
     ${fitWarn ? `<div class="alert alert-err" style="margin-bottom:8px">⚠️ ${fitWarn}</div>` : ''}
     <div class="alert ${pChi < 0.05 ? 'alert-ok' : 'alert-err'}">
-      <b>${window.t('test-chi2-lr')}:</b> χ²(${k})=${chiStat.toFixed(4)}, p=${fmtP(pChi)}
+      <b>${window.t('test-chi2-lr')}:</b> χ²(${k})=${dec(chiStat.toFixed(4))}, p=${fmtP(pChi)}
       — ${window.t('anova-regression')} ${pChi < 0.05 ? window.t('stat-sig') : window.t('stat-not-sig')}
     </div>
     <div style="display:flex;gap:10px;margin-top:8px;font-size:12px;color:var(--txt2)">
-      <span>${window.t('lg-deviance-null')}: ${nullDeviance.toFixed(2)}</span>
-      <span>${window.t('lg-deviance-resid')}: ${deviance.toFixed(2)}</span>
+      <span>${window.t('lg-deviance-null')}: ${dec(nullDeviance.toFixed(2))}</span>
+      <span>${window.t('lg-deviance-resid')}: ${dec(deviance.toFixed(2))}</span>
     </div>`;
 
   const pSig = p => p < 0.001 ? '***' : p < 0.01 ? '**' : p < 0.05 ? '*' : p < 0.1 ? '†' : '';
@@ -238,7 +238,7 @@ function renderLogisticResults(res) {
       <td>${fmt(b)}</td>
       <td>${fmt(res.seBeta[j])}</td>
       <td>${fmt(res.or[j])}</td>
-      <td>[${fmt(res.orLo[j])}, ${fmt(res.orHi[j])}]</td>
+      <td>[${fmt(res.orLo[j])}; ${fmt(res.orHi[j])}]</td>
       <td>${fmt(res.zStat[j])}</td>
       <td class="${pClass(res.pZ[j])}">${fmtP(res.pZ[j])} ${pSig(res.pZ[j])}</td>
     </tr>`;
@@ -248,7 +248,7 @@ function renderLogisticResults(res) {
       <thead><tr><th>${window.t('tbl-coef')}</th><th>β</th><th>${window.t('tbl-se')}</th><th>OR</th><th>${window.t('tbl-ci95')} OR</th><th>z</th><th>${window.t('tbl-pvalue')}</th></tr></thead>
       <tbody>${coefRows}</tbody>
     </table>
-    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">* p<0.05 ** p<0.01 *** p<0.001 † p<0.1 | OR = Odds Ratio</p>`;
+    <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${dec('* p<0.05 ** p<0.01 *** p<0.001 † p<0.1')} | OR = Odds Ratio</p>`;
 
   const { tp, tn, fp, fn, acc, prec, rec, f1, spec } = cm;
   document.getElementById('lg-confusion-matrix').innerHTML = `
@@ -275,7 +275,7 @@ function renderLogisticResults(res) {
     ${[[window.t('cls-accuracy'), acc], [window.t('cls-precision'), prec], [window.t('cls-recall'), rec], [window.t('cls-specificity'), spec], ['F1-Score', f1]].map(([lab, val]) => `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--brd);font-size:13px">
       <span style="color:var(--txt2)">${lab}</span>
-      <span style="font-weight:600;color:${val >= 0.8 ? 'var(--y)' : val >= 0.6 ? 'var(--acc2)' : 'var(--acc)'}">${(val * 100).toFixed(1)}%</span>
+      <span style="font-weight:600;color:${val >= 0.8 ? 'var(--y)' : val >= 0.6 ? 'var(--acc2)' : 'var(--acc)'}">${dec((val * 100).toFixed(1))}%</span>
     </div>`).join('')}`;
 
   renderLogisticCharts(res);
@@ -317,14 +317,14 @@ export function runLogisticPrediction() {
   box.innerHTML = `
     <div class="pred-result">
       <div style="font-size:13px;color:var(--txt2);margin-bottom:4px">
-        ${window.t('lbl-forecast-for')}: ${res.varNames.map((n, i) => `${esc(n)}=${xVals[i]}`).join(', ')}
+        ${window.t('lbl-forecast-for')}: ${res.varNames.map((n, i) => `${esc(n)}=${dec(xVals[i])}`).join(', ')}
       </div>
       <div class="pred-val" style="color:${pred === 1 ? 'var(--y)' : 'var(--acc)'}">
         ${esc(res.labelY)} = ${pred} (${pred === 1 ? window.t('lbl-class-1') : window.t('lbl-class-0')})
       </div>
       <div class="pred-interval">
-        P(Y=1) = <b>${(prob * 100).toFixed(2)}%</b>${Number.isFinite(seZ) ? ` &nbsp;|&nbsp; ${L('IC', 'CI')} 95%: [${(sigmoid(z - 1.959964 * seZ) * 100).toFixed(1)}%, ${(sigmoid(z + 1.959964 * seZ) * 100).toFixed(1)}%]` : ''} &nbsp;|&nbsp; ${L('Limiar', 'Threshold')}: ${threshold}<br>
-        Logit (z) = ${z.toFixed(4)}
+        P(Y=1) = <b>${dec((prob * 100).toFixed(2))}%</b>${Number.isFinite(seZ) ? ` &nbsp;|&nbsp; ${L('IC', 'CI')} 95%: [${dec((sigmoid(z - 1.959964 * seZ) * 100).toFixed(1))}%; ${dec((sigmoid(z + 1.959964 * seZ) * 100).toFixed(1))}%]` : ''} &nbsp;|&nbsp; ${L('Limiar', 'Threshold')}: ${dec(threshold)}<br>
+        Logit (z) = ${dec(z.toFixed(4))}
       </div>
     </div>`;
 }
@@ -333,7 +333,7 @@ async function lgGenerateAI(res) {
   const box = document.getElementById('lg-ai-box');
   box.innerHTML = aiLoadingHTML();
   const isEn = (localStorage.getItem('slope-lang') || 'pt') === 'en';
-  const coefSummary = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, OR=${fmt(res.or[j])}, p=${fmtP(res.pZ[j])}`).join('\n');
+  const coefSummary = res.beta.map((b, j) => j === 0 ? `β₀=${b.toFixed(4)}` : `β${j}(${res.varNames[j - 1]})=${b.toFixed(4)}, OR=${fmtDot(res.or[j])}, p=${fmtPDot(res.pZ[j])}`).join('\n');
   const stats = `Y: ${res.labelY} | X: ${res.varNames.map((n, i) => `X${i + 1}=${n}`).join(', ')} | n=${res.n}, k=${res.k}\n${coefSummary}\nR²McF=${res.mcFaddenR2.toFixed(4)}, AUC=${res.auc.toFixed(4)}, χ²=${res.chiStat.toFixed(4)}, p=${res.pChi.toFixed(6)}\nAIC=${res.aic.toFixed(2)}, BIC=${res.bic.toFixed(2)}, Accuracy=${(res.cm.acc * 100).toFixed(1)}%, F1=${(res.cm.f1 * 100).toFixed(1)}%`;
   const prompt = isEn
     ? `You are a statistics expert. Analyze this logistic regression in English (4 short paragraphs):\n\n${stats}\n\nInclude: 1) interpretation of significant ORs 2) fit quality 3) discriminative power (AUC) 4) limitations.`
@@ -345,7 +345,7 @@ async function lgGenerateAI(res) {
     box.innerHTML = aiResultHTML(text);
   } catch (e) {
     if (lgLastResult !== res) return;
-    box.innerHTML = aiFallbackHTML(`AUC=${res.auc.toFixed(3)}, R²McF=${res.mcFaddenR2.toFixed(3)}, Acurácia=${(res.cm.acc * 100).toFixed(1)}%.`);
+    box.innerHTML = aiFallbackHTML(`AUC=${dec(res.auc.toFixed(3))}, R²McF=${dec(res.mcFaddenR2.toFixed(3))}, Acurácia=${dec((res.cm.acc * 100).toFixed(1))}%.`);
   }
 }
 
@@ -447,12 +447,12 @@ export function lgExportExcel() {
     [cell('✅ Real = 1', S.hGreen), cell(res.cm.fn, S.crit), cell(res.cm.tp, S.good)],
     [cell('', S.empty)],
     [cell('📊 MÉTRICAS', S.section), cell('', S.sectionR), cell('', S.sectionR)],
-    [cell('✅ Acurácia',    S.kpiLabel), cell((res.cm.acc * 100).toFixed(1) + '%', res.cm.acc >= 0.8 ? S.good : res.cm.acc < 0.6 ? S.crit : S.warn)],
-    [cell('🎯 Precisão',   S.kpiLabel), cell((res.cm.prec * 100).toFixed(1) + '%', res.cm.prec >= 0.8 ? S.good : S.warn)],
-    [cell('🔁 Recall',     S.kpiLabel), cell((res.cm.rec * 100).toFixed(1) + '%',  res.cm.rec >= 0.8 ? S.good : S.warn)],
-    [cell('⚖️ F1-Score',   S.kpiLabel), cell((res.cm.f1 * 100).toFixed(1) + '%',   res.cm.f1 >= 0.8 ? S.good : S.warn)],
-    [cell('📊 AUC-ROC',   S.kpiLabel), cell(res.auc.toFixed(4), res.auc >= 0.8 ? S.good : res.auc < 0.6 ? S.crit : S.warn)],
-    [cell('🔬 Especific.', S.kpiLabel), cell((res.cm.spec * 100).toFixed(1) + '%', S.even)],
+    [cell('✅ Acurácia',    S.kpiLabel), cell(dec((res.cm.acc * 100).toFixed(1)) + '%', res.cm.acc >= 0.8 ? S.good : res.cm.acc < 0.6 ? S.crit : S.warn)],
+    [cell('🎯 Precisão',   S.kpiLabel), cell(dec((res.cm.prec * 100).toFixed(1)) + '%', res.cm.prec >= 0.8 ? S.good : S.warn)],
+    [cell('🔁 Recall',     S.kpiLabel), cell(dec((res.cm.rec * 100).toFixed(1)) + '%',  res.cm.rec >= 0.8 ? S.good : S.warn)],
+    [cell('⚖️ F1-Score',   S.kpiLabel), cell(dec((res.cm.f1 * 100).toFixed(1)) + '%',   res.cm.f1 >= 0.8 ? S.good : S.warn)],
+    [cell('📊 AUC-ROC',   S.kpiLabel), cell(dec(res.auc.toFixed(4)), res.auc >= 0.8 ? S.good : res.auc < 0.6 ? S.crit : S.warn)],
+    [cell('🔬 Especific.', S.kpiLabel), cell(dec((res.cm.spec * 100).toFixed(1)) + '%', S.even)],
   ], [18, 16, 16]);
   mergeRange(wsCM, 0, 0, 0, 2);
   XLSX.utils.book_append_sheet(wb, wsCM, 'CONFUSION_MATRIX');
@@ -463,14 +463,14 @@ export function lgExportExcel() {
     { label: '🏷️ Nome', value: name }, { label: '🤖 Tipo', value: 'Logística' },
     { label: '🔢 n', value: res.n }, { label: '🔢 k', value: res.k },
     { section: '📊 QUALIDADE' },
-    { label: '📊 R² McFadden', value: res.mcFaddenR2.toFixed(4), good: res.mcFaddenR2 >= 0.2 },
-    { label: '📊 AUC-ROC', value: res.auc.toFixed(4), note: aucQ, good: res.auc >= 0.7 },
-    { label: '📉 AIC', value: res.aic.toFixed(2) }, { label: '📉 BIC', value: res.bic.toFixed(2) },
+    { label: '📊 R² McFadden', value: dec(res.mcFaddenR2.toFixed(4)), good: res.mcFaddenR2 >= 0.2 },
+    { label: '📊 AUC-ROC', value: dec(res.auc.toFixed(4)), note: aucQ, good: res.auc >= 0.7 },
+    { label: '📉 AIC', value: dec(res.aic.toFixed(2)) }, { label: '📉 BIC', value: dec(res.bic.toFixed(2)) },
     { section: '🎯 CLASSIFICAÇÃO' },
-    { label: '✅ Acurácia', value: (res.cm.acc * 100).toFixed(1) + '%', good: res.cm.acc >= 0.8 },
-    { label: '🎯 Precisão', value: (res.cm.prec * 100).toFixed(1) + '%', good: res.cm.prec >= 0.8 },
-    { label: '🔁 Recall', value: (res.cm.rec * 100).toFixed(1) + '%', good: res.cm.rec >= 0.8 },
-    { label: '⚖️ F1-Score', value: (res.cm.f1 * 100).toFixed(1) + '%', good: res.cm.f1 >= 0.8 },
+    { label: '✅ Acurácia', value: dec((res.cm.acc * 100).toFixed(1)) + '%', good: res.cm.acc >= 0.8 },
+    { label: '🎯 Precisão', value: dec((res.cm.prec * 100).toFixed(1)) + '%', good: res.cm.prec >= 0.8 },
+    { label: '🔁 Recall', value: dec((res.cm.rec * 100).toFixed(1)) + '%', good: res.cm.rec >= 0.8 },
+    { label: '⚖️ F1-Score', value: dec((res.cm.f1 * 100).toFixed(1)) + '%', good: res.cm.f1 >= 0.8 },
     { section: '🔲 ERROS DE CLASSIFICAÇÃO' },
     { label: '✅ Verdadeiro Positivo (VP)', value: res.cm.tp, good: true },
     { label: '✅ Verdadeiro Negativo (VN)', value: res.cm.tn, good: true },
@@ -514,12 +514,12 @@ export function lgExportExcel() {
 
   XLSX.utils.book_append_sheet(wb, buildDashSheet(
     [
-      { label: '📊 AUC-ROC', value: res.auc.toFixed(4), note: aucQ, good: res.auc >= 0.7 },
-      { label: '✅ Acurácia', value: (res.cm.acc * 100).toFixed(1) + '%', good: res.cm.acc >= 0.8 },
-      { label: '⚖️ F1-Score', value: (res.cm.f1 * 100).toFixed(1) + '%', good: res.cm.f1 >= 0.8 },
+      { label: '📊 AUC-ROC', value: dec(res.auc.toFixed(4)), note: aucQ, good: res.auc >= 0.7 },
+      { label: '✅ Acurácia', value: dec((res.cm.acc * 100).toFixed(1)) + '%', good: res.cm.acc >= 0.8 },
+      { label: '⚖️ F1-Score', value: dec((res.cm.f1 * 100).toFixed(1)) + '%', good: res.cm.f1 >= 0.8 },
       { label: '❌ Falsos Positivos', value: res.cm.fp, good: res.cm.fp === 0 },
       { label: '❌ Falsos Negativos', value: res.cm.fn, good: res.cm.fn === 0 },
-      { label: '📊 R² McFadden', value: res.mcFaddenR2.toFixed(4), good: res.mcFaddenR2 >= 0.2 },
+      { label: '📊 R² McFadden', value: dec(res.mcFaddenR2.toFixed(4)), good: res.mcFaddenR2 >= 0.2 },
     ],
     name, 'Logística', null,
     ['→ PREDICTION_ANALYSIS: P(Y=1) por ID → curva ROC manual', '→ CONFUSION_MATRIX: visualizar VP/VN/FP/FN', '→ COEFICIENTES: OR > 1 = fator de risco, OR < 1 = fator protetor', '→ MODEL_COMPARISON: comparar AUC entre modelos']
@@ -527,10 +527,10 @@ export function lgExportExcel() {
 
   XLSX.utils.book_append_sheet(wb, buildInsightsSheet([
     { section: '🏆 QUALIDADE' },
-    { label: 'AUC-ROC', value: aucQ + ` (${res.auc.toFixed(4)})`, good: res.auc >= 0.7 },
-    { label: 'Acurácia', value: (res.cm.acc * 100).toFixed(1) + '%', good: res.cm.acc >= 0.8 },
+    { label: 'AUC-ROC', value: aucQ + ` (${dec(res.auc.toFixed(4))})`, good: res.auc >= 0.7 },
+    { label: 'Acurácia', value: dec((res.cm.acc * 100).toFixed(1)) + '%', good: res.cm.acc >= 0.8 },
     { section: '📈 VARIÁVEIS SIGNIFICATIVAS' },
-    { label: 'Vars p<0.05', value: sigVarsLg.join(', ') || 'nenhuma', good: sigVarsLg.length > 0 },
+    { label: dec('Vars p<0.05'), value: sigVarsLg.join(', ') || 'nenhuma', good: sigVarsLg.length > 0 },
     { label: 'Maior efeito (OR por desvio padrão)', value: (() => { let mx = -1, nm = '', o = 1; res.varNames.forEach((n, i) => { const m = mean(res.Xs[i]), e = res.beta[i + 1] * Math.sqrt(mean(res.Xs[i].map(x => (x - m) ** 2))); if (Math.abs(e) > mx) { mx = Math.abs(e); nm = n; o = Math.exp(e); } }); return `${nm} (OR=${fmt(o, 3)})`; })() },
     { section: '🔲 ERROS DE CLASSIFICAÇÃO' },
     { label: 'Falsos Positivos', value: res.cm.fp, good: res.cm.fp === 0 },

@@ -5,7 +5,7 @@ import { openBase, forget } from './historico.js';
 import { fetchAnalysis, deleteAnalysisRequest, setProject } from '../services/analysisService.js';
 import { en } from '../core/en.js';
 import { showToast } from './notifications.js';
-import { arimaName, esc, L, fmt, fmtP, safeId } from '../core/utils.js';
+import { arimaName, esc, L, fmt, fmtP, safeId, dec } from '../core/utils.js';
 
 import {
   loadSimpleAnalysis,
@@ -20,7 +20,7 @@ import { loadCreditAnalysis, creditSummary } from './credito.js';
 import { loadReport, reportSummary } from './relatorio.js';
 import { openSaved, savedKind, savedSummary } from './conta.js';
 
-const num = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+const num = (v, d) => (Number.isFinite(v) ? dec(v.toFixed(d)) : '—');
 
 // Rótulos do detalhe em inglês (só os títulos das linhas; nomes do usuário ficam como estão)
 const EN = {
@@ -68,14 +68,14 @@ function detailRows(a) {
     } else if (a.tipo === 'quantilica') {
       const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
       rows = [
-        ...(d.quantisSalvos || []).map(q => line(`τ = ${q.tau}`, `${fmt(q.b0)} + ${fmt(q.b1)}·X (${L('perda', 'loss')} ${fmt(q.pinballLoss)})`)),
+        ...(d.quantisSalvos || []).map(q => line(`τ = ${dec(q.tau)}`, `${fmt(q.b0)} + ${fmt(q.b1)}·X (${L('perda', 'loss')} ${fmt(q.pinballLoss)})`)),
         line('n', d.n ?? '—'), line('X', d.labelX || 'X'), line('Y', d.labelY || 'Y'),
       ].join('');
     } else if (a.tipo === 'regularizada') {
       const line = (k, v) => `<div class="modal-row"><span class="modal-row-key">${esc(k)}</span><span class="modal-row-val">${esc(v)}</span></div>`;
       const model = m => (m?.betas ? `R² ${fmt(m.r2)} · ${m.nonzero}/${m.betas.length} ${L('variáveis', 'variables')}` : m ? `${fmt(m.b0)} + ${fmt(m.b1)}·X (R² ${fmt(m.r2)})` : '—');
       rows = [
-        line('λ', d.lambda ?? '—'), line('OLS', model(d.ols)), line('Ridge', model(d.ridge)), line('Lasso', model(d.lasso)),
+        line('λ', dec(d.lambda) ?? '—'), line('OLS', model(d.ols)), line('Ridge', model(d.ridge)), line('Lasso', model(d.lasso)),
         line('n', d.n ?? '—'), line('X', d.labelX || 'X'), line('Y', d.labelY || 'Y'),
       ].join('');
     } else if (isLogistica) {
@@ -83,8 +83,8 @@ function detailRows(a) {
         <div class="modal-row"><span class="modal-row-key">R² McFadden</span><span class="modal-row-val" style="color:var(--y)">${fmt(d.mcFaddenR2)}</span></div>
         <div class="modal-row"><span class="modal-row-key">AUC-ROC</span><span class="modal-row-val" style="color:var(--x)">${fmt(d.auc)}</span></div>
         <div class="modal-row"><span class="modal-row-key">AIC</span><span class="modal-row-val">${num(d.aic, 2)}</span></div>
-        <div class="modal-row"><span class="modal-row-key">Acurácia</span><span class="modal-row-val">${d.cm?.acc != null ? (d.cm.acc * 100).toFixed(1) + '%' : '—'}</span></div>
-        <div class="modal-row"><span class="modal-row-key">F1-Score</span><span class="modal-row-val">${d.cm?.f1 != null ? (d.cm.f1 * 100).toFixed(1) + '%' : '—'}</span></div>
+        <div class="modal-row"><span class="modal-row-key">Acurácia</span><span class="modal-row-val">${d.cm?.acc != null ? dec((d.cm.acc * 100).toFixed(1)) + '%' : '—'}</span></div>
+        <div class="modal-row"><span class="modal-row-key">F1-Score</span><span class="modal-row-val">${d.cm?.f1 != null ? dec((d.cm.f1 * 100).toFixed(1)) + '%' : '—'}</span></div>
         <div class="modal-row"><span class="modal-row-key">n / k</span><span class="modal-row-val">${d.n} obs / ${d.k} ${L('preditores', 'predictors')}</span></div>
         <div class="modal-row"><span class="modal-row-key">Y</span><span class="modal-row-val">${esc(d.labelY || 'Y')}</span></div>
         ${(d.beta || []).map((b, j) => `<div class="modal-row"><span class="modal-row-key">${j === 0 ? 'β₀' : `β${j} (${esc((d.varNames || [])[j - 1] || 'X' + j)})`}</span><span class="modal-row-val">${fmt(b)}</span></div>`).join('')}

@@ -2,6 +2,7 @@
 // efeitos fixos, erros-padrão robustos/clusterizados, DiD + Event Study e tabela multi-modelo.
 // O cálculo roda no servidor local (/api/econometria/*); este módulo só monta a interface.
 
+import { dec } from '../core/utils.js';
 import { ecoBlock, note } from './conclusaoEco.js';
 import { db } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
@@ -60,8 +61,8 @@ function sanitizeName(raw, i, used) {
   used.add(name);
   return name;
 }
-const fmt = (x, d = 3) => (x === null || x === undefined || !Number.isFinite(x)) ? '–' : x.toFixed(d);
-const fmtP = (p) => (p === null || p === undefined || !Number.isFinite(p)) ? '–' : (p < 0.001 ? '<0.001' : p.toFixed(3));
+const fmt = (x, d = 3) => (x === null || x === undefined || !Number.isFinite(x)) ? '–' : dec(x.toFixed(d));
+const fmtP = (p) => (p === null || p === undefined || !Number.isFinite(p)) ? '–' : (p < 0.001 ? dec('<0.001') : dec(p.toFixed(3)));
 const stars = (p) => (p === null || p === undefined || !Number.isFinite(p)) ? '' : p < 0.01 ? '***' : p < 0.05 ? '**' : p < 0.1 ? '*' : '';
 
 function download(filename, content, mime = 'text/plain;charset=utf-8') {
@@ -242,6 +243,7 @@ const CSS = `
 .eco *{box-sizing:border-box}
 .eco-sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .eco-sub button{background:var(--bg3);border:1px solid var(--brd2);color:var(--txt2);padding:8px 14px;border-radius:var(--r-md);font-size:13px;cursor:pointer;font-family:inherit}
+@media (max-width:768px){.eco-sub{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.eco-sub::-webkit-scrollbar{display:none}.eco-sub>*{flex:none;white-space:nowrap}.eco-sub button{padding:10px 14px}.eco-scroll .eco-tbl th,.eco-scroll .eco-tbl td{padding-left:7px;padding-right:7px}}
 .eco-sub button i.n{font-style:normal}.eco-help{margin-left:8px;width:20px;height:20px;border-radius:50%;border:1px solid var(--brd2);background:var(--bg3);color:var(--x);font-size:12px;font-weight:700;line-height:1;cursor:pointer;padding:0;vertical-align:middle}.eco-help:hover{background:rgba(124,131,253,.2)}.eco-helpbox{margin:8px 0 12px;padding:10px 14px;border:1px solid rgba(124,131,253,.4);background:rgba(124,131,253,.07);border-radius:var(--r-md);font-size:12.5px;line-height:1.55;font-weight:400;color:var(--txt)}.eco-helpbox>b{display:block;margin-bottom:4px}.eco-sub button.on{background:rgba(124,131,253,.15);color:var(--x);border-color:rgba(124,131,253,.45)}
 .eco-h{margin:16px 0 6px;font-size:13px;color:var(--txt)}
 .eco-sec{display:none}.eco-sec.on{display:block}
@@ -507,7 +509,7 @@ function coefTableHTML(res, label = (n) => n) {
   for (const c of res.coefs) {
     h += `<tr><td>${esc(label(c.name))}</td><td>${fmt(c.coef, 4)}<i class="st">${stars(c.p)}</i></td><td>${fmt(c.se, 4)}</td><td>${fmt(c.t, 2)}</td><td>${fmtP(c.p)}</td><td>[${fmt(c.ci_low, 4)}; ${fmt(c.ci_high, 4)}]</td></tr>`;
   }
-  return h + '</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div>';
+  return h + `</tbody></table></div><div class="eco-note">${dec('*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10')}</div>`;
 }
 
 const famName = (m) => m.label || (m.family === 'gmm' ? (m.system ? 'GMM em sistema' : 'GMM em diferenças') : '') || (FAMILIES[m.family] ? FAMILIES[m.family][1] : 'Linear') + (m.family === 'qreg' ? ` (${m.tau})` : '');
@@ -536,7 +538,7 @@ function glmHTML(res) {
   if (res.dropped.length) w.push(`Variáveis descartadas por colinearidade: ${res.dropped.join(', ')}.`);
   h += w.map((x) => `<div class="eco-warn">${esc(x)}</div>`).join('') + `<div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Coef.</th>${ratio ? `<th>${ratio}</th>` : ''}<th>Erro-padrão</th><th>${res.dist}</th><th>p-valor</th><th>IC 95%</th></tr></thead><tbody>`;
   for (const k of res.coefs) h += `<tr><td>${esc(k.name)}</td><td>${fmt(k.coef, 4)}<i class="st">${stars(k.p)}</i></td>${ratio ? `<td>${k.name === '(Intercept)' ? '–' : fmt(Math.exp(k.coef), 4)}</td>` : ''}<td>${fmt(k.se, 4)}</td><td>${fmt(k.t, 2)}</td><td>${fmtP(k.p)}</td><td>[${fmt(k.ci_low, 4)}; ${fmt(k.ci_high, 4)}]</td></tr>`;
-  return `${h}</tbody></table></div><div class="eco-note">*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10</div><div class="eco-note" style="font-size:12px">${FAMILIES[res.family][2]}</div>`;
+  return `${h}</tbody></table></div><div class="eco-note">${dec('*** p&lt;0.01 · ** p&lt;0.05 · * p&lt;0.10')}</div><div class="eco-note" style="font-size:12px">${FAMILIES[res.family][2]}</div>`;
 }
 
 // Testes que ajudam a escolher entre linear, efeitos aleatórios e efeitos fixos
@@ -612,7 +614,7 @@ async function importOfficial(add) {
       toast('Baixando…');
       const r = await api('/import-url', { params: { url: $('#eco-imp-url').value.trim() } });
       setTable(r.kind === 'rows' ? r.rows : parseDelimited(r.text));
-      toast(`Importado de ${r.host} (${(r.bytes / 1024).toFixed(0)} KB): ${num(S.n)} linhas, ${S.cols.length} colunas.`);
+      toast(`Importado de ${r.host} (${dec((r.bytes / 1024).toFixed(0))} KB): ${num(S.n)} linhas, ${S.cols.length} colunas.`);
       return;
     }
     const agg = $('#eco-imp-agg').value;
@@ -810,7 +812,7 @@ function eventChartConfig(res, light) {
       backgroundColor: pts.map((p) => (p.ref ? 'transparent' : (p.x < 0 ? col.pre : col.post))), borderColor: pts.map((p) => (p.x < 0 ? col.pre : col.post)), borderWidth: 2 }] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: light ? false : undefined,
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => { const d = c.raw; return `t=${d.x}: ${d.y.toFixed(4)}  [${d.lo.toFixed(4)}; ${d.hi.toFixed(4)}]${d.ref ? ' (referência)' : ''}`; } } } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => { const d = c.raw; return `t=${d.x}: ${dec(d.y.toFixed(4))}  [${dec(d.lo.toFixed(4))}; ${dec(d.hi.toFixed(4))}]${d.ref ? ' (referência)' : ''}`; } } } },
       scales: {
         x: { type: 'linear', title: { display: true, text: 'Períodos relativos ao início do tratamento', color: col.txt }, ticks: { stepSize: 1, color: col.txt, precision: 0, callback: (v) => (Number.isInteger(v) ? v : '') }, grid: { color: col.grid }, min: pts[0].x - 0.5, max: pts[pts.length - 1].x + 0.5 },
         y: { type: 'linear', title: { display: true, text: 'Efeito estimado (IC 95%)', color: col.txt }, ticks: { color: col.txt }, min: Math.min(...lows, 0) - pad, max: Math.max(...highs, 0) + pad,
@@ -914,7 +916,7 @@ function buildCompareTable(opts = {}) {
     header: ['', ...ms.map((m, i) => m.name || `(${i + 1})`)],
     dep: ['Variável dependente', ...ms.map((m) => m.depvar)],
     rows, footer,
-    note: 'Erros-padrão entre parênteses. *** p<0.01; ** p<0.05; * p<0.10.',
+    note: 'Erros-padrão entre parênteses. *** p<0,01; ** p<0,05; * p<0,10.',
   };
 }
 
