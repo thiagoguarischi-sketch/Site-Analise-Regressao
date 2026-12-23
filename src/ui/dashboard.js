@@ -7,7 +7,7 @@ import {
   signUp, signIn, signOut, getCurrentUser, authMsg,
 } from '../services/authService.js';
 import { deleteAccountRequest } from '../services/analysisService.js';
-import { db, setSession, clearSession, clearLocalWork, hasLocalWork, isAuthenticated } from '../services/supabaseService.js';
+import { db, setSession, clearSession, clearLocalWork, hasLocalWork, inDemo, isAuthenticated, savedAccount, setDemo } from '../services/supabaseService.js';
 import { clearKept } from '../services/guardado.js';
 import { showToast } from './notifications.js';
 import { L } from '../core/utils.js';
@@ -274,6 +274,7 @@ export async function doResetPw() {
 }
 
 export async function doDemo() {
+  setDemo(true);
   const demoUser = {
     uid: 'demo_user',
     name: L('Usuário Demo', 'Demo User'),
@@ -290,6 +291,7 @@ let _ask = null; // pedidos à espera de login: [{ resume, cancel }]
 const ASK = {
   ver: () => L('Entre ou crie uma conta. O que você tem aberto continua aqui.', 'Log in or create an account. What you have open stays here.'),
   salvar: () => L('Para salvar, entre ou crie uma conta. Seu trabalho continua aberto e será salvo em seguida.', 'To save, log in or create an account. Your work stays open and will be saved right after.'),
+  modulo: () => L('Para calcular neste módulo, entre ou crie uma conta. Seu trabalho continua aberto e o cálculo segue em seguida.', 'To run calculations in this module, log in or create an account. Your work stays open and the calculation continues right after.'),
   linhas: () => L('Sem conta, o cálculo aceita até 500 linhas. Entre ou crie uma conta para continuar.', 'Without an account, calculations accept up to 500 rows. Log in or create an account to continue.'),
   recurso: () => L('ARIMA automático e teste de previsão precisam de conta. Entre ou crie uma para continuar.', 'Automatic ARIMA and forecast testing need an account. Log in or create one to continue.'),
   cota: () => L('Você atingiu o limite de cálculos sem conta. Entre ou crie uma conta para continuar, ou espere até 15 minutos.', 'You reached the calculation limit without an account. Log in or create one to continue, or wait up to 15 minutes.'),
@@ -302,6 +304,9 @@ window.addEventListener('slope:login', e => {
   document.getElementById('auth-ask-msg').textContent = (ASK[reason] || ASK.salvar)();
   document.getElementById('auth-ask-back').textContent = reason === 'salvar' ? L('← Voltar sem salvar', '← Go back without saving') : L('← Voltar', '← Go back');
   document.getElementById('auth-ask').style.display = '';
+  const mine = inDemo() && savedAccount(), go = document.getElementById('auth-ask-mine'); // demo com uma conta já conectada: volta a ela sem digitar a senha
+  go.style.display = mine ? '' : 'none';
+  if (mine) go.textContent = L(`Continuar como ${mine.email}`, `Continue as ${mine.email}`);
   document.querySelector('#form-login .btn-demo').style.display = 'none';
   document.querySelector('#form-login .auth-divider').style.display = 'none';
   showAuthTab('login');
@@ -314,6 +319,12 @@ function endAsk() {
   document.getElementById('auth-ask').style.display = 'none';
   document.querySelectorAll('#form-login .btn-demo, #form-login .auth-divider').forEach(n => { n.style.display = ''; });
   return a;
+}
+export async function useMyAccount() {
+  setDemo(false);
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user) return loginUser(session.user);
+  setDemo(true); document.getElementById('auth-ask-mine').style.display = 'none'; // sessão vencida: segue o login normal
 }
 export function closeAskLogin() { (endAsk() || []).forEach(a => a.cancel?.()); document.getElementById('auth-overlay').classList.add('hidden'); }
 
@@ -377,6 +388,13 @@ export async function loginUser(user) {
 }
 
 export async function doLogout() {
+  if (inDemo() && savedAccount()) { // sai só do demo; a conta conectada e o que é dela ficam como estão
+    if (!confirm(L('Sair do modo demo?', 'Leave demo mode?'))) return;
+    currentUser = null; setDemo(false);
+    ['slope_rascunho_v1_demo', 'slope_rascunho_eco_v1_demo'].forEach(k => sessionStorage.removeItem(k));
+    window.location.replace('landing.html');
+    return;
+  }
   const warn = hasLocalWork() ? L('\n\nA tabela comparativa e os textos do relatório que não foram salvos na conta serão apagados deste navegador.', '\n\nThe comparison table and report texts not saved to your account will be deleted from this browser.') : '';
   if (!confirm(L('Deseja sair da sua conta?', 'Log out of your account?') + warn)) return;
   await signOut();
@@ -469,9 +487,9 @@ export async function tryRestoreSession() {
   checkSharedLink(); checkPublicLink();
   const user = await getCurrentUser();
   const link = window.__authLink || {};
-  // "Testar sem cadastro" da página inicial (?demo): entra direto; quem já tem conta aberta segue nela
-  const demo = new URLSearchParams(location.search).has('demo');
-  if (demo) history.replaceState(null, '', location.pathname + location.hash);
+  // "Testar sem cadastro" da página inicial (?demo): entra direto no demo, mesmo com uma conta conectada
+  const demo = inDemo();
+  if (new URLSearchParams(location.search).has('demo')) history.replaceState(null, '', location.pathname + location.hash);
   if (link.error) {
     showAuthTab('forgot');
     const el = document.getElementById('forgot-error');
@@ -482,7 +500,7 @@ export async function tryRestoreSession() {
   if (link.recovery && user) { showAuthTab('reset'); return; }
   if (user) await loginUser(user);
   // F5 no modo demo: volta para onde estava. Link compartilhado aberto tem prioridade
-  else if ((demo || readDraft()?.demo) && !location.hash.startsWith('#share=') && !sessionStorage.getItem('rl_pending_share')) await doDemo();
+  else if (demo && !location.hash.startsWith('#share=') && !sessionStorage.getItem('rl_pending_share')) await doDemo();
 }
 
 // Guarda o que está digitado quando a página é recarregada ou sai de vista

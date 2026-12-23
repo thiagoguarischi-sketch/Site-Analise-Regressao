@@ -4,7 +4,7 @@
 
 import { dec } from '../core/utils.js';
 import { ecoBlock, note } from './conclusaoEco.js';
-import { db } from '../services/supabaseService.js';
+import { db, loginThen } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
 import { loadXLSX } from '../core/excel.js';
 import { mountRelatorio, logRun } from './relatorio.js';
@@ -97,6 +97,7 @@ async function api(path, body) {
     logRun(path, body, false, 'servidor local não respondeu');
     throw new Error('O servidor local não respondeu. Abra o iniciar-slope.bat e recarregue a página.');
   }
+  if (res.status === 401) return loginThen(() => api(path, body), 'modulo');
   const json = await res.json().catch(() => ({}));
   logRun(path, body, res.ok, res.ok ? '' : (json.error || `HTTP ${res.status}`));
   // a base mudou enquanto o servidor calculava: o resultado é dos dados antigos e não pode aparecer

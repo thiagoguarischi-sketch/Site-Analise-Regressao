@@ -4,8 +4,10 @@
 // Risco de Crédito fica de fora: a base pode ter dados sensíveis de clientes.
 
 import { ecoDraft, restoreEco } from './econometria.js';
+import { inDemo } from '../services/supabaseService.js';
 
 export const DRAFT_KEY = 'slope_rascunho_v1', ECO_KEY = 'slope_rascunho_eco_v1';
+const chave = k => (inDemo() ? `${k}_demo` : k); // o demo não apaga o que a pessoa digitou na conta
 const $ = id => document.getElementById(id);
 
 // painel: [linhas da tabela, função que cria uma linha, função que atualiza a contagem]
@@ -43,16 +45,16 @@ export function saveDraft(uid, demo) {
   };
   d.panel = document.querySelector('.panel.active')?.id.replace('panel-', '');
   d.anti = !!$('seg-antitruste')?.classList.contains('on');
-  put(DRAFT_KEY, d);
+  put(chave(DRAFT_KEY), d);
   const eco = ecoDraft();
-  if (!put(ECO_KEY, eco)) put(ECO_KEY, { ...eco, data: null, b: null, big: true });
+  if (!put(chave(ECO_KEY), eco)) put(chave(ECO_KEY), { ...eco, data: null, b: null, big: true });
 }
 function put(key, value) {
   try { sessionStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { try { sessionStorage.removeItem(key); } catch (_) { /* armazenamento bloqueado */ } return false; }
 }
 
 export function readDraft() {
-  try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY)); } catch (_) { return null; }
+  try { return JSON.parse(sessionStorage.getItem(chave(DRAFT_KEY))); } catch (_) { return null; }
 }
 
 // Cria uma linha pelo módulo e copia: contar a cada linha deixaria bases grandes lentas
@@ -76,7 +78,7 @@ export function fillRows(id, add, count, rows) {
 // Devolve 'big' se a base do Construtor não coube, true se havia dados
 export function restoreDraft(d) {
   let eco = null, had = false;
-  try { eco = JSON.parse(sessionStorage.getItem(ECO_KEY)); } catch (_) { /* sem rascunho */ }
+  try { eco = JSON.parse(sessionStorage.getItem(chave(ECO_KEY))); } catch (_) { /* sem rascunho */ }
   if (eco) { try { had = restoreEco(eco); } catch (e) { console.warn('rascunho do Construtor:', e); } }
   const models = restoreModels(d);
   return eco?.big ? 'big' : models || had;

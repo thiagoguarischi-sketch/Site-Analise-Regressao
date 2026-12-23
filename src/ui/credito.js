@@ -6,7 +6,7 @@ import { forgetOpen, saveMode } from './salvar.js';
 import { API_BASE } from '../config/constants.js';
 import { loadXLSX } from '../core/excel.js';
 import { enHtml } from '../core/en.js';
-import { askLogin, db } from '../services/supabaseService.js';
+import { askLogin, db, loginThen } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
 import { note } from './conclusaoEco.js';
 import { showToast } from './notifications.js';
@@ -227,6 +227,7 @@ async function postTo(path, body) {
   try {
     r = await fetch(`${API_BASE}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
   } catch (_) { throw new Error('O servidor local não respondeu. Abra o iniciar-slope.bat e recarregue.'); }
+  if (r.status === 401) return loginThen(() => postTo(path, body), 'modulo');
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Erro HTTP ${r.status}`);
   return j.result;

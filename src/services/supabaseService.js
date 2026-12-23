@@ -4,7 +4,25 @@ import { L } from '../core/utils.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, API_BASE, USERS_KEY, SESSION_KEY, STORAGE_KEY } from '../config/constants.js';
 
 const { createClient } = window.supabase;
-export const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* ───────── modo demo ───────── */
+// Vale só nesta aba do navegador. A conta conectada, se houver, continua guardada, mas o demo não a enxerga:
+// nada é lido nem salvo nela. Entrar com uma conta (o Supabase grava a sessão) encerra o demo.
+const DEMO = 'slope-demo', SESSAO = /-auth-token$/;
+const aba = f => { try { return f(sessionStorage); } catch { return null; } };
+let demo = new URLSearchParams(location.search).has('demo')
+  || (aba(s => s.getItem(DEMO)) === '1' && performance.getEntriesByType('navigation')[0]?.type !== 'navigate'); // F5 e Voltar mantêm; abrir de novo, não
+export const inDemo = () => demo;
+export function setDemo(on) { demo = on; aba(s => (on ? s.setItem(DEMO, '1') : s.removeItem(DEMO))); }
+setDemo(demo);
+const cofre = {
+  getItem: k => (demo && SESSAO.test(k) ? null : localStorage.getItem(k)),
+  setItem: (k, v) => { if (SESSAO.test(k)) setDemo(false); localStorage.setItem(k, v); },
+  removeItem: k => { if (!demo) localStorage.removeItem(k); },
+};
+export const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storage: cofre } });
+// Conta conectada neste navegador, para oferecer a volta a ela
+export const savedAccount = () => { try { return JSON.parse(localStorage.getItem(db.auth.storageKey))?.user || null; } catch { return null; } };
 
 const hasCloudStorage =
   typeof window !== 'undefined' &&
@@ -14,7 +32,7 @@ const hasCloudStorage =
 /* ───────── conexão ───────── */
 // off: o servidor não responde; user: conta lembrada neste aparelho, só para ler o que está guardado
 export const LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname);
-const remembered = () => { try { return JSON.parse(localStorage.getItem(db.auth.storageKey))?.user || null; } catch { return null; } };
+const remembered = () => (demo ? null : savedAccount());
 export const net = { off: false, user: null, who: async () => { const { data: { session } } = await safeSession(); return { user: (session?.user || net.user)?.id || '' }; } };
 export function setOff(on) { if (net.off === on) return; net.off = on; if (on) net.user = remembered(); else net.user = null; document.dispatchEvent(new CustomEvent('slope:net')); }
 const offline = () => Object.assign(new Error(L('Sem conexão com o servidor. Tente de novo quando a internet voltar.', 'No connection to the server. Try again when you are back online.')), { off: true });
@@ -73,6 +91,11 @@ export async function isAuthenticated() {
   const { data: { session } } = await safeSession();
   return !!(session || net.user);
 }
+
+// O servidor pediu login para um cálculo: abre a entrada e, depois, refaz o mesmo pedido
+export const loginThen = (retry, reason) => new Promise((ok, no) => window.dispatchEvent(new CustomEvent('slope:login', { detail: {
+  reason, resume: () => retry().then(ok, no), cancel: () => no(new Error(L('Entre com sua conta para continuar.', 'Log in to continue.'))),
+} })));
 
 // Salvar sem conta (modo demo ou sessão vencida): abre a tela de entrada e devolve true.
 // `resume` termina o salvamento depois do login; a tela ouve o evento em ui/dashboard.js.
@@ -135,7 +158,7 @@ export function hasLocalWork() {
   try { return !['', '[]', '{}'].includes(localStorage.getItem(LOCAL_WORK[0]) || '') || !!localStorage.getItem(LOCAL_WORK[1]); } catch (_) { return false; }
 }
 export function clearLocalWork() {
-  try { [...LOCAL_WORK, 'slope-projeto'].forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1'].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
+  try { [...LOCAL_WORK, 'slope-projeto'].forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1', 'slope_rascunho_v1_demo', 'slope_rascunho_eco_v1_demo'].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
 }
 export async function clearSession()              { await cloudDel(SESSION_KEY, false); }
 export async function getUserAnalyses(uid)        { return (await cloudGet(STORAGE_KEY(uid), false)) || []; }
