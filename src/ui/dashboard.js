@@ -7,7 +7,7 @@ import {
   signUp, signIn, signOut, getCurrentUser, authMsg,
 } from '../services/authService.js';
 import { deleteAccountRequest } from '../services/analysisService.js';
-import { db, setSession, clearSession, clearLocalWork, hasLocalWork, inDemo, isAuthenticated, savedAccount, setDemo } from '../services/supabaseService.js';
+import { db, DEMO_WORK, setSession, clearSession, clearLocalWork, hasLocalWork, inDemo, isAuthenticated, savedAccount, setDemo } from '../services/supabaseService.js';
 import { clearKept } from '../services/guardado.js';
 import { showToast } from './notifications.js';
 import { L } from '../core/utils.js';
@@ -337,6 +337,7 @@ window.addEventListener('focus', async () => {
 
 export async function loginUser(user) {
   const ask = _ask ? endAsk() : null;
+  if (currentUser?.isDemo && !user.isDemo) document.dispatchEvent(new CustomEvent('slope:demo-conta')); // o trabalho aberto no demo se junta ao da conta
   try {
     currentUser = {
       uid: user.id || user.uid,
@@ -391,7 +392,7 @@ export async function doLogout() {
   if (inDemo() && savedAccount()) { // sai só do demo; a conta conectada e o que é dela ficam como estão
     if (!confirm(L('Sair do modo demo?', 'Leave demo mode?'))) return;
     currentUser = null; setDemo(false);
-    ['slope_rascunho_v1_demo', 'slope_rascunho_eco_v1_demo'].forEach(k => sessionStorage.removeItem(k));
+    DEMO_WORK.forEach(k => sessionStorage.removeItem(k));
     window.location.replace('landing.html');
     return;
   }

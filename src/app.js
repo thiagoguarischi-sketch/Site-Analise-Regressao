@@ -28,6 +28,7 @@ import { initApresentar } from './ui/apresentar.js';
 import { initAtalhos } from './ui/atalhos.js';
 import { initSemInternet } from './ui/semInternet.js';
 import { initEndereco } from './ui/endereco.js';
+import { initAcessivel } from './ui/acessivel.js';
 import { initAvisos } from './ui/avisos.js';
 import { initRoteiro } from './ui/roteiro.js';
 import './ui/servidor.js';      // aviso de servidor iniciando
@@ -287,5 +288,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initRoteiro();
   initSemInternet();
   initEndereco();
+  initAcessivel();
   tryRestoreSession();
 });

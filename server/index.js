@@ -86,9 +86,18 @@ app.use('/api/credito', authUnlessLocal, express.json({ limit: '15mb' }), credit
 app.use(express.json({ limit: '1mb' }));
 
 // Frontend
-const frontendPath = path.join(__dirname, '..', 'Site RL');
+// Na pasta Slope, o site fica em "Site RL", ao lado do servidor; em uma cópia do GitHub, na pasta de cima.
+// Publicado, o site é servido pela Vercel: a pasta de cima não entra.
+const vizinha = path.join(__dirname, '..', 'Site RL');
+const frontendPath = rateLimit.proxied || require('fs').existsSync(vizinha) ? vizinha : path.join(__dirname, '..');
 
-app.use(express.static(frontendPath, { index: false }));
+// Só o que é do site: o código do servidor, os testes e a pasta .git nunca são entregues
+const DO_SITE = /^\/(?:(?:src|vendor|icons|cursos|dados)\/[^\\]+|[\w-]+\.(?:html|js|svg|png|webmanifest))$/;
+const estaticos = express.static(frontendPath, { index: false });
+app.use((req, res, next) => {
+  let p; try { p = decodeURIComponent(req.path); } catch { return next(); }
+  return DO_SITE.test(p) && !p.includes('..') && !p.includes('/.') ? estaticos(req, res, next) : next();
+});
 
 app.get('/', (_, res) => {
   res.sendFile(path.join(frontendPath, 'landing.html'));

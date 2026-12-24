@@ -1,7 +1,7 @@
 {
   "name": "site-rl",
   "version": "1.0.0",
-  "description": "um site de analise de regressao com integracao ao excel",
+  "description": "Slope: plataforma de análise estatística no navegador",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

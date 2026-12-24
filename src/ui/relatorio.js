@@ -7,7 +7,7 @@ import { buildDocx, buildLatex, toBlocks } from './parecer.js';
 import { CAUSAL_SOURCES } from './causal.js';
 import { POST_SOURCES } from './leitura.js';
 import { ptText, enHtml, enDeep } from '../core/en.js';
-import { apiRequest, askLogin } from '../services/supabaseService.js';
+import { apiRequest, askLogin, work } from '../services/supabaseService.js';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,8 +15,8 @@ const LOG_KEY = 'slope_eco_log_v1';
 export const APP_VERSION = 'Slope econometria 1.0';
 
 /* ── log de auditoria ── */
-export function loadLog() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (_) { return []; } }
-function saveLog(l) { try { localStorage.setItem(LOG_KEY, JSON.stringify(l.slice(-200))); } catch (_) { /* opcional */ } }
+export function loadLog() { try { return JSON.parse(work.get(LOG_KEY) || '[]'); } catch (_) { return []; } }
+function saveLog(l) { try { work.set(LOG_KEY, JSON.stringify(l.slice(-200))); } catch (_) { /* opcional */ } }
 export async function sha256(text) {
   try {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -225,10 +225,15 @@ const blank = (m) => ({ titulo: MODES[m].title, caso: '', partes: '', autor: '',
 // Rascunho dos textos: guardado neste navegador a cada mudança; na conta, só ao clicar em Salvar
 const DRAFT_KEY = 'slope_eco_report_v1';
 const fill = (m, o) => { const f = blank(m); Object.keys(f).forEach((k) => { if (o && typeof o[k] === typeof f[k]) f[k] = typeof f[k] === 'string' ? o[k].slice(0, 20000) : o[k]; }); return f; };
-let stored = {}; try { stored = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch (_) { /* rascunho ilegível */ }
+let stored = {}; try { stored = JSON.parse(work.get(DRAFT_KEY) || '{}') || {}; } catch (_) { /* rascunho ilegível */ }
 const forms = { m: fill('m', stored.m), a: fill('a', stored.a) }, off = new Set(); // off: seções desmarcadas
+document.addEventListener('slope:demo-conta', () => { // campos vazios recebem o rascunho da conta; o que foi escrito no demo fica
+  let mine = {}; try { mine = JSON.parse(work.get(DRAFT_KEY) || '{}') || {}; } catch (_) { /* rascunho ilegível */ }
+  for (const k of ['m', 'a']) { const b = blank(k), c = fill(k, mine[k]); for (const f of Object.keys(b)) if (forms[k][f] === b[f]) forms[k][f] = c[f]; }
+  keepDraft();
+});
 const kept = { m: [], a: [] }; // resultados de um relatório reaberto do histórico
-const keepDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(forms)); } catch (_) { /* sem espaço: segue só na tela */ } };
+const keepDraft = () => { try { work.set(DRAFT_KEY, JSON.stringify(forms)); } catch (_) { /* sem espaço: segue só na tela */ } };
 
 // Relatório salvo é HTML: sai tudo que possa executar
 function clean(html) {

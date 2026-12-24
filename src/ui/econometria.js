@@ -4,7 +4,7 @@
 
 import { dec } from '../core/utils.js';
 import { ecoBlock, note } from './conclusaoEco.js';
-import { db, loginThen } from '../services/supabaseService.js';
+import { db, loginThen, work } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
 import { loadXLSX } from '../core/excel.js';
 import { mountRelatorio, logRun } from './relatorio.js';
@@ -79,8 +79,9 @@ const S = { cols: [], data: {}, types: {}, n: 0, typed: new Set(), calc: new Set
 let models = loadModels();
 let lastRegReq = null, lastReg = null, lastSpec = null, lastDid = null, chartMain = null, subtab = 'dados';
 
-function loadModels() { try { return JSON.parse(localStorage.getItem('slope_eco_models_v1') || '[]'); } catch (_) { return []; } }
-function saveModels() { try { localStorage.setItem('slope_eco_models_v1', JSON.stringify(models)); } catch (_) { /* opcional */ } }
+function loadModels() { try { return JSON.parse(work.get('slope_eco_models_v1') || '[]'); } catch (_) { return []; } }
+document.addEventListener('slope:demo-conta', () => { const mine = loadModels(); if (!mine.length) { saveModels(); return; } models = [...mine, ...models]; saveModels(); if (subtab === 'cmp') showSub('cmp'); });
+function saveModels() { try { work.set('slope_eco_models_v1', JSON.stringify(models)); } catch (_) { /* opcional */ } }
 
 /* ───────────────────────── API (BFF local) ───────────────────────── */
 async function api(path, body) {

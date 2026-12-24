@@ -15,6 +15,6 @@ O HTML monolítico antigo está preservado em `legacy/plataforma-regressaov36.ht
 apenas como referência histórica — não modificar.
 
 Ao trabalhar:
-- Edite os módulos em `src/` (não o legacy nem o `index.html` exceto markup).
+- Edite os módulos em `src/` e `server/` (não o legacy; no `index.html`, só marcação, estilo e textos).
 - Prefira mudanças pequenas, mostre apenas os diffs.
 - Não reescreva arquivos inteiros sem necessidade.

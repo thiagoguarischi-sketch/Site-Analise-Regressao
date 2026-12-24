@@ -154,11 +154,17 @@ export async function setSession(user)            { await cloudSet(SESSION_KEY, 
 // Trabalho guardado só neste navegador (tabela comparativa, textos do relatório, registro de execuções).
 // Sai junto com a conta: em computador compartilhado, a próxima pessoa não pode ver.
 const LOCAL_WORK = ['slope_eco_models_v1', 'slope_eco_report_v1', 'slope_eco_log_v1'];
+// No demo, o mesmo trabalho fica em chaves próprias e só nesta aba: não se mistura com o da conta
+export const work = {
+  get: k => (demo ? sessionStorage.getItem(`${k}_demo`) : localStorage.getItem(k)),
+  set: (k, v) => (demo ? sessionStorage.setItem(`${k}_demo`, v) : localStorage.setItem(k, v)),
+};
+export const DEMO_WORK = ['slope_rascunho_v1', 'slope_rascunho_eco_v1', ...LOCAL_WORK].map(k => `${k}_demo`);
 export function hasLocalWork() {
-  try { return !['', '[]', '{}'].includes(localStorage.getItem(LOCAL_WORK[0]) || '') || !!localStorage.getItem(LOCAL_WORK[1]); } catch (_) { return false; }
+  try { return !['', '[]', '{}'].includes(work.get(LOCAL_WORK[0]) || '') || !!work.get(LOCAL_WORK[1]); } catch (_) { return false; }
 }
 export function clearLocalWork() {
-  try { [...LOCAL_WORK, 'slope-projeto'].forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1', 'slope_rascunho_v1_demo', 'slope_rascunho_eco_v1_demo'].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
+  try { [...LOCAL_WORK, 'slope-projeto'].forEach(k => localStorage.removeItem(k)); ['rl_pending_share', 'slope_rascunho_v1', 'slope_rascunho_eco_v1', ...DEMO_WORK].forEach(k => sessionStorage.removeItem(k)); } catch (_) { /* armazenamento bloqueado */ }
 }
 export async function clearSession()              { await cloudDel(SESSION_KEY, false); }
 export async function getUserAnalyses(uid)        { return (await cloudGet(STORAGE_KEY(uid), false)) || []; }

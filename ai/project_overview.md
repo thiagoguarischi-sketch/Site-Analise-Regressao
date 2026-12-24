@@ -1,24 +1,21 @@
-# Project Overview
+# Visão geral
 
-Nome: Plataforma de Regressão Linear
+**Slope**: plataforma de análise estatística no navegador, em português e inglês, para quem não programa.
+Nome antigo: RegLinear / plataforma-regressao. O `README.md` traz a lista de funções.
 
-Descrição:
-Aplicação web em um único arquivo HTML grande que contém toda a lógica do app.
+## Áreas do site
+- **Modelos:** as sete regressões e séries, mais o comparador.
+- **Construtor:** modelo econométrico personalizado (painel, IV, GMM, DiD, corte, pareamento...).
+- **Antitruste:** usa a mesma tela do Construtor (`panel-econometria`), em outro modo.
+- **Risco de Crédito:** PD, validação, scorecard, perdas, carteira nova e estresse.
+- **Dados, Mercado, Histórico, Compartilhar, Amigos** e curso (`cursos/`).
 
-Stack:
-- HTML + CSS + JavaScript no mesmo arquivo
-- Supabase (Auth + Database)
-- PostgreSQL (via Supabase)
+## Decisões do projeto
+- O usuário não precisa conferir contas em outra linguagem: a conferência é nossa (`validacao/`).
+- No celular, o site é mais leitura do que montagem de modelos.
+- **Testar sem cadastro** (`index.html?demo`) abre o demo mesmo com uma conta conectada e não mexe nela.
+- A carteira nova do Risco de Crédito não é salva na conta (dados sensíveis).
+- A interpretação com IA está desligada (`AI_ENABLED` em `src/config/constants.js`).
 
-Arquitetura:
-O projeto não usa módulos.
-Todo o código está dentro de um único arquivo:
-plataforma-regressaov14.html
-
-Principais funcionalidades:
-- Login e autenticação com Supabase
-- Dashboard de análises
-- Criar nova análise
-- Abrir análise salva
-- Rodar regressão linear
-- Salvar resultados no banco
+## Situação
+Roda no computador do autor. `vercel.json` e `render.yaml` já preparam a publicação (site na Vercel, servidor no Render).

@@ -1,16 +1,15 @@
-# Supabase Database Schema
+# Banco de dados (Supabase)
 
-Tabela: analyses
+Colunas usadas pelo código. O esquema completo fica no painel do Supabase.
 
-Campos:
-- id (uuid, primary key)
-- user_id (uuid)
-- name (text)
-- data (jsonb) -> dados inseridos pelo usuário
-- results (jsonb) -> resultado da regressão
-- created_at (timestamp)
+| Tabela | Colunas |
+|---|---|
+| `analises` | `id`, `user_id`, `nome`, `tipo`, `label_x`, `label_y`, `dados` (jsonb), `created_at` |
+| `profiles` | `id`, `full_name`, `email` |
+| `friendships` | `id`, `requester_id`, `addressee_id`, `status`, `created_at` |
+| `messages` | `id`, `sender_id`, `receiver_id`, `content`, `read`, `created_at` |
+| `friend_shares` | `id`, `sender_id`, `receiver_id`, `analysis_nome`, `analysis_tipo`, `analysis_dados`, `label_x`, `label_y`, `created_at` |
 
-Relacionamentos:
-analyses.user_id -> auth.users.id
-
-A aplicação salva e carrega análises desta tabela.
+- `dados` guarda entradas e resultados. Também traz `projeto` e `linkPublico`, quando existem.
+- Todas as tabelas têm proteção por linha (RLS). Só `analises` aceita o token do usuário; as outras, apenas o servidor.
+- `seguranca/1-conferir-supabase.sql` confere as permissões; `seguranca/2-proteger-supabase.sql` aplica.

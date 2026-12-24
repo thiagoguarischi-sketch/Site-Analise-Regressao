@@ -1,114 +1,36 @@
-# Application Architecture
+# Arquitetura
 
-Arquitetura geral:
-Frontend (HTML único) → Backend API → Supabase
+```
+index.html + src/ (módulos ES)  ──/api──►  server/ (Express)  ──►  Supabase
+                                               └──►  worker threads (cálculos)
+```
 
-Frontend
+## Site
+- `landing.html`: página inicial. `index.html`: plataforma (telas, estilos e textos em dois idiomas).
+- `src/app.js`: entrada. Expõe no `window` as funções usadas em `onclick`.
+- `src/ui/`: telas. `src/regressions/`: telas dos modelos. `src/charts/`: gráficos. `src/services/`: API, conta e guardados. `src/core/`: apoio e tradução.
+- `vendor/`: bibliotecas servidas pelo próprio site.
+- `modulos.js`: mantém no `index.html` a lista de módulos. **Rode `node modulos.js` depois de criar ou apagar um arquivo em `src/`.**
 
-Arquivo principal:
-plataforma-regressaov14.html
+Arquivos que valem para o site inteiro:
 
-O código JavaScript continua dividido em blocos dentro de <script>.
+| Arquivo | Papel |
+|---|---|
+| `src/ui/endereco.js` | Endereço por aba (`#credito`) e botão Voltar |
+| `src/ui/acessivel.js` | Rótulos de campos e descrição dos gráficos para leitores de tela |
+| `src/ui/celular.js` | Telas do celular |
+| `src/ui/rascunho.js` | O que está digitado volta depois do F5 |
+| `src/services/supabaseService.js` | Sessão, modo demo, chamadas à API e falta de conexão |
+| `sw.js` | Leitura sem internet |
 
-As funções continuam globais e vivem no escopo window.
+## Servidor
+- `server/index.js`: segurança (helmet, CORS, limites) e rotas. No uso local, também entrega o site.
+- `server/routes/`: confere login, tamanho e cota. Não faz contas.
+- `server/compute/fila.js`: distribui os cálculos entre processos. Contas pesadas nunca ocupam todos.
+- `server/compute/operario.js`: o processo que calcula. Um método novo entra na lista `CONTAS`.
+- `server/compute/analise.js`: modelos de `POST /api/analyze`. Os demais arquivos são os métodos.
+- `server/services/`: acesso ao banco.
 
-O frontend não acessa mais o Supabase diretamente.
-Toda comunicação é feita via fetch("/api/...").
-
-Backend
-
-Novo diretório:
-
-/server
-
-Responsável por:
-
-intermediar acesso ao banco
-validar autenticação (JWT Supabase)
-aplicar regras de segurança
-validar e sanitizar inputs
-aplicar rate limit
-proteger segredos via variáveis de ambiente
-
-O backend usa:
-
-SUPABASE_URL
-SUPABASE_SERVICE_ROLE_KEY
-.env (não versionado)
-
-Módulos do Frontend
-
-AUTH MODULE
-
-Responsável por:
-
-login
-logout
-obter usuário atual
-obter JWT do usuário
-enviar JWT nas chamadas da API
-proteger acesso ao dashboard
-
-DASHBOARD MODULE
-
-Responsável por:
-listar análises do usuário via API
-botão "nova análise"
-botão "abrir análise existente"
-função openAnalysisById(id)
-
-ANALYSIS MODULE
-
-Responsável por:
-loadSimpleAnalysis(id) via API
-runRegression()
-salvar resultados via API
-manipular dados da análise
-
-CHARTS MODULE
-
-Responsável por:
-criação de gráficos
-visualização de resultados
-API MODULE (novo)
-
-Responsável por:
-
-comunicação com backend
-chamadas fetch("/api/...")
-envio de JWT nas requisições
-tratamento de respostas e erros
-Backend Modules
-ROUTES
-
-Endpoints principais:
-
-POST /api/save-analysis
-GET /api/analyses
-DELETE /api/analysis/:id
-AUTH MIDDLEWARE
-
-Responsável por:
-
-validar JWT recebido do frontend
-identificar usuário autenticado
-anexar user_id na requisição
-SERVICES
-
-Responsável por:
-
-comunicação segura com Supabase
-uso da SERVICE_ROLE_KEY
-regras de acesso aos dados
-Supabase
-
-Supabase agora é acessado apenas pelo backend.
-
-Regras obrigatórias:
-
-Todas as tabelas com Row Level Security ativado
-Policies baseadas em usuário
-
-Regra principal:
-
-auth.uid() = user_id
+## Conta e demo
+- Local: calcula sem conta. Publicado: Construtor, Antitruste e Crédito pedem login ao calcular; os modelos simples aceitam até 500 linhas.
+- No demo, a sessão da conta fica invisível para a aba, e rascunhos usam chaves com o final `_demo`.
