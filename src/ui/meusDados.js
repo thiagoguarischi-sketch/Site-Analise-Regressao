@@ -4,6 +4,7 @@ import { S, SGS, fetchSgs, joinSeries, readTable, resetTable, seriesName } from 
 import { refreshBase } from './reusar.js';
 import { sgsSource, chooseXY, hasBase, pasteTable, preset, shareTable, twoLevels, use } from './base.js';
 import { drawRaioX, initRaioX, isDate, isId } from './raiox.js';
+import { drawPreparar, initPreparar } from './preparar.js';
 import { openBuilder } from './corrigir.js';
 import { showToast } from './notifications.js';
 import { yfGetLoadedSeries } from './yahooFinance.js';
@@ -135,11 +136,12 @@ function openModel(m) {
 export function render() {
   const r = root(); if (!r) return;
   drawRaioX(null);
-  r.innerHTML = `${baseCard()}<div id="md-raiox"></div><div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
+  r.innerHTML = `${baseCard()}<div id="md-raiox"></div><div id="md-prep"></div><div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
     <p class="base-msg" style="margin:0 0 12px">${L('Uma base só, para todos os modelos, o comparador e o Construtor.', 'A single dataset for every model, the comparison and the Builder.')}</p>
     <div class="base-x md-tabs" role="tablist">${TABS().map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === st.tab}" class="base-chip${k === st.tab ? ' on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="md-body" role="tabpanel">${BODY[st.tab]()}</div></div>`;
   drawRaioX(document.getElementById('md-raiox'));
+  drawPreparar(document.getElementById('md-prep'));
 }
 const isOpen = () => document.getElementById('panel-importar').classList.contains('active');
 export function openMeusDados(tab) { if (tab) st.tab = tab; window.switchTab('importar', document.getElementById('btn-dados')); scrollTo(0, 0); }
@@ -160,6 +162,7 @@ export function initMeusDados() {
     else if (d.do === 'clear') { const undo = resetTable(); showToast(L('Base retirada.', 'Dataset removed.'), 'info', { label: L('Desfazer', 'Undo'), run: undo }); }
     else if (d.do) { const [src, how] = d.do.split('-'); b.disabled = !!how; run(() => DO[src](how === 'add')).finally(() => { b.disabled = false; }); }
   });
+  initPreparar(r);
   initRaioX(r, (x, y) => { st.x = x; st.y = y; openModel('nova'); });
   const over = on => e => { if (!e.target.closest('.md-drop')) return; e.preventDefault(); e.target.closest('.md-drop').classList.toggle('drag-over', on); };
   r.addEventListener('dragover', over(true)); r.addEventListener('dragleave', over(false));

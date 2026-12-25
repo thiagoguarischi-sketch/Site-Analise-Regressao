@@ -110,6 +110,9 @@ const guards = [authOrDemo, demoLimits,
  *   'backtest'     — dados: { values }, params: { model, h, origins, ...parâmetros do modelo }
  *   'garch'        — dados: { values, labels? }, params: { futureN }
  *   'var'          — dados: { matrix, labelsList }, params: { p, futureN, varNames? }
+ *   'capm'         — dados: { ys, xs, values }, params: { perYear, window }
+ *   'carteira'     — dados: { matrix }, params: { cap, rf, perYear, weights, train }
+ *   'evento'       — dados: { ys, xs, labels }, params: { date, pre, post, est, gap }
  */
 router.post('/analyze', ...guards, async (req, res) => {
   const { tipo } = req.body || {}, params = req.body?.params || {}, dados = req.body?.dados || {};

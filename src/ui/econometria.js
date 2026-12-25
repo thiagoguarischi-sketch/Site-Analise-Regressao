@@ -382,7 +382,7 @@ ${builderHTML()}
   </section>
   <section class="eco-sec" data-sec="anti"><div id="eco-anti-root"></div></section>
   <section class="eco-sec" data-sec="dem"><div id="eco-dem-root"></div></section>
-  <section class="eco-sec" data-sec="mod"><div id="eco-mod-root"></div></section>
+  <section class="eco-sec" data-sec="mod"><div id="eco-mod-root"></div><div class="card"><div class="eco-note" style="margin:0 0 8px">Empresa listada em bolsa? O estudo de evento mostra como o preço da ação reagiu ao anúncio.</div><button class="btn-ghost" onclick="openFinancas('evento')">Abrir estudo de evento</button></div></section>
   <section class="eco-sec" data-sec="cau"><div id="eco-cau-root"></div></section>
   <section class="eco-sec" data-sec="mkt"><div id="eco-mkt-root"></div></section>
   <section class="eco-sec" data-sec="car"><div id="eco-car-root"></div></section>
@@ -657,6 +657,14 @@ function joinSeries(got, { agg = 'mean', add = true } = {}) {
   document.dispatchEvent(new Event('slope:base'));
   const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
   return e ? `${all.length} series in the dataset, ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`;
+}
+// Coluna calculada fora do Construtor (preparar.js): entra como dado comum
+function addColumn(name, label, values) {
+  if (S.cols.length >= MAX_COLS) throw new Error(`Máximo de ${MAX_COLS} colunas.`);
+  name = sanitizeName(name, S.cols.length, new Set(S.cols));
+  S.cols.push(name); S.data[name] = values; S.types[name] = 'num'; (S.labels ||= {})[name] = label;
+  S.base = baseId(); S.epoch++; clearOutputs(); renderAll(); dataLoaded();
+  document.dispatchEvent(new Event('slope:base'));
 }
 // Tira a base; devolve a função que a traz de volta
 function resetTable() { const u = undoData(); blankTable(); return u; }
@@ -1244,4 +1252,4 @@ export function restoreEco(d) {
 window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
-export { parseDelimited, isMiss, toNum, download, readText, numReader, S, SGS, setTable, readTable, undoData, resetTable, fetchSgs, joinSeries, seriesName };
+export { parseDelimited, isMiss, toNum, download, readText, numReader, S, SGS, setTable, readTable, undoData, resetTable, fetchSgs, joinSeries, seriesName, addColumn };

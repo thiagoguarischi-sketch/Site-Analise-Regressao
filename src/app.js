@@ -16,6 +16,7 @@ import { modelReport } from './ui/relatorioModelos.js';
 import { cmpExportCSV } from './ui/comparar.js';
 import { initFluxo, startExample } from './ui/fluxo.js';
 import { initMeusDados, openMeusDados } from './ui/meusDados.js';
+import { initFinancas, openFinancas, renderFin } from './ui/financas.js';
 import { initPrevisao } from './ui/previsao.js';
 import './charts/lente.js';
 import { loadXLSX } from './core/excel.js';
@@ -155,12 +156,17 @@ Object.assign(window, {
   crossImportST: () => crossImportST(switchTab),
 
   mfSetSource(src) {
+    const fin = ['capm', 'carteira', 'evento'].includes(src);
+    document.getElementById('panel-yahoo').classList.toggle('mf-fin', fin); // contas com dados próprios não exigem conta
+    document.getElementById('mf-fin-section').style.display = fin ? '' : 'none';
+    if (fin) renderFin(src);
     document.getElementById('mf-yf-section').style.display  = src === 'yf'  ? '' : 'none';
     document.getElementById('mf-bcb-section').style.display = src === 'bcb' ? '' : 'none';
     document.querySelectorAll('.mf-src-btn').forEach(b =>
       b.classList.toggle('active', b.dataset.src === src)
     );
   },
+  openFinancas,
 
   // Linear simples + múltipla
   tryCurve, seChanged, useRobust, runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
@@ -277,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initFluxo();
   initMeusDados();
   initGlossario();
-  initPrevisao();
+  initFinancas(); initPrevisao();
   initDeslize();
   initSalvar();
   initCelular();

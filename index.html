@@ -117,10 +117,13 @@
 <link rel="modulepreload" href="src/ui/meusDados.js">
 <link rel="modulepreload" href="src/ui/raiox.js">
 <link rel="modulepreload" href="src/core/explorar.js">
+<link rel="modulepreload" href="src/ui/preparar.js">
+<link rel="modulepreload" href="src/core/series.js">
 <link rel="modulepreload" href="src/ui/yahooFinance.js">
 <link rel="modulepreload" href="src/ui/alinhar.js">
 <link rel="modulepreload" href="src/ui/bcbFinance.js">
 <link rel="modulepreload" href="src/ui/friends.js">
+<link rel="modulepreload" href="src/ui/financas.js">
 <link rel="modulepreload" href="src/ui/previsao.js">
 <link rel="modulepreload" href="src/charts/lente.js">
 <link rel="modulepreload" href="src/ui/glossario.js">
@@ -206,11 +209,13 @@
   /* Bloqueio do painel financeiro p/ usuários sem sessão (modo demo).
      A blur é só cosmética — o acesso aos dados é barrado no backend. */
   #panel-yahoo { position:relative; }
-  #panel-yahoo.mf-locked > *:not(#mf-lock-overlay) {
+  #panel-yahoo.mf-locked:not(.mf-fin) > *:not(#mf-lock-overlay):not(.mf-tabs) {
     filter:blur(5px); pointer-events:none; user-select:none;
   }
   #mf-lock-overlay { display:none; }
-  #panel-yahoo.mf-locked #mf-lock-overlay {
+  .mf-tabs { position:relative; z-index:31; flex-wrap:wrap; } #panel-yahoo.mf-fin > *:not(.mf-tabs):not(#mf-fin-section) { display:none !important; }
+  .fin-plain { margin:0; padding-left:20px; line-height:1.7; font-size:14px; color:var(--txt); } .fin-own { font-size:12.5px; color:var(--txt2); } .fin-own summary { cursor:pointer; } #fin-out .chart-wrap { margin-bottom:14px; }
+  #panel-yahoo.mf-locked:not(.mf-fin) #mf-lock-overlay {
     position:absolute; inset:0; z-index:30;
     display:flex; align-items:center; justify-content:center; padding:32px;
     background:rgba(7,8,15,.55);
@@ -4262,13 +4267,19 @@
         </div>
       </div>
 
-      <div style="margin-bottom:12px"><button class="btn-ghost" onclick="openMeusDados('mercado')" data-i18n="mf-to-base">📂 Levar séries para Meus dados</button></div>
+      <div class="mf-tobase" style="margin-bottom:12px"><button class="btn-ghost" onclick="openMeusDados('mercado')" data-i18n="mf-to-base">📂 Levar séries para Meus dados</button></div>
 
       <!-- Seletor de fonte de dados -->
-      <div class="yf-view-tabs" style="margin-bottom:16px">
+      <div class="yf-view-tabs mf-tabs" style="margin-bottom:16px">
         <button class="mf-src-btn active" data-src="yf"  onclick="mfSetSource('yf')">📈 Yahoo Finance</button>
         <button class="mf-src-btn"        data-src="bcb" onclick="mfSetSource('bcb')">🏛️ Banco Central do Brasil</button>
+        <button class="mf-src-btn"        data-src="capm" onclick="mfSetSource('capm')">📐 CAPM</button>
+        <button class="mf-src-btn"        data-src="carteira" onclick="mfSetSource('carteira')" data-i18n="mf-carteira">🥧 Carteira</button>
+        <button class="mf-src-btn"        data-src="evento" onclick="mfSetSource('evento')" data-i18n="mf-evento">📣 Evento</button>
       </div>
+
+      <!-- ── CAPM, carteira e evento (src/ui/financas.js) ── -->
+      <div id="mf-fin-section" style="display:none"></div>
 
       <!-- ── Yahoo Finance ──────────────────────────────────────── -->
       <div id="mf-yf-section">
@@ -6935,6 +6946,7 @@ window.openCurso = openCurso;
       'lab-sobre': 'Sobre',
       'tip-importar':   'Meus dados',
       'tip-mercado':    'Mercado Financeiro',
+      'mf-carteira':'🥧 Carteira', 'mf-evento':'📣 Evento',
       'mf-to-base':     '📂 Levar séries para Meus dados',
       'tip-historico':  'Histórico',
       'tip-compartilhar':'Compartilhar',
@@ -7779,6 +7791,7 @@ window.openCurso = openCurso;
       'lab-sobre': 'About',
       'tip-importar':   'My data',
       'tip-mercado':    'Financial Market',
+      'mf-carteira':'🥧 Portfolio', 'mf-evento':'📣 Event',
       'mf-to-base':     '📂 Take series to My data',
       'tip-historico':  'History',
       'tip-compartilhar':'Share',
