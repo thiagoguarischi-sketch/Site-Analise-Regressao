@@ -17,6 +17,7 @@ import { loadHistory, updateProfileStats } from '../ui/tables.js';
 import { createQuantileBand } from '../charts/dashboardCharts.js';
 
 let qrLastResult = null;
+export const getQrLastResult = () => qrLastResult;
 let qrChartMain = null;
 
 

@@ -1,5 +1,6 @@
 // Regressão logística — gradient descent, deviance, AUC, ROC, calibração e exportações.
 
+import { coefPlot, sd } from '../charts/coeficientes.js';
 import { plainCard } from '../ui/conclusao.js';
 import { mean, fmt, L, hideEl, fmtP, esc, sigStars, reveal, dec, fmtDot, fmtPDot } from '../core/utils.js';
 import { sigmoid } from '../core/statistics.js';
@@ -20,6 +21,7 @@ import {
 
 let lgVars = [];
 let lgLastResult = null;
+export const getLgLastResult = () => lgLastResult;
 const LGC = {};
 
 export function lgInitState() {
@@ -249,6 +251,8 @@ function renderLogisticResults(res) {
       <tbody>${coefRows}</tbody>
     </table>
     <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${dec('* p<0.05 ** p<0.01 *** p<0.001 † p<0.1')} | OR = Odds Ratio</p>`;
+
+  coefPlot(document.getElementById('lg-coef-tbl'), 'lg', res.varNames.map((name, j) => ({ name, b: res.beta[j + 1], lo: Math.log(res.orLo[j + 1]), hi: Math.log(res.orHi[j + 1]), sd: sd(res.Xs[j]) })), { ratio: L('Razão de chances', 'Odds ratio') });
 
   const { tp, tn, fp, fn, acc, prec, rec, f1, spec } = cm;
   document.getElementById('lg-confusion-matrix').innerHTML = `

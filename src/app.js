@@ -17,6 +17,8 @@ import { cmpExportCSV } from './ui/comparar.js';
 import { initFluxo, startExample } from './ui/fluxo.js';
 import { initMeusDados, openMeusDados } from './ui/meusDados.js';
 import { initFinancas, openFinancas, renderFin } from './ui/financas.js';
+import { initComentarios } from './ui/comentarios.js';
+import { initRelatar, openRelatar } from './ui/relatar.js';
 import { initPrevisao } from './ui/previsao.js';
 import './charts/lente.js';
 import { loadXLSX } from './core/excel.js';
@@ -166,7 +168,7 @@ Object.assign(window, {
       b.classList.toggle('active', b.dataset.src === src)
     );
   },
-  openFinancas,
+  openFinancas, openRelatar,
 
   // Linear simples + múltipla
   tryCurve, seChanged, useRobust, runRegression, runPrediction, hideResults, setViewMode, saveAnalysis,
@@ -283,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initFluxo();
   initMeusDados();
   initGlossario();
-  initFinancas(); initPrevisao();
+  initComentarios(); initRelatar(); initFinancas(); initPrevisao();
   initDeslize();
   initSalvar();
   initCelular();

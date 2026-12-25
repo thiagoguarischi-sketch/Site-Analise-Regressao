@@ -1,5 +1,6 @@
 // Celular: a tela inicial são as análises salvas, e cada uma abre em tela cheia para ler, não para montar.
 // Criar análise continua em "Nova". No computador nada disto aparece.
+import { canReport, openRelatar } from './relatar.js';
 import { ask, closeSheet, folha, sheet } from './folha.js';
 import { openOf, SAVE as SAVER, saveMode } from './salvar.js';
 import { chartsOf, canRecalc, coefsOf, coefTable, effectsOf, PANEL, recalc, savedX } from './recalculo.js';
@@ -311,7 +312,7 @@ async function install() {
 function more() {
   const f = $('friends-badge'), n = f?.style.display === 'none' ? '' : f?.textContent;
   sheet(L('Mais', 'More'), [...(canInstall() ? [['📲', L('Instalar o aplicativo', 'Install the app'), install]] : []), ['📚', L('Histórico: comparar e projetos', 'History: compare and projects'), () => go('historico', 'btn-historico')], ['📂', L('Meus dados', 'My data'), () => go('importar', 'btn-dados')],
-    ['🔗', L('Compartilhar', 'Share'), () => go('compartilhar', 'btn-compartilhar')], ['👥', L('Amigos', 'Friends'), () => go('amigos', 'btn-amigos'), false, n], ['👤', L('Meu perfil', 'My profile'), () => window.goProfile()], ['ℹ️', L('Sobre o Slope', 'About Slope'), () => window.openAbout()]]);
+    ['🔗', L('Compartilhar', 'Share'), () => go('compartilhar', 'btn-compartilhar')], ['👥', L('Amigos', 'Friends'), () => go('amigos', 'btn-amigos'), false, n], ['👤', L('Meu perfil', 'My profile'), () => window.goProfile()], ...(canReport() ? [['🐞', L('Relatar problema', 'Report a problem'), openRelatar]] : []), ['ℹ️', L('Sobre o Slope', 'About Slope'), () => window.openAbout()]]);
 }
 
 // Chamado depois do login: no celular, a porta de entrada é a lista

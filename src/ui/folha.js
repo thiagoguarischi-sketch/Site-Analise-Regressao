@@ -16,7 +16,7 @@ export function folha(html, name, shut = null) {
     document.addEventListener('keydown', e => {
       if (!sheetOpen()) return;
       if (e.key === 'Escape') { e.stopImmediatePropagation(); closeSheet(); }
-      else if (e.key === 'Tab') { const l = [...sh.querySelectorAll('button,input,a')].filter(x => !x.disabled), i = l.indexOf(document.activeElement); if (i === -1 || (e.shiftKey ? i === 0 : i === l.length - 1)) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); } }
+      else if (e.key === 'Tab') { const l = [...sh.querySelectorAll('button,input,textarea,a')].filter(x => !x.disabled), i = l.indexOf(document.activeElement); if (i === -1 || (e.shiftKey ? i === 0 : i === l.length - 1)) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); } }
     }, true);
   }
   if (!sheetOpen()) back = document.activeElement;

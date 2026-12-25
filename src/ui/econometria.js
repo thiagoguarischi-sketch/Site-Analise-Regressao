@@ -3,6 +3,7 @@
 // O cálculo roda no servidor local (/api/econometria/*); este módulo só monta a interface.
 
 import { dec } from '../core/utils.js';
+import { coefPlot, sd } from '../charts/coeficientes.js';
 import { ecoBlock, note } from './conclusaoEco.js';
 import { db, loginThen, work } from '../services/supabaseService.js';
 import { API_BASE } from '../config/constants.js';
@@ -564,6 +565,14 @@ function gmmHTML(res) {
     ${res.long.length ? `<h4 class="eco-h">Efeito de longo prazo</h4><div class="eco-scroll" style="max-height:none"><table class="eco-tbl"><thead><tr><th>Variável</th><th>Efeito</th><th>Erro-padrão</th><th>p-valor</th></tr></thead><tbody>${res.long.map((c) => `<tr><td>${esc(c.name)}</td><td>${fmt(c.est, 4)}<i class="st">${stars(c.p)}</i></td><td>${fmt(c.se, 4)}</td><td>${fmtP(c.p)}</td></tr>`).join('')}</tbody></table></div><div class="eco-note" style="font-size:12px">Efeito de uma mudança permanente em X, depois que Y se ajusta por completo.</div>` : ''}`;
 }
 
+// Padronizar exige as linhas exatas do ajuste: só com variáveis simples, sem filtro nem peso, e com o mesmo N
+function plotCoefs(out, res, idents, params) {
+  const cs = (res.coefs || []).filter((c) => c.name !== '(Intercept)'), ratio = { logit: 'Razão de chances', poisson: 'Razão de taxas', nbreg: 'Razão de taxas' }[res.family] || '';
+  const plain = !params.filter && !params.weight && cs.every((c) => S.types[c.name] === 'num'), rows = [];
+  if (plain) for (let i = 0; i < S.n; i++) if (idents.every((c) => S.data[c][i] !== null && S.data[c][i] !== '')) rows.push(i);
+  const same = plain && rows.length === res.n, at = [...out.querySelectorAll('.eco-tbl')].find((t) => t.rows[1] && cs.some((c) => t.textContent.includes(c.name)))?.closest('.eco-scroll');
+  coefPlot(at, 'eco', cs.map((c) => ({ name: c.name, b: c.coef, lo: c.ci_low, hi: c.ci_high, sd: same ? sd(rows.map((i) => S.data[c.name][i])) : 0 })), { ratio: ratio && en(ratio), y: res.depvar });
+}
 async function runReg() {
   const out = $('#eco-regout');
   const formula = $('#eco-formula').value.trim();
@@ -590,6 +599,7 @@ async function runReg() {
         <button class="btn-ghost" data-act="script-r-last">Script R</button></div>
       <div class="eco-note">Na conta ficam o modelo e os resultados. As linhas da base não são enviadas.</div>
       ${glm ? '' : robustBlockHTML(res, isIV)}</div>`;
+    plotCoefs(out, res, idents, params);
     note(out, 'reg', res);
     mountPost($('#eco-postout'), lastRegReq, res); checkSaved(modelRecord(res, ''), spec);
   } catch (e) { out.innerHTML = `<div class="eco-err">${esc(e.message)}</div>`; }

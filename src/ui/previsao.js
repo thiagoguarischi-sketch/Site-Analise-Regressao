@@ -1,6 +1,7 @@
 // Previsão rápida: já vem com os valores médios, refaz a conta ao digitar e avisa quando o X sai do que os dados mostram.
 import { TABLES } from './rascunho.js';
 import { rrRunPrediction } from '../regressions/regularizedRegression.js';
+import { drawSim, moveSim } from './simulador.js';
 import { esc, L } from '../core/utils.js';
 
 const $ = id => document.getElementById(id);
@@ -41,6 +42,7 @@ function prepare(panel) {
     h.textContent = seen(x);
   });
   const box = $(out); box.style.display = 'none'; box.innerHTML = ''; // a previsão anterior era de outro ajuste
+  drawSim(panel, list, id, box);
 }
 function note(panel) {
   const [, out, id, both] = P[panel], box = $(out);
@@ -62,7 +64,7 @@ export function initPrevisao() {
     let t = null;
     $(`panel-${panel}`).addEventListener('input', e => {
       if (!xs[panel]?.length || !xs[panel].some((_, i) => P[panel][2](i) === e.target.id)) return;
-      clearTimeout(t);
+      moveSim(panel); clearTimeout(t);
       t = setTimeout(() => { if (xs[panel].every((_, i) => Number.isFinite(parseFloat($(P[panel][2](i))?.value)))) window[fn](); }, 350);
     });
     $(`panel-${panel}`).addEventListener('change', e => { if (/pred-conf$/.test(e.target.id) && $(out).style.display !== 'none') window[fn](); });
@@ -72,6 +74,7 @@ export function initPrevisao() {
     for (const [panel, [fn, out, id]] of Object.entries(P)) {
       if (!xs[panel]?.length) continue;
       xs[panel].forEach((x, i) => { const h = $(id(i))?.parentElement.querySelector('.pred-hint'); if (h) h.textContent = seen(x); });
+      drawSim(panel, xs[panel], id, $(out));
       if ($(out).style.display !== 'none' && $(out).firstElementChild) window[fn]();
     }
   });

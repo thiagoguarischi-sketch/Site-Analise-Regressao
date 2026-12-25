@@ -2,6 +2,7 @@
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
 import { plainCard } from '../ui/conclusao.js';
+import { coefPlot, sd } from '../charts/coeficientes.js';
 import { fixBtn, fixResult, normTip, robustBox } from '../ui/corrigir.js';
 import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal, timeOrdered, dwBox, dec, fmtDot } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
@@ -793,6 +794,8 @@ function renderMultipleResults(res) {
       <tbody>${coefRows}</tbody>
     </table>
     <p style="font-size:11px;color:var(--txt3);margin-top:6px;padding:0 4px">${dec('* p<0.05 &nbsp;** p<0.01 &nbsp;*** p<0.001 &nbsp;† p<0.1')}</p>`;
+
+  coefPlot(document.getElementById('m-coef-tbl'), 'm', res.perfect ? [] : varNames.map((name, j) => ({ name, b: beta[j + 1], lo: res.ci_lo[j + 1], hi: res.ci_hi[j + 1], sd: sd(res.Xs[j]) })), { y: labelY });
 
   const maxVIF = Math.max(...res.vif);
   const vifRows = res.vif.map((v, i) => {

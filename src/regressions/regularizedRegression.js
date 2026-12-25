@@ -19,6 +19,7 @@ import { C, axis, legendStyle } from '../charts/baseChart.js';
 import { createLambdaSweep } from '../charts/dashboardCharts.js';
 
 let rrLastResult = null;
+export const getRrLastResult = () => rrLastResult;
 let rrType = 'ridge';
 let rrChartMain = null;
 let rrChartLambda = null;

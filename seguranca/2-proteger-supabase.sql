@@ -8,7 +8,7 @@ begin;
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['profiles', 'friendships', 'messages', 'friend_shares'] loop
+  foreach t in array array['profiles', 'friendships', 'messages', 'friend_shares', 'share_comments', 'problem_reports'] loop
     if to_regclass('public.' || t) is null then continue; end if;
     execute format('alter table public.%I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop

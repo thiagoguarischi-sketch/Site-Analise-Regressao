@@ -25,3 +25,9 @@ export const fetchShares = () => apiRequest('/social/shares').then(r => r.shares
 export const postShare   = (receiverId, analysis) => apiRequest('/social/shares', 'POST', { receiverId, analysis });
 export const fetchShare  = (id) => apiRequest(`/social/shares/${id}`);
 export const removeShare = (id) => apiRequest(`/social/shares/${id}`, 'DELETE');
+
+// ── Comentários dos envios ──
+export const fetchSentShares = () => apiRequest('/social/shares/sent').then(r => r.shares || []);
+export const fetchComments = (shareId) => apiRequest(`/social/shares/${shareId}/comments`).then(r => r.comments || []);
+export const postComment   = (shareId, content) => apiRequest(`/social/shares/${shareId}/comments`, 'POST', { content }).then(r => r.comment);
+export const removeComment = (id) => apiRequest(`/social/comments/${id}`, 'DELETE');

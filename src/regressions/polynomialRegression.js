@@ -20,6 +20,7 @@ import {
 import { createPolynomialCurve } from '../charts/dashboardCharts.js';
 
 let poLastResult = null;
+export const getPoLastResult = () => poLastResult;
 let poDegree = 1;
 const POC = {};
 

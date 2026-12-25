@@ -12,6 +12,7 @@ const computeRoutes  = require('./routes/compute');
 const yahooRoutes    = require('./routes/yahoo');
 const bcbRoutes      = require('./routes/bcb');
 const socialRoutes   = require('./routes/social');
+const recursosRoutes = require('./routes/recursos');
 const econometriaRoutes = require('./routes/econometria');
 const creditoRoutes  = require('./routes/credito');
 const { prepara }    = require('./compute/fila');
@@ -121,6 +122,7 @@ app.use('/api', computeRoutes);
 app.use('/api', yahooRoutes);
 app.use('/api', bcbRoutes);
 app.use('/api', socialRoutes);
+app.use('/api', recursosRoutes);
 
 // Health check
 app.get('/health', (_, res) => res.json({ ok: true }));

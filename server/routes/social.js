@@ -86,6 +86,22 @@ router.post('/social/shares', requireAuth, sendQ, h(async req => {
   return { ok: true };
 }));
 
+router.get('/social/shares/sent', requireAuth, h(async req =>
+  ({ shares: await S.listSent(req.userId) })));
+
+// ── Comentários de um envio ──
+
+router.get('/social/shares/:id/comments', requireAuth, h(async req =>
+  ({ comments: await S.listComments(req.userId, req.params.id) })));
+
+router.post('/social/shares/:id/comments', requireAuth, sendQ, h(async req =>
+  ({ comment: await S.addComment(req.userId, req.params.id, req.body && req.body.content) })));
+
+router.delete('/social/comments/:id', requireAuth, h(async req => {
+  await S.deleteComment(req.userId, req.params.id);
+  return { ok: true };
+}));
+
 router.get('/social/shares/:id', requireAuth, h(async req =>
   S.getShare(req.userId, req.params.id)));
 

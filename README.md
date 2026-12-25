@@ -18,6 +18,7 @@ Também inclui:
 - Finanças: CAPM com beta móvel, carteira eficiente e estudo de evento.
 - Importação de Excel, CSV, Banco Central e cotações de mercado.
 - Relatórios, exportação para Excel e link para compartilhar uma análise.
+- Simulador de cenários, gráfico de coeficientes e comentários em análises enviadas a amigos.
 - Versão para celular, tela de leitura sem internet e curso de mercado financeiro.
 
 | Regressão | Risco de Crédito | Antitruste |
@@ -66,7 +67,7 @@ npm ci --prefix server
 npm start --prefix server
 ```
 
-Abra `http://localhost:3000` e clique em **Testar sem cadastro**. O demo funciona com os valores de exemplo. Para usar contas e salvar, preencha `env-config.js` e `server/.env` com os dados de um projeto no Supabase.
+Abra `http://localhost:3000` e clique em **Testar sem cadastro**. O demo funciona com os valores de exemplo. Para usar contas e salvar, preencha `env-config.js` e `server/.env` com os dados de um projeto no Supabase. Comentários e relatos de problema pedem também o `seguranca/3-comentarios-e-relatos.sql`.
 
 Para rodar a validação (requer também R e Python):
 

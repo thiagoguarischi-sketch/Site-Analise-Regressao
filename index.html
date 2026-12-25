@@ -55,12 +55,13 @@
 <link rel="modulepreload" href="src/ui/folha.js">
 <link rel="modulepreload" href="src/ui/notifications.js">
 <link rel="modulepreload" href="src/ui/econometria.js">
+<link rel="modulepreload" href="src/charts/coeficientes.js">
+<link rel="modulepreload" href="src/charts/baseChart.js">
 <link rel="modulepreload" href="src/ui/conclusaoEco.js">
 <link rel="modulepreload" href="src/ui/conclusao.js">
 <link rel="modulepreload" href="src/ui/comparar.js">
 <link rel="modulepreload" href="src/services/computeService.js">
 <link rel="modulepreload" href="src/services/exportService.js">
-<link rel="modulepreload" href="src/charts/baseChart.js">
 <link rel="modulepreload" href="src/core/excel.js">
 <link rel="modulepreload" href="src/ui/relatorio.js">
 <link rel="modulepreload" href="src/ui/parecer.js">
@@ -94,6 +95,8 @@
 <link rel="modulepreload" href="src/ui/compararSalvas.js">
 <link rel="modulepreload" href="src/ui/apresentar.js">
 <link rel="modulepreload" href="src/ui/celular.js">
+<link rel="modulepreload" href="src/ui/relatar.js">
+<link rel="modulepreload" href="src/services/recursosService.js">
 <link rel="modulepreload" href="src/ui/share.js">
 <link rel="modulepreload" href="src/ui/credito.js">
 <link rel="modulepreload" href="src/ui/scorecard.js">
@@ -103,6 +106,7 @@
 <link rel="modulepreload" href="src/ui/estresse.js">
 <link rel="modulepreload" href="src/ui/relatorioCredito.js">
 <link rel="modulepreload" href="src/services/socialService.js">
+<link rel="modulepreload" href="src/ui/comentarios.js">
 <link rel="modulepreload" href="src/regressions/logisticRegression.js">
 <link rel="modulepreload" href="src/ui/tables.js">
 <link rel="modulepreload" href="src/regressions/polynomialRegression.js">
@@ -125,6 +129,7 @@
 <link rel="modulepreload" href="src/ui/friends.js">
 <link rel="modulepreload" href="src/ui/financas.js">
 <link rel="modulepreload" href="src/ui/previsao.js">
+<link rel="modulepreload" href="src/ui/simulador.js">
 <link rel="modulepreload" href="src/charts/lente.js">
 <link rel="modulepreload" href="src/ui/glossario.js">
 <link rel="modulepreload" href="src/ui/deslize.js">
@@ -2095,6 +2100,11 @@
   .hist-tag { display:inline-block; font-size:11px; color:var(--x); border:1px solid var(--brd2); border-radius:20px; padding:2px 9px; margin-left:6px; }
   .pred-note { font-size:13px; line-height:1.55; color:var(--txt2); margin-top:10px; }
   .pred-out { color:var(--acc2); }
+  .sim-range { width:100%; margin:8px 0 2px; accent-color:var(--x); cursor:pointer; height:22px; }
+  .sim { margin-top:16px; padding-top:14px; border-top:1px solid var(--brd); } .sim-top { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:flex-end; justify-content:space-between; margin-bottom:10px; font-size:14px; color:var(--txt2); } .sim-top b { font-size:20px; color:var(--y); font-variant-numeric:tabular-nums; }
+  .coef-plot { margin-top:16px; } .coef-top { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; font-size:13px; color:var(--txt); margin-bottom:6px; }
+  .cm-list { max-height:46dvh; overflow:auto; margin-bottom:10px; } .cm { background:var(--bg3); border-radius:10px; padding:9px 12px; margin-bottom:8px; } .cm.mine { border-left:3px solid var(--x); } .cm small { color:var(--txt2); font-size:11.5px; } .cm p { margin:4px 0 0; font-size:13.5px; color:var(--txt); white-space:pre-wrap; overflow-wrap:anywhere; } .cm button { background:none; border:0; color:var(--acc); font:inherit; cursor:pointer; padding:2px 6px; } .cm-new { color:var(--y); }
+  .rl-tec { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--txt); margin:0 4px 8px; } .rl-det { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 4px 10px; padding:10px 12px; background:var(--bg3); border-radius:10px; font-size:11.5px; color:var(--txt2); } .rl-det dd { margin:0; overflow-wrap:anywhere; } textarea.cel-find { resize:vertical; }
   .pred-hint { font-size:11px; color:var(--txt3); margin-top:4px; }
   .lens-bar { display:flex; justify-content:flex-end; gap:6px; position:relative; z-index:2; }
   .diag-title + .lens-bar { margin-top:-34px; margin-bottom:4px; }
@@ -2785,6 +2795,10 @@
 
       <div class="sidebar-spacer"></div>
       <div class="sidebar-divider"></div>
+      <button class="sidebar-btn" id="btn-relatar" style="display:none" onclick="openRelatar()" title="Relatar problema" data-i18n-title="tip-relatar">
+        🐞
+        <span class="sb-lab" data-i18n="lab-relatar">Relatar</span>
+      </button>
       <button class="sidebar-btn" onclick="openAbout()" title="Quem Somos" data-i18n-title="tip-sobre">
         ℹ️
         <span class="sb-lab" data-i18n="lab-sobre">Sobre</span>
@@ -4250,6 +4264,15 @@
         <div id="share-received-list">
           <p style="color:var(--txt3);font-size:13px;text-align:center;padding:8px 0" data-i18n="share-loading">Carregando...</p>
         </div>
+      </div>
+
+      <!-- Enviado a amigos: aparece quando há comentários disponíveis (comentarios.js) -->
+      <div class="card" id="share-sent-card" style="margin-top:16px;display:none">
+        <div class="card-title">
+          <div class="card-title-icon" style="background:rgba(124,131,253,.15)">📤</div>
+          <span data-i18n="share-sent-title">Enviado a amigos</span>
+        </div>
+        <div id="share-sent-list"></div>
       </div>
     </div>
 
@@ -6946,6 +6969,7 @@ window.openCurso = openCurso;
       'lab-sobre': 'Sobre',
       'tip-importar':   'Meus dados',
       'tip-mercado':    'Mercado Financeiro',
+      'lab-relatar':'Relatar', 'tip-relatar':'Relatar problema', 'share-sent-title':'Enviado a amigos',
       'mf-carteira':'🥧 Carteira', 'mf-evento':'📣 Evento',
       'mf-to-base':     '📂 Levar séries para Meus dados',
       'tip-historico':  'Histórico',
@@ -7791,6 +7815,7 @@ window.openCurso = openCurso;
       'lab-sobre': 'About',
       'tip-importar':   'My data',
       'tip-mercado':    'Financial Market',
+      'lab-relatar':'Report', 'tip-relatar':'Report a problem', 'share-sent-title':'Sent to friends',
       'mf-carteira':'🥧 Portfolio', 'mf-evento':'📣 Event',
       'mf-to-base':     '📂 Take series to My data',
       'tip-historico':  'History',

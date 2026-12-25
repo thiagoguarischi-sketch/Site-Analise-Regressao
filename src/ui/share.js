@@ -8,6 +8,7 @@ import { fetchAnalyses, fetchAnalysis, fixPF } from '../services/analysisService
 import { fetchFriends, postShare, fetchShares, fetchShare, removeShare } from '../services/socialService.js';
 import { showToast } from './notifications.js';
 import { isAuthenticated } from '../services/supabaseService.js';
+import { commentButton, drawSent } from './comentarios.js';
 import { emptyHTML } from './vazio.js';
 import { L, arimaName, esc, fmt, safeId, initials as _initials, dec } from '../core/utils.js';
 import { loadSimpleAnalysis, loadMultipleAnalysis } from '../regressions/linearRegression.js';
@@ -77,6 +78,7 @@ export async function loadShareList() {
   if (!container) return;
   if (!(await isAuthenticated())) {
     container.innerHTML = emptyHTML('📤', L('Entre para compartilhar', 'Log in to share'), L('Com uma conta, você envia uma análise salva por link, em texto ou para um amigo.', 'With an account, you can send a saved analysis by link, as text or to a friend.'), ['login', 'sample'], 'compartilhar');
+    document.getElementById('share-sent-card').style.display = 'none';
     document.getElementById('share-received-list').innerHTML = `<p style="color:var(--txt3);font-size:13px;text-align:center;padding:8px 0">${window.t('share-received-none')}</p>`;
     return;
   }
@@ -93,8 +95,10 @@ export async function loadShareList() {
     container.innerHTML = `<p style="color:var(--acc);font-size:13px">${window.t('share-error-load')}</p>`;
   }
 
-  _loadReceivedShares();
+  _loadReceivedShares(); drawSent();
 }
+// Contagem e aviso de novo, depois de fechar os comentários ou trocar o idioma
+document.addEventListener('slope:comentarios', () => { _loadReceivedShares(); drawSent(); });
 
 function _renderShareCard(a) {
   const d = a.dados || {};
@@ -330,6 +334,7 @@ function _renderReceivedList(container, shares) {
         </div>
         <div class="share-actions">
           <button class="btn-primary" style="font-size:12px;padding:6px 14px" onclick="loadReceivedShare('${safeId(s.id)}')">${window.t('share-received-load-btn')}</button>
+          ${s.comments == null ? '' : commentButton(safeId(s.id), s.comments, s.comments_others)}
           <button class="share-btn" style="color:var(--acc);border-color:rgba(255,107,107,.3)" onclick="deleteReceivedShare('${safeId(s.id)}',this)">${window.t('share-remove-btn')}</button>
         </div>
       </div>`;
@@ -347,6 +352,7 @@ export function shareRerender() {
     const container = document.getElementById('share-received-list');
     if (container) _renderReceivedList(container, _receivedCache);
   }
+  if (document.getElementById('share-sent-list')?.childElementCount) drawSent();
 }
 
 export async function loadReceivedShare(shareId) {

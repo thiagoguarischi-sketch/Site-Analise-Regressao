@@ -6,7 +6,7 @@ select t.tablename as tabela,
             when exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = t.tablename
                          and p.cmd in ('SELECT', 'ALL') and trim(coalesce(p.qual, '')) in ('true', '(true)'))
                  then 'EXPOSTA: regra libera a leitura para todos'
-            when t.tablename in ('profiles', 'friendships', 'messages', 'friend_shares')
+            when t.tablename in ('profiles', 'friendships', 'messages', 'friend_shares', 'share_comments', 'problem_reports')
                  and exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = t.tablename)
                  then 'ATENÇÃO: aceita acesso direto, sem passar pelo servidor'
             else 'ok' end as situacao,

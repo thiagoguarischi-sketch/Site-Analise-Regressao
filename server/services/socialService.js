@@ -7,6 +7,7 @@
 // é este código (revisável), e não policies fora do repositório.
 
 const { supabase } = require('../middleware/auth');
+const { tem } = require('./recursosService');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = v => typeof v === 'string' && UUID_RE.test(v);
@@ -242,11 +243,12 @@ async function listShares(userId) {
     .order('created_at', { ascending: false });
   if (error) throw error;
   const shares = rows || [];
-  const profiles = await _profiles(shares.map(s => s.sender_id));
+  const [profiles, notes] = await Promise.all([_profiles(shares.map(s => s.sender_id)), _countComments(userId, shares.map(s => s.id))]);
   return shares.map(s => {
     const p = profiles[s.sender_id] || {};
     return {
       id: s.id,
+      ...notes(s.id),
       sender: { full_name: p.full_name || null, email: p.email || null },
       analysis_nome: s.analysis_nome,
       analysis_tipo: s.analysis_tipo,
@@ -256,6 +258,70 @@ async function listShares(userId) {
       created_at: s.created_at,
     };
   });
+}
+
+// Quantos comentários há em cada envio, e quantos são da outra pessoa. Sem a tabela: { comments: null }
+async function _countComments(userId, ids) {
+  if (!ids.length || !(await tem('comentarios'))) return () => ({ comments: null, comments_others: 0 });
+  const { data, error } = await supabase.from('share_comments').select('share_id, author_id').in('share_id', ids.slice(0, 200)).limit(5000);
+  if (error) throw error;
+  return id => { const l = (data || []).filter(c => c.share_id === id); return { comments: l.length, comments_others: l.filter(c => c.author_id !== userId).length }; };
+}
+
+async function listSent(userId) {
+  const { data, error } = await supabase
+    .from('friend_shares')
+    .select('id, receiver_id, analysis_nome, analysis_tipo, created_at')
+    .eq('sender_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  const rows = data || [], [profiles, notes] = await Promise.all([_profiles(rows.map(s => s.receiver_id)), _countComments(userId, rows.map(s => s.id))]);
+  return rows.map(({ receiver_id, ...s }) => { const p = profiles[receiver_id] || {}; return { ...s, receiver: { full_name: p.full_name || null, email: p.email || null }, ...notes(s.id) }; });
+}
+
+// ── Comentários de um envio ─────────────────────────────────────────────────
+const MAX_COMMENTS = 200;
+
+// Só quem enviou e quem recebeu alcançam a conversa
+async function _shareOf(userId, shareId) {
+  if (!isUuid(shareId)) throw _err('ID inválido.', 400);
+  if (!(await tem('comentarios'))) throw _err('Os comentários não estão disponíveis agora.', 503);
+  const { data, error } = await supabase.from('friend_shares').select('id, sender_id, receiver_id').eq('id', shareId).maybeSingle();
+  if (error) throw error;
+  if (!data || (data.sender_id !== userId && data.receiver_id !== userId)) throw _err('Compartilhamento não encontrado.', 404);
+  return data;
+}
+
+async function listComments(userId, shareId) {
+  await _shareOf(userId, shareId);
+  const { data, error } = await supabase.from('share_comments').select('id, author_id, content, created_at')
+    .eq('share_id', shareId).order('created_at', { ascending: true }).limit(MAX_COMMENTS);
+  if (error) throw error;
+  const profiles = await _profiles((data || []).map(c => c.author_id));
+  return (data || []).map(c => ({ id: c.id, content: c.content, created_at: c.created_at, mine: c.author_id === userId, author: (profiles[c.author_id] || {}).full_name || null }));
+}
+
+async function addComment(userId, shareId, content) {
+  const share = await _shareOf(userId, shareId), text = String(content == null ? '' : content).trim();
+  if (!text) throw _err('Comentário vazio.', 400);
+  if (text.length > 1000) throw _err('Comentário muito longo.', 400);
+  if (!(await _areFriends(share.sender_id, share.receiver_id))) throw _err('Vocês não são amigos.', 403);
+  const { count, error: ce } = await supabase.from('share_comments').select('id', { count: 'exact', head: true }).eq('share_id', shareId);
+  if (ce) throw ce;
+  if (count >= MAX_COMMENTS) throw _err(`Limite de ${MAX_COMMENTS} comentários nesta análise.`, 409);
+  const { data, error } = await supabase.from('share_comments').insert({ share_id: shareId, author_id: userId, content: text }).select('id, content, created_at').single();
+  if (error) throw error;
+  return { ...data, mine: true, author: null };
+}
+
+async function deleteComment(userId, id) {
+  if (!isUuid(id)) throw _err('ID inválido.', 400);
+  if (!(await tem('comentarios'))) throw _err('Os comentários não estão disponíveis agora.', 503);
+  // Só apaga o próprio
+  const { data, error } = await supabase.from('share_comments').delete().eq('id', id).eq('author_id', userId).select('id');
+  if (error) throw error;
+  if (!data || !data.length) throw _err('Comentário não encontrado.', 404);
 }
 
 async function sendShare(userId, receiverId, analysis) {
@@ -311,5 +377,5 @@ async function deleteShare(userId, shareId) {
 
 module.exports = {
   searchProfiles, listFriends, listRequests, sendRequest, acceptRequest, deleteFriendship,
-  getMessages, sendMessage, markRead, listShares, sendShare, getShare, deleteShare,
+  getMessages, sendMessage, markRead, listShares, listSent, sendShare, getShare, deleteShare, listComments, addComment, deleteComment,
 };
