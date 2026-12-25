@@ -34,7 +34,7 @@ T = {  # teste: (gerador, regra)
     'scoring_cmp.py': (None, maximos(1e-9, 9)), 'loss_cmp.py': (None, maximos(1e-9, 12, {'desvio-padrão x simulação': .03})), 'sba_cmp.py': (None, valores(rf'(?:PD: diferença máx ({N}) .* ({N})|por período: diferença máx ({N}))$', 1e-9, 3)),
     'scr_cmp.py': ('scr_gen.js', valores(rf'max rel diff ({N})', 1e-9, 1)), 'hmt_cmp.py': ('hmt_gen.js', valores(rf'pior diferença relativa ({N})', 1e-5, 1)),
 }
-for f in ('basico novos explorar financas real resto real_antitruste real_did_cartel econometria glm gmm painel pareamento posest corte sarima backtest stress').split(): T[f + '_cmp.py'] = (None, ok)
+for f in ('basico novos explorar financas estudo real resto real_antitruste real_did_cartel econometria glm gmm painel pareamento posest corte sarima backtest stress').split(): T[f + '_cmp.py'] = (None, ok)
 
 def roda(nome):
     t0 = time.time(); cmd = lambda f: ['node' if f.endswith('.js') else sys.executable, f]; ger, regra = T[nome]; s = ''

@@ -79,8 +79,10 @@ async function fetchOfficial(params = {}) {
   if (/zip|excel|spreadsheet|octet/i.test(ct) && !/csv|json|text/i.test(ct) && buf[0] === 0x50) throw new PanelError('O endereço aponta para um arquivo compactado/Excel. Baixe, abra e carregue na aba Dados.');
   if (head === '{' || head === '[') {
     let js; try { js = JSON.parse(text); } catch (_) { throw new PanelError('JSON inválido.'); }
+    if (params.raw) return { json: js }; // uso interno (ibge.js): o JSON como veio
     return { kind: 'rows', rows: jsonToRows(js), bytes: total, host: url.hostname };
   }
+  if (params.raw) throw new PanelError('O site respondeu em um formato inesperado. Tente de novo mais tarde.');
   if (head === '<') throw new PanelError('A resposta é uma página HTML, não um arquivo de dados. Copie o link direto do CSV/JSON.');
   return { kind: 'csv', text, bytes: total, host: url.hostname };
   } catch (e) { if (e.name === 'AbortError') throw new PanelError('Falha ao baixar (tempo esgotado ou site indisponível).'); throw e; } finally { clearTimeout(to); }

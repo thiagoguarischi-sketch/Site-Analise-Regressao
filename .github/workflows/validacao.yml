@@ -14,6 +14,7 @@ on:
       - 'src/core/explorar.js'
       - 'src/core/series.js'
       - 'src/ui/datas.js'
+      - 'server/routes/econometria.js'
       - 'dados/**'
       - 'validacao/**'
       - '.github/workflows/validacao.yml'

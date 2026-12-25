@@ -113,6 +113,8 @@ const guards = [authOrDemo, demoLimits,
  *   'capm'         — dados: { ys, xs, values }, params: { perYear, window }
  *   'carteira'     — dados: { matrix }, params: { cap, rf, perYear, weights, train }
  *   'evento'       — dados: { ys, xs, labels }, params: { date, pre, post, est, gap }
+ *   'sazonal'      — dados: { values }, params: { period, log, robust }
+ *   'quebra'       — dados: { Y, Xs }, params: { at, hac }
  */
 router.post('/analyze', ...guards, async (req, res) => {
   const { tipo } = req.body || {}, params = req.body?.params || {}, dados = req.body?.dados || {};

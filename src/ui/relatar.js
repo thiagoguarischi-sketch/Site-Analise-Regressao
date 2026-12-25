@@ -33,4 +33,4 @@ export function openRelatar() {
     }).finally(() => { b.disabled = false; });
   });
 }
-export async function initRelatar() { on = (await recursos()).relatos; document.getElementById('btn-relatar').style.display = on ? '' : 'none'; }
+export async function initRelatar() { on = (await recursos()).relatos; for (const id of ['btn-relatar', 'about-relatar']) document.getElementById(id).style.display = on ? '' : 'none'; }

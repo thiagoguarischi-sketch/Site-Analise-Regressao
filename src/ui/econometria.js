@@ -1262,4 +1262,4 @@ export function restoreEco(d) {
 window.slopeEco = { S, B, createVar, get models() { return models; }, setTable, parseDelimited, runReg, runDid, showSub, exportCompare };
 
 // Reaproveitados pela aba Risco de Crédito
-export { parseDelimited, isMiss, toNum, download, readText, numReader, S, SGS, setTable, readTable, undoData, resetTable, fetchSgs, joinSeries, seriesName, addColumn };
+export { parseDelimited, isMiss, toNum, download, readText, numReader, S, SGS, setTable, readTable, undoData, resetTable, fetchSgs, joinSeries, seriesName, addColumn, api };

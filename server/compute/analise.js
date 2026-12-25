@@ -10,6 +10,7 @@ const { computeAllQuantiles } = require('./quantile');
 const { computeRidge, computeLasso, computeOLS_rr, rrLambdaSweep, crossValidate, suggestLambda, computeRegularizedMulti } = require('./regularized');
 const { compareModels } = require('./compare');
 const { stCompute, garchCompute, varCompute } = require('./timeSeries');
+const { seasonalAdjust, structuralBreak } = require('./estudo');
 const { capm, portfolio, eventStudy } = require('./financas');
 const { withTimeLimit, sarimaCompute, autoSarima } = require('./sarima');
 const { backtest } = require('./backtest');
@@ -211,6 +212,8 @@ function analisar({ tipo, params, dados, budget }) {
     case 'capm': result = capm(dados, params); break;
     case 'carteira': result = portfolio(dados, params); break;
     case 'evento': result = eventStudy(dados, params); break;
+    case 'sazonal': result = seasonalAdjust(dados, params); break;
+    case 'quebra': result = structuralBreak(dados, params); break;
 
     default:
       return falha(400, `Tipo de análise desconhecido: ${tipo}`);

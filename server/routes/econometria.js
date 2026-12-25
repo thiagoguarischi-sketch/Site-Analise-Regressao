@@ -5,6 +5,7 @@ const rateLimit = require('../middleware/limite');
 const { calcular } = require('../compute/fila');
 const { PanelError } = require('../compute/panel');
 const { fetchOfficial, sgsUrl } = require('../compute/importurl');
+const ibge = require('../compute/ibge');
 
 const router = express.Router();
 
@@ -45,6 +46,19 @@ router.post('/import-url', importLimiter, async (req, res) => {
     res.status(500).json({ error: 'Erro ao importar.' });
   }
 });
+// Focus e IBGE: três pedidos por série (busca, tabela e valores), por isso a cota é maior
+const fonteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 120, message: { error: 'Muitas importações. Tente novamente em alguns minutos.' } });
+const fonte = f => async (req, res) => {
+  try { res.json({ result: await f((req.body && req.body.params) || {}) }); } catch (err) {
+    if (err instanceof PanelError) return res.status(400).json({ error: err.message });
+    console.error('[FONTE]', err);
+    res.status(500).json({ error: 'Erro ao importar.' });
+  }
+};
+router.post('/focus', fonteLimiter, fonte(ibge.focus));
+router.post('/ibge/busca', fonteLimiter, fonte(p => ibge.busca(p.q)));
+router.post('/ibge/tabela', fonteLimiter, fonte(p => ibge.tabela(p.tabela)));
+router.post('/ibge/serie', fonteLimiter, fonte(ibge.serie));
 router.post('/market', limiter, handle('eco/market'));
 
 module.exports = router;

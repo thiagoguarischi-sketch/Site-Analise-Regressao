@@ -6,6 +6,7 @@ Tudo começa com `/api`. "Login" exige `Authorization: Bearer <token do Supabase
 |---|---|---|
 | `POST /analyze` | Calcula um modelo (`tipo`, `params`, `dados`) | Livre com limites, ou login |
 | `POST /econometria/*` | Construtor e Antitruste | Local livre; publicado, login |
+| `POST /econometria/focus`, `/ibge/busca`, `/ibge/tabela`, `/ibge/serie` (em `/econometria`) | Boletim Focus e IBGE | Local livre; publicado, login |
 | `POST /credito/*` | Risco de Crédito | Local livre; publicado, login |
 | `GET /analyses` | Lista das análises salvas, sem os dados | Login |
 | `GET, PUT, PATCH, DELETE /analysis/:id` | Abre, atualiza, renomeia ou apaga | Login |

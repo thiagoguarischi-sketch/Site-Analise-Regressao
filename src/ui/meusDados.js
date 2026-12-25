@@ -5,6 +5,8 @@ import { refreshBase } from './reusar.js';
 import { sgsSource, chooseXY, hasBase, pasteTable, preset, shareTable, twoLevels, use } from './base.js';
 import { drawRaioX, initRaioX, isDate, isId } from './raiox.js';
 import { drawPreparar, initPreparar } from './preparar.js';
+import { bodyFocus, bodyIbge, DO_FONTES, fontesChange, fontesClick, fontesKey } from './fontes.js';
+import { drawEstudar, initEstudar } from './estudar.js';
 import { openBuilder } from './corrigir.js';
 import { showToast } from './notifications.js';
 import { yfGetLoadedSeries } from './yahooFinance.js';
@@ -18,7 +20,7 @@ const $ = s => root().querySelector(s);
 const br = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 const now = new Date();
 const st = { tab: 'arquivo', text: '', url: '', codes: '4390, 433', from: `01/01/${now.getFullYear() - 5}`, to: br(now), agg: 'mean', price: 'close', off: {}, x: '', y: '', epoch: -1 };
-const TABS = () => [['arquivo', L('Arquivo', 'File')], ['colar', L('Colar', 'Paste')], ['bcb', L('Banco Central', 'Central Bank')], ['mercado', L('Mercado', 'Market')], ['link', 'Link']];
+const TABS = () => [['arquivo', L('Arquivo', 'File')], ['colar', L('Colar', 'Paste')], ['bcb', L('Banco Central', 'Central Bank')], ['focus', L('Boletim Focus', 'Focus survey')], ['ibge', 'IBGE'], ['mercado', L('Mercado', 'Market')], ['link', 'Link']];
 const MODELS = () => [['nova', 'Linear'], ['multipla', L('Múltipla', 'Multiple')], ['logistica', L('Logística', 'Logistic')], ['polinomial', L('Polinomial', 'Polynomial')], ['serie', L('Série temporal', 'Time series')], ['quantilica', L('Quantílica', 'Quantile')], ['regularizada', 'Ridge/Lasso'], ['comparar', L('Comparar modelos', 'Compare models')], ['construtor', L('Construtor', 'Builder')]];
 const label = c => S.labels?.[c] || c;
 const opt = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -38,6 +40,7 @@ const BODY = {
     <div class="base-fields"><label class="base-f"><span>${L('Preço das ações', 'Stock price')}</span><select data-k="price">${opt([['close', L('Fechamento', 'Close')], ['adjclose', L('Fechamento ajustado', 'Adjusted close')], ['open', L('Abertura', 'Open')], ['volume', 'Volume']], st.price)}</select></label>${aggField()}</div>${addButtons('market')}<div class="base-row">${open}</div>`; },
   link: () => `<label class="base-f base-wide"><span>${L('Endereço de um CSV público ou de uma planilha Google aberta a quem tem o link', 'Address of a public CSV or a Google Sheet shared by link')}</span><input type="url" data-k="url" value="${esc(st.url)}" placeholder="https://"></label><div class="base-row"><button type="button" class="btn-primary" data-do="link">${L('Carregar', 'Load')}</button></div>`,
 };
+Object.assign(BODY, { focus: () => bodyFocus(st, addButtons, aggField), ibge: () => bodyIbge(addButtons, aggField) });
 const codes = () => [...new Set(st.codes.split(/[\s,;]+/).filter(Boolean))];
 
 async function load(rows, name) { if (shareTable(rows, name)) render(); }
@@ -59,6 +62,7 @@ const DO = {
     showToast(joinSeries(got, { agg: st.agg, add }), 'ok');
   },
 };
+Object.assign(DO, DO_FONTES(st));
 async function openFile(f) { if (f) await load(await readTable(f), f.name); }
 async function run(f) { try { await f(); } catch (e) { showToast(e.message, 'err'); } }
 
@@ -136,12 +140,13 @@ function openModel(m) {
 export function render() {
   const r = root(); if (!r) return;
   drawRaioX(null);
-  r.innerHTML = `${baseCard()}<div id="md-raiox"></div><div id="md-prep"></div><div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
+  r.innerHTML = `${baseCard()}<div id="md-raiox"></div><div id="md-prep"></div><div id="md-est"></div><div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
     <p class="base-msg" style="margin:0 0 12px">${L('Uma base só, para todos os modelos, o comparador e o Construtor.', 'A single dataset for every model, the comparison and the Builder.')}</p>
     <div class="base-x md-tabs" role="tablist">${TABS().map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === st.tab}" class="base-chip${k === st.tab ? ' on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="md-body" role="tabpanel">${BODY[st.tab]()}</div></div>`;
   drawRaioX(document.getElementById('md-raiox'));
   drawPreparar(document.getElementById('md-prep'));
+  drawEstudar(document.getElementById('md-est'));
 }
 const isOpen = () => document.getElementById('panel-importar').classList.contains('active');
 export function openMeusDados(tab) { if (tab) st.tab = tab; window.switchTab('importar', document.getElementById('btn-dados')); scrollTo(0, 0); }
@@ -152,6 +157,7 @@ export function initMeusDados() {
   r.addEventListener('change', e => { if (['x', 'y'].includes(e.target.dataset.k)) render(); });
   r.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.fonte) { b.disabled = true; run(() => fontesClick(d)).finally(() => { b.disabled = false; render(); }); return; }
     if (d.tab) { st.tab = d.tab; render(); r.querySelector(`[data-tab="${d.tab}"]`).focus(); }
     else if (d.code) { const l = codes(); st.codes = (l.includes(d.code) ? l.filter(c => c !== d.code) : [...l, d.code]).join(', '); render(); }
     else if (d.asset) { st.off[d.asset] = !st.off[d.asset]; render(); }
@@ -162,7 +168,9 @@ export function initMeusDados() {
     else if (d.do === 'clear') { const undo = resetTable(); showToast(L('Base retirada.', 'Dataset removed.'), 'info', { label: L('Desfazer', 'Undo'), run: undo }); }
     else if (d.do) { const [src, how] = d.do.split('-'); b.disabled = !!how; run(() => DO[src](how === 'add')).finally(() => { b.disabled = false; }); }
   });
-  initPreparar(r);
+  initPreparar(r); initEstudar(r);
+  r.addEventListener('keydown', e => fontesKey(e));
+  r.addEventListener('change', e => { if (fontesChange(e, st)) render(); });
   initRaioX(r, (x, y) => { st.x = x; st.y = y; openModel('nova'); });
   const over = on => e => { if (!e.target.closest('.md-drop')) return; e.preventDefault(); e.target.closest('.md-drop').classList.toggle('drag-over', on); };
   r.addEventListener('dragover', over(true)); r.addEventListener('dragleave', over(false));
