@@ -116,6 +116,7 @@ export function lgClearRows() {
   document.getElementById('lg-data-rows').innerHTML = '';
   lgInitRows();
   document.getElementById('lg-results').style.display = 'none';
+  document.getElementById('lg-btn-save').style.display = 'none';
   lgLastResult = null;
 }
 

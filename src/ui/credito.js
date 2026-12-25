@@ -10,7 +10,7 @@ import { askLogin, db, loginThen } from '../services/supabaseService.js';
 import { callAI, aiLoadingHTML, aiResultHTML, aiFallbackHTML } from '../services/authService.js';
 import { note } from './conclusaoEco.js';
 import { showToast } from './notifications.js';
-import { esc } from '../core/utils.js';
+import { L, esc } from '../core/utils.js';
 import { gridColor } from '../charts/baseChart.js';
 import { parseDelimited, readText, numReader, isMiss, toNum, download } from './econometria.js';
 import { scoreSection, scoreSummary, scoreRequest, scoreParams, scoreDefaults, drawScoreCharts, simulateScore, scoreSheets, stripScore } from './scorecard.js';
@@ -174,9 +174,17 @@ function showSub(name) {
 }
 function clearResults() { runId++; S.res = null; S.sc = null; S.el = null; S.cap = null; S.st = null; S.np = null; $('#cr-str').innerHTML = empty; $('#cr-new').innerHTML = empty; $('#cr-rep').innerHTML = empty; $('#cr-loss').innerHTML = empty; $('#cr-cap').innerHTML = empty; $('#cr-pd').innerHTML = empty; $('#cr-val').innerHTML = empty; $('#cr-score').innerHTML = empty; killCharts(); }
 
+const CLEAR = '<button class="btn-ghost" data-act="clear" style="margin-left:auto">Limpar dados</button>';
+// Volta ao começo: sem clientes, sem modelo e sem relatório. O nome de quem assina fica
+function clearAll() {
+  if (S.res && !confirm(L('Isto apaga a base e o modelo da tela. Continuar?', 'This clears the dataset and the model from the screen. Continue?'))) return;
+  Object.assign(S, { cols: [], n: 0, demo: false, sba: false, name: '' }); savedLoss = null; elCfg = null; scCfg = scoreDefaults(); capCfg = capDefaults(); stCfg = stressDefaults(); rep = { ...repDefaults(), author: rep.author };
+  Object.assign(cfg, { target: '', event: '', id: '', vars: new Set(), dateCol: '', cut: null }); if (cfg.testFrac === 'periodo') cfg.testFrac = 0.3;
+  clearResults(); $('#cr-info').innerHTML = ''; $('#cr-config').innerHTML = ''; forgetOpen('risco_credito'); showToast('Dados apagados da tela.', 'ok');
+}
 function renderData() {
   $('#cr-info').innerHTML = `
-    <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}${S.sba ? '<span class="eco-badge num">dados reais</span>' : ''}</div>${S.sba ? SBA_NOTE : ''}
+    <div class="eco-row" style="margin:12px 0 6px;font-size:13px"><b>${int(S.n)} clientes, ${S.cols.length} colunas</b>${S.demo ? '<span class="eco-badge cat">dados fictícios</span>' : ''}${S.sba ? '<span class="eco-badge num">dados reais</span>' : ''}${CLEAR}</div>${S.sba ? SBA_NOTE : ''}
     <div class="eco-scroll" style="max-height:220px"><table class="eco-tbl"><thead><tr>${S.cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead>
     <tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${S.cols.map((c) => `<td>${c.values[i] === null ? '–' : esc(c.type === 'num' ? c.values[i].toLocaleString(document.documentElement.lang || 'pt-BR') : c.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   renderConfig();
@@ -615,7 +623,7 @@ export function loadCreditAnalysis(a) {
       if (done && sl) { elCfg = keep; renderLoss(); done = await runLoss(keep); if (done && sk) await runCap(capCfg); if (done && ss) { renderStress(); await runStress(); } }
     });
   } else if (d.train && arr(d.coef).length && arr(d.spec).length) {
-    S.cols = []; S.n = 0; $('#cr-info').innerHTML = '<div class="eco-note">Modelo salvo sem a base de clientes.</div>'; $('#cr-config').innerHTML = '';
+    S.cols = []; S.n = 0; $('#cr-info').innerHTML = `<div class="eco-row" style="margin-top:12px"><span class="eco-note" style="margin:0">Modelo salvo sem a base de clientes.</span>${CLEAR}</div>`; $('#cr-config').innerHTML = '';
     clearResults(); S.res = { ...summaryOf(d), warnings: arr(d.warnings), fit: d.fit || {} }; S.sc = d.scorecard && typeof d.scorecard === 'object' && Array.isArray(d.scorecard.vars) ? d.scorecard : null; S.el = d.loss && typeof d.loss === 'object' && d.loss.total ? d.loss : null; elCfg = lossDefaults([], (d.loss || {}).cfg); savedLoss = (d.loss || {}).cfg || null; S.cap = S.el && d.capital && d.capital.formula ? d.capital : null; renderResults(); if (S.el && d.stress && d.stress.base && Array.isArray(d.stress.scenarios)) { S.st = d.stress; renderStress(); } showSub('pd');
   } else throw new Error('Análise de crédito incompleta.');
 }
@@ -628,7 +636,7 @@ function mount() {
   h.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sub) showSub(b.dataset.sub);
-    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), sba: () => load(loadSba), run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), st: runStress, 'st-bcb': () => loadStress((c) => bcbTable(fetchSgs, c)), 'st-us': () => loadStress(loadUs), 'st-file': () => $('#st-file').click(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'rep-print': printRep, 'rep-html': saveRepHtml, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
+    ({ file: () => $('#cr-file').click(), example: () => load(() => setTable(exampleRows(), true)), sba: () => load(loadSba), clear: clearAll, run, ai: runAI, save: () => save(null, b), xlsx: exportXlsx, csv: exportCsv, score: () => runScore(), loss: () => runLoss(), cap: () => runCap(), st: runStress, 'st-bcb': () => loadStress((c) => bcbTable(fetchSgs, c)), 'st-us': () => loadStress(loadUs), 'st-file': () => $('#st-file').click(), 'np-file': () => $('#np-file').click(), 'np-example': () => loadNew(exampleNew), 'np-run': runNew, 'rep-print': printRep, 'rep-html': saveRepHtml, 'np-xlsx': exportNewXlsx, 'np-csv': () => saveCsv('carteira_nova.csv', newRows(S.np).map((l) => l.map(safeCell))), 'score-auto': () => runScore({ ...scCfg, cuts: [], ratingCuts: [] }) }[b.dataset.act] || (() => {}))();
   });
   h.addEventListener('change', (e) => {
     const t = e.target;

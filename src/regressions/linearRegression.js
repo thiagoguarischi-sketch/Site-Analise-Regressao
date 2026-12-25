@@ -648,6 +648,7 @@ export function mClearRows() {
   document.getElementById('m-data-rows').innerHTML = '';
   mInitRows();
   document.getElementById('m-results').style.display = 'none';
+  document.getElementById('m-btn-save').style.display = 'none';
   mLastResult = null;
 }
 

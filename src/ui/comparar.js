@@ -24,6 +24,13 @@ export async function runCompare({ Xs, Y, names, yName, note }) {
   showToast(L('Comparação pronta.', 'Comparison ready.'), 'ok');
 }
 
+// Tira o placar da tela. Devolve como trazê-lo de volta
+export function hideCompare() {
+  const old = last, show = on => { $('cmp-empty').style.display = on ? 'none' : ''; $('cmp-results').style.display = on ? 'block' : 'none'; };
+  last = null; show(false);
+  return () => { if (old) { last = old; show(true); render(); } };
+}
+
 function render() {
   const { models, names } = last, ok = models.filter(m => !m.failed), off = models.filter(m => m.failed), v = (x, d) => (x == null ? '—' : fmt(x, d));
   plainCard('comparar', last, 'cmp-results');

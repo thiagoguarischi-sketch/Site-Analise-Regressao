@@ -2520,6 +2520,8 @@ export const D = {
   'Usar': 'Use',
   'Usar Poisson': 'Use Poisson',
   'Usar base fictícia': 'Use fictitious dataset',
+  'Limpar dados': 'Clear data',
+  'Dados apagados da tela.': 'Data cleared from the screen.',
   'Usar base real (SBA, EUA)': 'Use real dataset (SBA, US)',
   'Usar carteira fictícia': 'Use fictitious portfolio',
   'Usar exemplo': 'Use example',

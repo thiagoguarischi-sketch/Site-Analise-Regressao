@@ -79,6 +79,10 @@ function drop(panel) {
   if (isSide(p)) { if (resultCards(panel).length) { stale(p, true); return; } side(panel, false); }
   p.classList.remove('has-res', 'folded'); floatBar();
 }
+function wipe(panel) {
+  const p = panel === 'serie' && $('st-var-data-card').style.display !== 'none' ? 'var' : PRE[panel].slice(0, -1);
+  window[p ? `${p}ClearRows` : 'clearRows'](); scrollTo(0, 0);
+}
 function floatBar() {
   const panel = active(), p = PRE[panel] !== undefined && $(`panel-${panel}`), bar = p && p.classList.contains('has-res') && p.querySelector(':scope > .res-bar');
   $('res-float').classList.toggle('on', !!bar && bar.getBoundingClientRect().bottom < 0);
@@ -165,7 +169,7 @@ export function initFluxo() {
 .goal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}.goal{background:var(--bg2);border:1px solid var(--brd2);border-radius:var(--r-card);display:flex;flex-direction:column;transition:border-color .15s}.goal:hover,.goal:focus-within{border-color:var(--x)}
 .goal-go{display:flex;gap:12px;align-items:flex-start;text-align:left;background:none;border:0;padding:16px;color:var(--txt);font-family:inherit;cursor:pointer;flex:1;border-radius:inherit}.goal-i{font-size:22px;line-height:1.1}.goal-go b{display:block;font-size:14px;line-height:1.35}.goal-go small{display:block;margin-top:4px;font-size:12.5px;line-height:1.4;color:var(--txt2)}
 .goal-ex{align-self:flex-start;margin:0 0 12px 50px;padding:4px 0;background:none;border:0;color:var(--x);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.panel:not(.has-res)>.res-bar{display:none}.panel.folded>.in-card,.panel.folded>.base-bar{display:none!important}
+.panel:not(.has-res)>.res-bar,.panel:not(.has-res) .run-clear{display:none}.panel.folded>.in-card,.panel.folded>.base-bar{display:none!important}
 .res-bar{padding:14px 18px}.res-what{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px;color:var(--txt);margin-bottom:10px;overflow-wrap:anywhere}.res-what span{font-size:12.5px;color:var(--txt2)}
 .res-nav{display:flex;gap:6px;flex-wrap:wrap}.res-nav button{background:var(--bg3);border:1px solid var(--brd2);border-radius:16px;color:var(--txt);font-family:inherit;font-size:12.5px;padding:7px 13px;cursor:pointer;white-space:nowrap}.res-nav button:hover{border-color:var(--x)}.res-nav .res-edit{background:rgba(124,131,253,.18);border-color:var(--x)}
 #res-float{position:fixed;top:8px;left:50%;transform:translate(-50%,-70px);z-index:95;max-width:calc(100vw - 16px);background:var(--bg2);border:1px solid var(--brd2);border-radius:22px;padding:5px;box-shadow:0 8px 28px rgba(0,0,0,.35);transition:transform .2s;visibility:hidden}#res-float.on{transform:translate(-50%,0);visibility:visible}
@@ -178,7 +182,9 @@ export function initFluxo() {
   const f = document.createElement('div'); f.id = 'res-float'; document.body.appendChild(f); f.addEventListener('click', onBar);
   for (const panel of Object.keys(PRE)) {
     for (const c of $(`panel-${panel}`).children) { if (c === runCard(panel)) break; if (c.matches('.card:not(.base-bar)')) c.classList.add('in-card'); }
-    $(`panel-${panel}`).addEventListener('click', e => { if (e.target.closest('[data-again]')) window[RUN[panel]](); else if (e.target.closest('.res-bar')) onBar(e); else if (e.target.closest('.mode-btn') && $(`panel-${panel}`).classList.contains('has-res')) drawBar(panel); });
+    $(`panel-${panel}`).addEventListener('click', e => { if (e.target.closest('[data-again]')) window[RUN[panel]](); else if (e.target.closest('[data-clear]')) wipe(panel); else if (e.target.closest('.res-bar')) onBar(e); else if (e.target.closest('.mode-btn') && $(`panel-${panel}`).classList.contains('has-res')) drawBar(panel); });
+    // com o resultado na tela os dados ficam recolhidos: o "Limpar" vem para o lado do "Gerar análise"
+    runCard(panel).querySelector('.btn-primary').insertAdjacentHTML('afterend', `<button type="button" class="btn-ghost run-clear" data-clear>${L('Limpar dados', 'Clear data')}</button>`);
     // tabela refeita (limpar, exemplo, importação): o resultado antigo não vale e os dados precisam aparecer
     for (const [id] of TABLES[panel]) new MutationObserver(() => drop(panel)).observe($(id), { childList: true });
   }
@@ -188,7 +194,7 @@ export function initFluxo() {
   ['slope:result', 'slope:opts', 'change'].forEach(ev => document.addEventListener(ev, showOpts));
   addEventListener('scroll', floatBar, { passive: true });
   const sw = window.switchTab; window.switchTab = (...a) => { const r = sw(...a); showOpts(); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); floatBar(); return r; };
-  const lang = () => { renderGoals(); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); };
+  const lang = () => { renderGoals(); document.querySelectorAll('.run-clear').forEach(b => { b.textContent = L('Limpar dados', 'Clear data'); }); if ($(`panel-${active()}`)?.classList.contains('has-res')) drawBar(active()); };
   window.fluxoRerender = () => { lang(); showOpts(); };
 
   const cleared = () => L('Tabela limpa.', 'Table cleared.'), sample = () => L('Exemplo carregado no lugar dos seus dados.', 'Example loaded in place of your data.');

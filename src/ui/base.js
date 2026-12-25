@@ -1,10 +1,10 @@
 // Uma base para todos os modelos: a mesma do Construtor (slopeEco.S). Cada regressão ganha uma barra para escolher as
 // colunas e preencher a tabela. Também cuida do colar do Excel direto nas tabelas.
 import { forgetOpen } from './salvar.js';
-import { S, setTable, readTable, undoData, seriesName } from './econometria.js';
+import { S, setTable, readTable, undoData, resetTable, seriesName } from './econometria.js';
 import { TABLES, fillRows } from './rascunho.js';
 import { refreshBase } from './reusar.js';
-import { runCompare } from './comparar.js';
+import { hideCompare, runCompare } from './comparar.js';
 import { showToast } from './notifications.js';
 import { columnNumber } from '../core/validation.js';
 import { esc, L } from '../core/utils.js';
@@ -86,7 +86,7 @@ export function renderBase(panel) {
     ${field(L('Valores extremos', 'Extreme values'), sel('out', [['keep', L('Manter', 'Keep')], ['cap', L('Trazer até o limite', 'Bring to the limit')], ['drop', L('Tirar a linha', 'Remove the row')]]))}</div><div class="base-info" data-info></div></details>`;
   bar.innerHTML = `<div class="base-top"><b>${L('Base', 'Dataset')}: ${esc(S.fileName || L('dados do Construtor', 'Builder data'))}</b><span>${S.n.toLocaleString(document.documentElement.lang)} ${L('linhas', 'rows')} × ${S.cols.length} ${L('colunas', 'columns')}</span></div>
     ${msg ? `<div class="base-msg">${msg}</div>` : `<div class="base-fields">${f}</div>${care}`}
-    <div class="base-row">${msg ? '' : `<button type="button" class="btn-primary" data-b="use">${panel === 'comparar' ? L('Comparar modelos', 'Compare models') : L('Preencher tabela', 'Fill table')}</button>`}${sgsSource() ? `<button type="button" class="btn-ghost" data-b="fresh">${L('Atualizar séries', 'Update series')}</button>` : ''}${load}</div>${paste}`;
+    <div class="base-row">${msg ? '' : `<button type="button" class="btn-primary" data-b="use">${panel === 'comparar' ? L('Comparar modelos', 'Compare models') : L('Preencher tabela', 'Fill table')}</button>`}${sgsSource() ? `<button type="button" class="btn-ghost" data-b="fresh">${L('Atualizar séries', 'Update series')}</button>` : ''}${load}${panel === 'comparar' ? `<button type="button" class="btn-ghost" data-b="clear">${L('Limpar dados', 'Clear data')}</button>` : ''}</div>${paste}`;
   info(bar);
 }
 // Quantos vazios e extremos há nas colunas escolhidas, e o cuidado que a opção pede
@@ -125,6 +125,9 @@ async function onClick(e) {
   } else if (k === 'paste') {
     if (pasteTable(bar.querySelector('textarea').value)) { bar.querySelector('.base-paste').open = false; renderBase(panel); }
   } else if (k === 'fresh') { t.disabled = true; refreshBase().finally(() => { t.disabled = false; });
+  } else if (k === 'clear') {
+    const undo = resetTable(), back = hideCompare(); renderBase(panel);
+    showToast(L('Base retirada.', 'Dataset removed.'), 'info', undo && { label: L('Desfazer', 'Undo'), run: () => { undo(); back(); renderBase(panel); } });
   } else if (k === 'more') { window.openMeusDados();
   } else if (k === 'use') { if (panel === 'comparar') compare(t); else use(panel); }
 }
