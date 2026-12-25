@@ -666,7 +666,7 @@ function joinSeries(got, { agg = 'mean', add = true } = {}) {
   S.fileName = S.sgs.every((n) => /_\d{1,6}$/.test(n)) ? `Banco Central, SGS ${S.sgs.map((n) => n.split('_').pop()).join(', ')}` : S.sgs.join(', ').slice(0, 60);
   document.dispatchEvent(new Event('slope:base'));
   const e = isEn(), how = (e ? { mean: 'average', last: 'last value', sum: 'sum' } : { mean: 'média', last: 'último valor', sum: 'soma' })[agg], per = (e ? { s: 'week', m: 'month', t: 'quarter', a: 'year' } : { s: 'semana', m: 'mês', t: 'trimestre', a: 'ano' })[m.freq], red = m.reduced.join(', ');
-  return e ? `${all.length} series in the dataset, ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`;
+  return e ? `${all.length} series in the dataset, ready for the models. ${num(S.n)} rows.${red ? ` ${red}: ${how} per ${per}.` : ''}` : `${all.length} série(s) na base, prontas para os modelos. ${num(S.n)} linhas.${red ? ` ${red}: ${how} por ${per}.` : ''}`;
 }
 // Coluna calculada fora do Construtor (preparar.js): entra como dado comum
 function addColumn(name, label, values) {

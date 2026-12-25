@@ -4,6 +4,7 @@
 // Risco de Crédito fica de fora: a base pode ter dados sensíveis de clientes.
 
 import { ecoDraft, restoreEco } from './econometria.js';
+import { autoState, restoreAuto } from './base.js';
 import { inDemo } from '../services/supabaseService.js';
 
 export const DRAFT_KEY = 'slope_rascunho_v1', ECO_KEY = 'slope_rascunho_eco_v1';
@@ -43,6 +44,7 @@ export function saveDraft(uid, demo) {
     rrx: window.rrGetExtras(),
     rr: ['ridge', 'lasso', 'both'].find(t => $(`rr-btn-${t}`).classList.contains('active')),
   };
+  d.auto = autoState();
   d.panel = document.querySelector('.panel.active')?.id.replace('panel-', '');
   d.anti = !!$('seg-antitruste')?.classList.contains('on');
   put(chave(DRAFT_KEY), d);
@@ -80,7 +82,7 @@ export function restoreDraft(d) {
   let eco = null, had = false;
   try { eco = JSON.parse(sessionStorage.getItem(chave(ECO_KEY))); } catch (_) { /* sem rascunho */ }
   if (eco) { try { had = restoreEco(eco); } catch (e) { console.warn('rascunho do Construtor:', e); } }
-  const models = restoreModels(d);
+  const models = restoreModels(d); restoreAuto(d.auto);
   return eco?.big ? 'big' : models || had;
 }
 function restoreModels(d) {

@@ -1,6 +1,7 @@
 // Fluxo das sete regressões: início por objetivo, dados recolhidos depois do cálculo, atalhos do resultado e desfazer.
 import { TABLES, fillRows } from './rascunho.js';
 import { showToast } from './notifications.js';
+import { stampPanel } from './base.js';
 import { fits, isSide, onWidth, remember, setSide, stale, wants } from './lado.js';
 import { esc, L } from '../core/utils.js';
 
@@ -201,7 +202,8 @@ export function initFluxo() {
   keepRows('m', 'multipla'); keepRows('lg', 'logistica');
   for (const [p, panel] of [['', 'nova'], ['m', 'multipla'], ['lg', 'logistica'], ['po', 'polinomial'], ['st', 'serie'], ['var', 'serie'], ['qr', 'quantilica'], ['rr', 'regularizada']]) {
     undoable(p ? `${p}ClearRows` : 'clearRows', panel, cleared);
-    undoable(p ? `${p}LoadExample` : 'loadExample', panel, sample);
+    const ex = p ? `${p}LoadExample` : 'loadExample', load = window[ex]; window[ex] = () => { load(); stampPanel(panel); }; // exemplo não é dado da pessoa: uma base nova pode ocupar o lugar
+    undoable(ex, panel, sample);
   }
   undoable('varRemoveVariable', 'serie', () => L('Variável removida.', 'Variable removed.'));
   undoable('rrRemoveVar', 'regularizada', () => L('Variável removida.', 'Variable removed.'));

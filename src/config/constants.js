@@ -21,7 +21,7 @@ export const AI_ENABLED        = false;
 export const AI_EDGE_URL       = SUPABASE_URL + '/functions/v1/ai-insight';
 
 // Vai no relato de problema: atualize a cada entrega
-export const APP_VERSION = '2026.12.25.3';
+export const APP_VERSION = '2026.12.25.4';
 
 export const STORAGE_KEY = (uid) => `rl_analyses_${uid}`;
 export const SESSION_KEY = 'rl_session_v4';
