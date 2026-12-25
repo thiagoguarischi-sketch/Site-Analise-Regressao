@@ -33,7 +33,7 @@ Os cálculos são escritos em JavaScript, sem biblioteca estatística. Por isso,
 - **R:** `lm`, `glm`, `fixest`, `plm`, `AER`, `quantreg` e outros.
 - **Python:** `statsmodels`, `scikit-learn`, `linearmodels`, `pyblp` e outros.
 
-São 28 testes, que rodam no GitHub Actions a cada mudança nos cálculos. Alguns métodos foram conferidos só em dados simulados. A aba **Validação**, no Construtor, mostra o que foi comparado, a precisão e os limites de cada método.
+São 29 testes, que rodam no GitHub Actions a cada mudança nos cálculos. Alguns métodos foram conferidos só em dados simulados. A aba **Validação**, no Construtor, mostra o que foi comparado, a precisão e os limites de cada método.
 
 ## Como funciona
 

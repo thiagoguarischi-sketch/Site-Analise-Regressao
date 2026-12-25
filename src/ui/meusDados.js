@@ -2,14 +2,15 @@
 // que as regressões, o comparador e o Construtor usam. O texto do link sai do navegador direto para o endereço informado.
 import { S, SGS, fetchSgs, joinSeries, readTable, resetTable, seriesName } from './econometria.js';
 import { refreshBase } from './reusar.js';
-import { sgsSource, chooseXY, hasBase, pasteTable, shareTable, use } from './base.js';
+import { sgsSource, chooseXY, hasBase, pasteTable, preset, shareTable, twoLevels, use } from './base.js';
+import { drawRaioX, initRaioX, isDate, isId } from './raiox.js';
+import { openBuilder } from './corrigir.js';
 import { showToast } from './notifications.js';
 import { yfGetLoadedSeries } from './yahooFinance.js';
 import { bcbGetLoadedSeries } from './bcbFinance.js';
 import { parseCSVText } from '../core/validation.js';
-import { isDateCol } from './datas.js';
-import { inspect } from '../core/limpeza.js';
-import { esc, fmt, L, dec } from '../core/utils.js';
+import { isPanel, suggest } from '../core/explorar.js';
+import { esc, L, dec } from '../core/utils.js';
 
 const root = () => document.getElementById('md-root');
 const $ = s => root().querySelector(s);
@@ -62,42 +63,65 @@ async function run(f) { try { await f(); } catch (e) { showToast(e.message, 'err
 
 /* ───────── base atual ───────── */
 const nums = () => S.cols.filter(c => S.types[c] === 'num');
+const two = c => S.types[c] !== 'num' && !!twoLevels(c) && !isDate(c);
+// Colunas que podem ser X: números, sem data nem código de identificação
+const pool = () => { const n = nums().filter(c => !isDate(c) && !isId(c)); return n.length > 1 ? n : nums(); };
 function pickXY() {
   if (st.epoch === S.epoch && S.cols.includes(st.x) && S.cols.includes(st.y)) return;
   st.epoch = S.epoch;
-  const date = S.cols.filter(c => isDateCol({ name: c, type: S.types[c], values: S.data[c] })), n = nums().filter(c => !date.includes(c) && !/^id$|^id_|_id$/i.test(c)), pool = n.length > 1 ? n : nums();
-  st.y = pool[pool.length - 1] || ''; st.x = pool.find(c => c !== st.y) || '';
+  const p = pool(); st.y = p[p.length - 1] || ''; st.x = p.find(c => c !== st.y) || '';
 }
-function stats() {
-  const x = [], y = []; if (!st.x || !st.y) return null;
-  S.data[st.x].forEach((v, i) => { const w = S.data[st.y][i]; if (Number.isFinite(v) && Number.isFinite(w) && v !== null && w !== null) { x.push(v); y.push(w); } });
-  if (x.length < 3) return null;
-  const mean = a => a.reduce((s, v) => s + v, 0) / a.length, mx = mean(x), my = mean(y); let a = 0, b = 0, c = 0;
-  x.forEach((v, i) => { a += (v - mx) * (y[i] - my); b += (v - mx) ** 2; c += (y[i] - my) ** 2; });
-  return { n: x.length, r: b && c ? a / Math.sqrt(b * c) : null, out: inspect(S.data[st.y]).outliers, binary: new Set(y).size === 2 && y.every(v => v === 0 || v === 1) };
+// Unidade e tempo de uma base em painel, pelo nome da coluna e pela repetição
+function panelOf() {
+  const time = S.cols.find(c => isDate(c) || /^(ano|year|data|date|m[eê]s|month|trimestre|quarter|semana|week|per[ií]odo|period)$/i.test(c));
+  const id = time && S.cols.find(c => c !== time && c !== st.y && (S.types[c] === 'cat' || isId(c)) && isPanel(S.data[c], S.data[time]));
+  return id ? { id, time } : null;
 }
-function hints(s) {
-  const others = nums().length, h = [], date = S.cols.some(c => isDateCol({ name: c, type: S.types[c], values: S.data[c] }) && new Set(S.data[c]).size === S.n);
-  if (s.binary) h.push(['logistica', L('Y só tem 0 e 1.', 'Y has only 0 and 1.')]);
-  else {
-    if (date) h.push(['serie', L('Há uma data por linha. Dá para projetar os próximos períodos.', 'There is one date per row. You can forecast the next periods.')]);
-    if (others > 2) h.push(['comparar', L('Há mais de um X possível. Veja qual modelo prevê melhor.', 'There is more than one possible X. See which model predicts best.')]);
-    if (s.r !== null) h.push(Math.abs(s.r) >= 0.5 ? ['nova', L(`X e Y andam juntos (r = ${dec(s.r.toFixed(2))}).`, `X and Y move together (r = ${dec(s.r.toFixed(2))}).`)] : ['polinomial', L(`Relação em linha reta fraca (r = ${dec(s.r.toFixed(2))}). Veja se há curva.`, `Weak straight-line relationship (r = ${dec(s.r.toFixed(2))}). Check for a curve.`)]);
-    if (s.out > 0.05 * s.n) h.push(['quantilica', L(`${s.out} valores extremos em Y. A quantílica sofre menos com eles.`, `${s.out} extreme values in Y. Quantile regression is less affected.`)]);
-  }
-  return h.slice(0, 3);
+let tip = null; // última sugestão, com as colunas que ela usa
+const PLUS = () => ({ painel: L('Painel com efeitos fixos', 'Fixed-effects panel'), poisson: L('Contagem (Poisson)', 'Count (Poisson)') });
+function hints() {
+  if (!st.y) return '';
+  const panel = panelOf(), xs = pool().filter(c => c !== st.y && c !== panel?.id && c !== panel?.time), date = S.cols.find(c => isDate(c)), key = [st.x, st.y, S.epoch, S.rev].join('|');
+  if (tip?.key !== key) tip = { key, xs, panel, list: suggest({ y: S.data[st.y], two: two(st.y), xs: xs.map(c => S.data[c]), x: xs.includes(st.x) ? S.data[st.x] : null, panel, dated: !!date && new Set(S.data[date]).size === S.n }) };
+  const say = v => esc(label(v)), r = v => dec(v.toFixed(2)), name = { ...Object.fromEntries(MODELS()), ...PLUS() };
+  const why = {
+    constante: () => L('Y tem o mesmo valor em todas as linhas. Escolha outra coluna.', 'Y has the same value in every row. Choose another column.'),
+    dois: () => L(`${say(st.y)} só tem dois valores: o modelo estima a chance de um deles.`, `${say(st.y)} has only two values: the model estimates the chance of one of them.`),
+    painel: () => L(`Cada ${say(tip.panel.id)} aparece em várias datas. O painel compara cada uma com ela mesma ao longo do tempo.`, `Each ${say(tip.panel.id)} appears on several dates. A panel compares each one with itself over time.`),
+    contagem: () => L(`${say(st.y)} parece contagem: inteiros, sem negativos e com zeros.`, `${say(st.y)} looks like a count: integers, no negatives, with zeros.`),
+    parecidos: o => L(`${say(tip.xs[o.i])} e ${say(tip.xs[o.j])} dizem quase o mesmo (r = ${r(o.r)}). O Ridge lida melhor com isso.`, `${say(tip.xs[o.i])} and ${say(tip.xs[o.j])} say almost the same (r = ${r(o.r)}). Ridge handles this better.`),
+    varios: o => L(`Há ${o.k} colunas que podem explicar ${say(st.y)}. A múltipla separa o papel de cada uma.`, `There are ${o.k} columns that may explain ${say(st.y)}. Multiple regression separates the role of each.`),
+    datas: () => L('Há uma data por linha. Para projetar os próximos períodos.', 'There is one date per row. To forecast the next periods.'),
+    curva: o => L(`${say(st.y)} e ${say(st.x)} parecem fazer uma curva: ela explica ${dec((100 * o.partial).toFixed(0))}% do que a reta deixa de fora.`, `${say(st.y)} and ${say(st.x)} seem to follow a curve: it explains ${dec((100 * o.partial).toFixed(0))}% of what the line leaves out.`),
+    reta: o => L(`Um X e um Y numéricos (r = ${r(o.r)}). A reta é o ponto de partida.`, `One numeric X and Y (r = ${r(o.r)}). A line is the starting point.`),
+    extremos: o => L(`${o.q} valores extremos em ${say(st.y)}. A quantílica sofre menos com eles.`, `${o.q} extreme values in ${say(st.y)}. Quantile regression is less affected.`),
+    comparar: () => L('Para saber qual prevê melhor em linhas que o modelo não viu.', 'To find out which predicts best on rows the model has not seen.'),
+  };
+  if (!tip.list.length) return '';
+  const row = (o, main) => `<div class="md-hint${main ? ' md-main' : ''}"><span>${main && o.model ? `<b>${name[o.model]}.</b> ` : ''}${why[o.why](o)}</span>${o.model ? `<button type="button" class="${main ? 'btn-primary' : 'btn-ghost'}" data-tip="${o.model}">${main ? L('Usar este modelo', 'Use this model') : esc(name[o.model])} →</button>` : ''}</div>`;
+  const [first, ...rest] = tip.list;
+  return `<div class="md-lab">${L('Modelo sugerido', 'Suggested model')}</div>${row(first, true)}${rest.length ? `<div class="md-lab">${L('Alternativas', 'Alternatives')}</div>${rest.map(o => row(o)).join('')}` : ''}<p class="base-info">${L('Sugestão por regras simples sobre os dados. A sua pergunta decide.', 'Suggested by simple rules on the data. Your question decides.')}</p>`;
+}
+async function openTip(m) {
+  const { xs, panel } = tip, x = xs.includes(st.x) ? [st.x, ...xs.filter(c => c !== st.x)] : xs;
+  if (m === 'painel') return openBuilder({ dep: st.y, terms: x.slice(0, 8), fe: [panel.id], cluster: [panel.id], byCluster: true, id: panel.id, time: panel.time });
+  if (m === 'poisson') return openBuilder({ dep: st.y, terms: x.slice(0, 8), family: 'poisson', se: 'hc1' });
+  if (!['multipla', 'regularizada', 'comparar', 'logistica'].includes(m)) return openModel(m);
+  preset({ y: st.y, xs: x.slice(0, m === 'regularizada' ? 20 : 8), one: '' });
+  window.switchTab(m, document.querySelector(`#models-subbar .tab-btn[onclick*="'${m}'"]`));
+  if (m !== 'comparar') use(m);
 }
 function baseCard() {
   if (!hasBase()) return '';
   pickXY();
   const lang = document.documentElement.lang, show = S.cols.slice(0, 12), cell = v => (v === null || v === '' ? '<span class="md-no">—</span>' : esc(typeof v === 'number' ? v.toLocaleString(lang, { maximumFractionDigits: 6, useGrouping: false }) : v));
-  const miss = S.cols.map(c => [c, S.data[c].filter(v => v === null || v === '').length]).filter(x => x[1]), n = nums().map(c => [c, label(c)]), s = stats(), name = Object.fromEntries(MODELS());
+  const miss = S.cols.map(c => [c, S.data[c].filter(v => v === null || v === '').length]).filter(x => x[1]), n = nums().map(c => [c, label(c)]), ny = [...n, ...S.cols.filter(two).map(c => [c, label(c)])];
   return `<div class="card"><div class="card-title">🗂️ ${L('Base atual', 'Current dataset')}</div>
     <div class="base-top"><b>${esc(S.fileName || L('dados do Construtor', 'Builder data'))}</b><span>${S.n.toLocaleString(lang)} ${L('linhas', 'rows')} × ${S.cols.length} ${L('colunas', 'columns')}</span></div>
     <div class="tbl-wrap md-prev"><table class="data-table"><thead><tr>${show.map(c => `<th>${esc(label(c))}</th>`).join('')}</tr></thead><tbody>${Array.from({ length: Math.min(6, S.n) }, (_, i) => `<tr>${show.map(c => `<td>${cell(S.data[c][i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="base-info">${S.n > 6 ? L('Primeiras 6 linhas.', 'First 6 rows.') : ''} ${S.cols.length > 12 ? L('Primeiras 12 colunas.', 'First 12 columns.') : ''} ${miss.length ? `${L('Vazios', 'Missing')}: ${miss.slice(0, 6).map(([c, q]) => `${esc(label(c))} ${q}`).join(', ')}${miss.length > 6 ? '…' : ''}.` : L('Sem células vazias.', 'No empty cells.')}</p>
-    ${n.length > 1 ? `<div class="base-fields"><label class="base-f"><span>X</span><select data-k="x">${opt(n, st.x)}</select></label><label class="base-f"><span>Y (${L('o que você quer explicar', 'what you want to explain')})</span><select data-k="y">${opt(n, st.y)}</select></label></div>` : ''}
-    ${s ? hints(s).map(([m, t]) => `<div class="md-hint"><span>${t}</span><button type="button" class="btn-ghost" data-model="${m}">${esc(name[m])} →</button></div>`).join('') : ''}
+    ${n.length && ny.length > 1 ? `<div class="base-fields"><label class="base-f"><span>X</span><select data-k="x">${opt(n, st.x)}</select></label><label class="base-f"><span>Y (${L('o que você quer explicar', 'what you want to explain')})</span><select data-k="y">${opt(ny, st.y)}</select></label></div>` : ''}
+    ${hints()}
     <div class="md-lab">${L('Usar em', 'Use in')}</div><div class="base-x">${MODELS().map(([m, t]) => `<button type="button" class="base-chip" data-model="${m}">${esc(t)}</button>`).join('')}</div>
     <div class="base-row">${sgsSource() ? `<button type="button" class="btn-primary" data-do="fresh">${L('Atualizar séries', 'Update series')}</button>` : ''}<button type="button" class="btn-ghost" data-do="clear">${L('Tirar a base', 'Remove dataset')}</button></div></div>`;
 }
@@ -110,10 +134,12 @@ function openModel(m) {
 
 export function render() {
   const r = root(); if (!r) return;
-  r.innerHTML = `${baseCard()}<div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
+  drawRaioX(null);
+  r.innerHTML = `${baseCard()}<div id="md-raiox"></div><div class="card"><div class="card-title">📂 ${hasBase() ? L('Adicionar ou trocar dados', 'Add or replace data') : L('Carregue seus dados', 'Load your data')}</div>
     <p class="base-msg" style="margin:0 0 12px">${L('Uma base só, para todos os modelos, o comparador e o Construtor.', 'A single dataset for every model, the comparison and the Builder.')}</p>
     <div class="base-x md-tabs" role="tablist">${TABS().map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === st.tab}" class="base-chip${k === st.tab ? ' on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
     <div class="md-body" role="tabpanel">${BODY[st.tab]()}</div></div>`;
+  drawRaioX(document.getElementById('md-raiox'));
 }
 const isOpen = () => document.getElementById('panel-importar').classList.contains('active');
 export function openMeusDados(tab) { if (tab) st.tab = tab; window.switchTab('importar', document.getElementById('btn-dados')); scrollTo(0, 0); }
@@ -128,11 +154,13 @@ export function initMeusDados() {
     else if (d.code) { const l = codes(); st.codes = (l.includes(d.code) ? l.filter(c => c !== d.code) : [...l, d.code]).join(', '); render(); }
     else if (d.asset) { st.off[d.asset] = !st.off[d.asset]; render(); }
     else if (d.model) openModel(d.model);
+    else if (d.tip) run(() => openTip(d.tip));
     else if (d.do === 'market') window.switchTab('yahoo', document.getElementById('btn-yahoo'));
     else if (d.do === 'fresh') { b.disabled = true; refreshBase().finally(() => { b.disabled = false; }); }
     else if (d.do === 'clear') { const undo = resetTable(); showToast(L('Base retirada.', 'Dataset removed.'), 'info', { label: L('Desfazer', 'Undo'), run: undo }); }
     else if (d.do) { const [src, how] = d.do.split('-'); b.disabled = !!how; run(() => DO[src](how === 'add')).finally(() => { b.disabled = false; }); }
   });
+  initRaioX(r, (x, y) => { st.x = x; st.y = y; openModel('nova'); });
   const over = on => e => { if (!e.target.closest('.md-drop')) return; e.preventDefault(); e.target.closest('.md-drop').classList.toggle('drag-over', on); };
   r.addEventListener('dragover', over(true)); r.addEventListener('dragleave', over(false));
   r.addEventListener('drop', e => { if (e.target.closest('.md-drop')) { e.preventDefault(); run(() => openFile(e.dataTransfer.files[0])); } });

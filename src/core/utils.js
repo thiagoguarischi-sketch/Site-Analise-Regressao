@@ -38,11 +38,11 @@ export function timeOrdered(names, cols) {
   });
 }
 // Durbin-Watson: fora de uma série, a ordem das linhas é arbitrária e o valor não diz nada
-export const dwBox = (dw, ordered) => {
+export const dwBox = (dw, ordered, fix = '') => {
   const ok = dw > 1.5 && dw < 2.5;
   return `<div class="alert ${ordered ? (ok ? 'alert-ok' : 'alert-warn') : ''}"${ordered ? '' : ' style="background:var(--bg3);border:1px solid var(--brd);color:var(--txt2)"'}>
         <b>Durbin-Watson:</b> DW=${dec(dw.toFixed(4))}<br>
-        ${ordered ? window.t(ok ? 'diag-dw-ok' : 'diag-dw-fail') : L('Só vale com linhas em ordem de tempo. Nesse caso, valor longe de 2 indica autocorrelação.', 'Only valid when rows are in time order. In that case, a value far from 2 indicates autocorrelation.')}
+        ${ordered ? window.t(ok ? 'diag-dw-ok' : 'diag-dw-fail') : L('Só vale com linhas em ordem de tempo. Nesse caso, valor longe de 2 indica autocorrelação.', 'Only valid when rows are in time order. In that case, a value far from 2 indicates autocorrelation.')}${ordered && !ok ? fix : ''}
       </div>`;
 };
 // Leva a tela até o resultado recém-calculado, abaixo da barra do topo; se ele já está à vista, não mexe

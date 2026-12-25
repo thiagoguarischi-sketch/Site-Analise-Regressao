@@ -81,6 +81,9 @@
 <link rel="modulepreload" href="src/ui/historico.js">
 <link rel="modulepreload" href="src/ui/relatorioModelos.js">
 <link rel="modulepreload" href="src/regressions/linearRegression.js">
+<link rel="modulepreload" href="src/ui/corrigir.js">
+<link rel="modulepreload" href="src/ui/fluxo.js">
+<link rel="modulepreload" href="src/ui/lado.js">
 <link rel="modulepreload" href="src/services/authService.js">
 <link rel="modulepreload" href="src/ui/forms.js">
 <link rel="modulepreload" href="src/charts/scatterPlot.js">
@@ -112,12 +115,12 @@
 <link rel="modulepreload" href="src/core/validation.js">
 <link rel="modulepreload" href="src/core/limpeza.js">
 <link rel="modulepreload" href="src/ui/meusDados.js">
+<link rel="modulepreload" href="src/ui/raiox.js">
+<link rel="modulepreload" href="src/core/explorar.js">
 <link rel="modulepreload" href="src/ui/yahooFinance.js">
 <link rel="modulepreload" href="src/ui/alinhar.js">
 <link rel="modulepreload" href="src/ui/bcbFinance.js">
 <link rel="modulepreload" href="src/ui/friends.js">
-<link rel="modulepreload" href="src/ui/fluxo.js">
-<link rel="modulepreload" href="src/ui/lado.js">
 <link rel="modulepreload" href="src/ui/previsao.js">
 <link rel="modulepreload" href="src/charts/lente.js">
 <link rel="modulepreload" href="src/ui/glossario.js">
@@ -2016,6 +2019,27 @@
   .base-f textarea { background:var(--bg3); border:1px solid var(--brd2); border-radius:8px; color:var(--txt); padding:8px 10px; font-family:var(--font-mono); font-size:12px; width:100%; resize:vertical; }
   .md-prev { margin-top:12px; } .md-prev td, .md-prev th { white-space:nowrap; } .md-no { color:var(--txt3); }
   .md-hint { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; margin-top:10px; padding:10px 14px; border-left:3px solid var(--y); background:var(--bg3); border-radius:8px; font-size:13px; color:var(--txt); }
+  .md-main { border-left-width:5px; padding:14px; } .md-hint > span { flex:1 1 240px; }
+  .rx-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr)); gap:12px; }
+  .rx-card { background:var(--bg3); border:1px solid var(--brd); border-radius:12px; padding:12px; min-width:0; }
+  .rx-card h4 { margin:0; font-size:13.5px; color:var(--txt); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rx-card small, .rx-ends, .rx-card dt { color:var(--txt2); font-size:11.5px; }
+  .rx-card svg { display:block; width:100%; height:48px; margin-top:8px; border-bottom:1px solid var(--brd2); } .rx-card rect { fill:var(--x); }
+  .rx-ends { display:flex; justify-content:space-between; margin-top:3px; }
+  .rx-card dl { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; margin:8px 0 0; } .rx-card dd { margin:0; text-align:right; font-size:12.5px; color:var(--txt); overflow-wrap:anywhere; }
+  .rx-warn { margin:8px 0 0; font-size:12px; color:var(--acc2); } html.light .rx-warn { color:#8A5200; }
+  .rx-top { list-style:none; margin:8px 0 0; padding:0; font-size:12.5px; color:var(--txt); } .rx-top li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 8px; margin-bottom:7px; }
+  .rx-top span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rx-top i { grid-column:1/-1; height:4px; border-radius:2px; background:var(--x); }
+  .rx-pick { margin-top:10px; font-size:12.5px; color:var(--txt2); } .rx-pick summary { cursor:pointer; margin-bottom:8px; }
+  .rx-scroll { overflow:auto; margin-top:12px; } .rx-map { border-collapse:separate; border-spacing:3px; font-size:12px; }
+  .rx-map th { color:var(--txt2); font-weight:600; text-align:left; } .rx-map th span { display:block; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rx-map thead th span { max-width:74px; padding:0 3px; }
+  @media(max-width:600px) { .rx-grid { grid-template-columns:1fr 1fr; gap:8px; } .rx-card { padding:10px; } .rx-map tbody th span { max-width:84px; } }
+  .rx-map tbody th { position:sticky; left:0; z-index:1; background:var(--bg2); padding-right:6px; }
+  .rx-map td button { width:100%; min-width:56px; height:36px; border:1px solid transparent; border-radius:6px; color:var(--txt); font:inherit; cursor:pointer; } .rx-map td button:hover, .rx-map td button[aria-pressed=true] { border-color:var(--txt); }
+  .rx-same { text-align:center; color:var(--txt3); }
+  .rx-pair { margin-top:14px; font-size:13px; color:var(--txt); } .rx-pair p { margin:0 0 10px; }
+  .fix-box { margin:8px 0; font-size:12.5px; color:var(--txt2); } .fix-box summary { cursor:pointer; margin-bottom:6px; } .fix-tbl { overflow:auto; }
+  .cs-box.fix-wide { width:min(720px,100%); }
   .md-lab { margin:16px 0 8px; font-size:12px; color:var(--txt2); }
   /* Base comum e conclusão */
   .base-bar { padding:14px 18px; }

@@ -2,6 +2,7 @@
 // previsão, save/load Supabase e exportações Excel BI / CSV.
 
 import { plainCard } from '../ui/conclusao.js';
+import { fixBtn, fixResult, normTip, robustBox } from '../ui/corrigir.js';
 import { mean, fmt, colFmt, term, L, hideEl, fmtP, esc, rmse, mae, mape, qualLabel, sigStars, reveal, timeOrdered, dwBox, dec, fmtDot } from '../core/utils.js';
 import { tQ } from '../core/statistics.js';
 import { showToast, showCloudSaving } from '../ui/notifications.js';
@@ -36,7 +37,7 @@ const MC = {};
 // Erros robustos: o seletor vale para o próximo cálculo; trocar com um resultado na tela refaz a conta
 const seOf = id => document.getElementById(id)?.value || 'classic';
 const seName = t => (t === 'hc1' ? L('robustos (HC1)', 'robust (HC1)') : t === 'hc3' ? L('robustos (HC3)', 'robust (HC3)') : L('clássicos', 'classical'));
-const seNote = res => (res.seType ? `<div class="alert alert-ok" style="margin-top:8px"><b>${L('Erros-padrão', 'Standard errors')} ${seName(res.seType)}.</b> ${L('Valem mesmo com variância desigual. Os coeficientes e o R² não mudam.', 'Valid even with unequal variance. Coefficients and R² do not change.')}</div>` : '');
+const seNote = res => (res.seType ? `<div class="alert alert-ok" style="margin-top:8px"><b>${L('Erros-padrão', 'Standard errors')} ${seName(res.seType)}.</b> ${L('Valem mesmo com variância desigual. Os coeficientes e o R² não mudam.', 'Valid even with unequal variance. Coefficients and R² do not change.')}</div>${robustBox(res.varNames ? 'multipla' : 'nova', res)}` : '');
 // Variância desigual com erros clássicos: oferece a correção no próprio aviso
 const seTip = (res, id) => (!res.seType && !res.perfect && res.bp?.p <= 0.05 ? `<div style="margin-top:8px"><button class="btn-ghost" style="font-size:12px;padding:6px 12px" onclick="useRobust('${id}')">${L('Usar erros robustos', 'Use robust errors')}</button></div>` : '');
 export function seChanged(id) { if (id === 'reg-se' ? lastResult : mLastResult) (id === 'reg-se' ? runRegression : runMultiple)(); }
@@ -287,21 +288,22 @@ function buildDiagnostic(res) {
   document.getElementById('diag-inline-section').style.display = 'block';
 
   const { sw, bp, dw } = res;
+  fixResult('nova', () => lastResult);
 
   document.getElementById('diag-tests').innerHTML = (viewMode === 'avancado' ? curveBox(res) : '') + (res.perfect ? `<div class="alert alert-warn">${L('Ajuste exato: todos os pontos estão na linha. Testes t, F e de resíduos não se aplicam.', 'Exact fit: every point is on the line. t, F and residual tests do not apply.')}</div>` : `
     <div class="diag-grid">
       <div class="alert ${sw.p > 0.05 ? 'alert-ok' : 'alert-err'}">
         <b>Shapiro-Wilk:</b> W=${dec(sw.W.toFixed(4))}, p=${fmtP(sw.p)}<br>
-        ${sw.p > 0.05 ? window.t('diag-sw-ok') : window.t('diag-sw-fail')}
+        ${sw.p > 0.05 ? window.t('diag-sw-ok') : window.t('diag-sw-fail') + normTip(res.n)}
       </div>
       <div class="alert ${bp.p > 0.05 ? 'alert-ok' : 'alert-warn'}">
         <b>Breusch-Pagan:</b> LM=${dec(bp.stat.toFixed(4))}, p=${fmtP(bp.p)}<br>
         ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}${seTip(res, 'reg-se')}
       </div>
-      ${dwBox(dw, timeOrdered([res.labelX], [res.xs]))}
+      ${dwBox(dw, timeOrdered([res.labelX], [res.xs]), fixBtn.nw('nova'))}
       <div class="alert alert-ok">
         <b>${window.t('diag-influential-pts')}:</b> ${res.cooks_d.filter(c => c > 4 / res.n).length} ${window.t('lbl-cook-pts')}<br>
-        Leverage: ${res.hi.filter(h => h > 2 * 2 / res.n).length} ${window.t('diag-leverage-high')}
+        Leverage: ${res.hi.filter(h => h > 2 * 2 / res.n).length} ${window.t('diag-leverage-high')}${res.cooks_d.some(c => c > 4 / res.n) ? fixBtn.infl('nova') : ''}
       </div>
     </div>`);
 
@@ -829,6 +831,7 @@ function buildMultipleDiagnostic(res) {
   if (!res.sw || !res.bp || res.dw === undefined) return;
   const { sw, bp, dw, hi, resid_std, n, k, varNames, Y, yhat } = res;
   const cooks_d = (res.cooks_d || []).map(v => v ?? 0);
+  fixResult('multipla', () => mLastResult);
 
   // alertas automáticos
   const alerts = [];
@@ -839,7 +842,7 @@ function buildMultipleDiagnostic(res) {
   const nOutliers = resid_std.filter(r => Math.abs(r) > 2.5).length;
   if (nOutliers > 0) alerts.push({ type: 'alert-warn', msg: L(`⚠ ${nOutliers} outlier(s) detectado(s) (|resíduo std| > 2,5)`, `⚠ ${nOutliers} outlier(s) found (|std residual| > 2.5)`) });
   const highVIF = res.vif.filter(v => v > 10).length;
-  if (highVIF > 0) alerts.push({ type: 'alert-err', msg: L(`✗ ${highVIF} variável(is) com VIF > 10 (multicolinearidade severa)`, `✗ ${highVIF} variable(s) with VIF > 10 (severe multicollinearity)`) });
+  if (highVIF > 0) alerts.push({ type: 'alert-err', msg: L(`✗ ${highVIF} variável(is) com VIF > 10 (multicolinearidade severa)`, `✗ ${highVIF} variable(s) with VIF > 10 (severe multicollinearity)`) + fixBtn.vif('multipla') });
   const alertsEl = document.getElementById('m-diag-alerts');
   if (res.perfect) {
     alertsEl.innerHTML = '';
@@ -854,16 +857,16 @@ function buildMultipleDiagnostic(res) {
     <div class="diag-grid">
       <div class="alert ${sw.p > 0.05 ? 'alert-ok' : 'alert-err'}">
         <b>Shapiro-Wilk:</b> W=${dec(sw.W.toFixed(4))}, p=${fmtP(sw.p)}<br>
-        ${sw.p > 0.05 ? window.t('diag-sw-ok') : window.t('diag-sw-fail')}
+        ${sw.p > 0.05 ? window.t('diag-sw-ok') : window.t('diag-sw-fail') + normTip(n)}
       </div>
       <div class="alert ${bp.p > 0.05 ? 'alert-ok' : 'alert-warn'}">
         <b>Breusch-Pagan:</b> LM=${dec(bp.stat.toFixed(4))}, p=${fmtP(bp.p)}<br>
         ${bp.p > 0.05 ? window.t('diag-bp-ok') : window.t('diag-bp-fail')}${seTip(res, 'm-se')}
       </div>
-      ${dwBox(dw, ordered)}
+      ${dwBox(dw, ordered, fixBtn.nw('multipla'))}
       <div class="alert alert-ok">
         <b>${window.t('diag-influential-pts')}:</b> ${cooks_d.filter(c => c > 4 / n).length} ${window.t('lbl-cook-pts')}<br>
-        Leverage: ${hi.filter(h => h > 2 * (k + 1) / n).length} ${window.t('diag-leverage-high')}
+        Leverage: ${hi.filter(h => h > 2 * (k + 1) / n).length} ${window.t('diag-leverage-high')}${cooks_d.some(c => c > 4 / n) ? fixBtn.infl('multipla') : ''}
       </div>
     </div>`;
 

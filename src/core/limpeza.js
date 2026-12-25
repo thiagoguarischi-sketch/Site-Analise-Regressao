@@ -2,7 +2,7 @@
 // Extremo: fora de Q1 − 1,5·(Q3 − Q1) a Q3 + 1,5·(Q3 − Q1), a regra do gráfico de caixa.
 
 const has = v => typeof v === 'number' && Number.isFinite(v);
-const quantile = (s, p) => { const h = (s.length - 1) * p, i = Math.floor(h); return s[i] + (h - i) * ((s[i + 1] ?? s[i]) - s[i]); };
+export const quantile = (s, p) => { const h = (s.length - 1) * p, i = Math.floor(h); return s[i] + (h - i) * ((s[i + 1] ?? s[i]) - s[i]); };
 
 // null quando a regra não serve: poucos valores, coluna 0/1 ou metade dos valores igual
 export function fences(col) {

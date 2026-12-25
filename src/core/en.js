@@ -80,7 +80,7 @@ export function en(text) {
 const done = new WeakMap(), attrs = new WeakMap(), vals = new WeakMap();
 const ATTRS = ['title', 'placeholder', 'aria-label'];
 // Fora da tradução: textos com chave própria, código, conteúdo do curso e nomes dados pelo usuário
-const SKIP = 'script,style,textarea,code,pre,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm,.base-bar,.plain-card';
+const SKIP = 'script,style,textarea,code,pre,[data-i18n],[data-i18n-html],#curso-content,#curso-toc-list,.history-title,.modal-title,.chat-bubble,#chat-messages,.var-chip,.data-header-label,.eb-var .nm,.eb-chip .tm,.base-bar,.plain-card,.rx-top,.rx-card h4,.rx-map th';
 const COLUMN = 'option,th,.eco-chip,.mono,td'; // onde uma palavra solta minúscula costuma ser nome de coluna
 
 const UI = /^(sim|não|referência|estimação|teste|nenhum|nenhuma)$/;

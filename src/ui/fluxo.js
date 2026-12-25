@@ -103,7 +103,7 @@ function onResult({ detail: id }) {
 
 /* ───────── 4. desfazer ───────── */
 const chips = id => [...document.querySelectorAll(`#${id} .var-chip`)].map(c => c.firstChild.textContent.trim().replace(/^X\d+: /, ''));
-function snapshot(panel) {
+export function snapshot(panel) {
   const s = { fields: {}, rows: {}, had: $(`panel-${panel}`).classList.contains('has-res') };
   $(`panel-${panel}`).querySelectorAll('.label-input[id]').forEach(e => { s.fields[e.id] = e.value; });
   if (panel === 'multipla' || panel === 'logistica') s.names = chips(`${PRE[panel]}var-list`);
@@ -120,7 +120,7 @@ function setNames(panel, names) {
   window[`${p}InitState`]();
   for (const n of names) { $(`${p}-new-var-name`).value = n; raw[`${p}AddVar`](); }
 }
-function restore(panel, s) {
+export function restore(panel, s) {
   if (s.names) setNames(panel, s.names);
   for (const [id, v] of Object.entries(s.fields)) if ($(id)) $(id).value = v;
   for (const [id, add, count] of TABLES[panel]) if (s.rows[id].length) fillRows(id, add, count, s.rows[id]);
